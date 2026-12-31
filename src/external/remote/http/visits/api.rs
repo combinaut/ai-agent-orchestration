@@ -1,9 +1,6 @@
-use super::{
-    App, HeaderMap, Session, Sessions, State, StatusCode, login, pages::safety::data::Safety,
-    visitor,
-};
-use crate::external::remote::http::checked_csrf;
-use axum::Json;
+use super::{App, Session, Sessions, StatusCode, login, visitor};
+use crate::external::remote::{http::checked_csrf, safety::Safety};
+use axum::{Json, extract::State, http::HeaderMap};
 
 #[derive(serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]

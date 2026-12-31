@@ -154,10 +154,6 @@ pub(crate) fn mark_stale(prev: &MachineSnapshot, now_utc: u64) -> MachineSnapsho
 }
 
 impl MachineSnapshot {
-    pub(crate) fn is_stale(&self) -> bool {
-        !self.failures.is_empty() || !matches!(self.status, MachineStatus::Live)
-    }
-
     pub(crate) fn same_view(&self, other: &Self) -> bool {
         self.captured_utc / 60 == other.captured_utc / 60
             && self.status == other.status

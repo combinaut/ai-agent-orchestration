@@ -1,6 +1,7 @@
 import App from "#app/App.vue";
 import { fakeMac, fakePasskeys, json, signedIn, signedOut } from "#test/fakeMac.ts";
 import { fakeStreams } from "#test/fakeStream.ts";
+import { full } from "#test/todo/sample.ts";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test } from "vitest";
@@ -11,7 +12,7 @@ const START = { publicKey: {} };
 enableAutoUnmount(afterEach);
 
 async function open(replies: Parameters<typeof fakeMac>[0], answer = true) {
-  fakeStreams();
+  const newest = fakeStreams();
   fakePasskeys(answer);
   const mac = fakeMac(replies);
   const app = mount(App);
@@ -24,7 +25,7 @@ async function open(replies: Parameters<typeof fakeMac>[0], answer = true) {
     await flushPromises();
   }
 
-  return { app, mac, press };
+  return { app, mac, newest, press };
 }
 
 async function typeCode({ app, press }: Awaited<ReturnType<typeof open>>) {
@@ -85,12 +86,14 @@ test("going back to the sign-in forgets the code", async () => {
   assert.equal(page.app.find("input").element.value, "");
 });
 
-test("a wrong code stays in the field, a used one does not", async () => {
+test("a wrong code stays in the field", async () => {
   const wrong = await open({ [CHECK]: [signedOut()], "/auth": [json(null, 403)] });
   await typeCode(wrong);
   assert.match(wrong.app.text(), /Check the code and try again/);
   assert.equal(wrong.app.find("input").element.value, "ABCD1234");
+});
 
+test("a used code leaves the field", async () => {
   const used = await open({ [CHECK]: [signedOut()], "/auth": [json(START)] }, false);
   await typeCode(used);
   assert.match(used.app.text(), /This code is used up/);
@@ -106,6 +109,9 @@ test("a failed sign-out says how to switch off, a good one locks the page", asyn
   await page.press("Safety");
   await page.press("Sign out");
   assert.match(page.app.text(), /Could not sign out\. Try again, or run orch remote off/);
+  page.newest().send("todo", full);
+  await flushPromises();
+  assert.match(page.app.text(), /Could not sign out/);
 
   await page.press("Sign out");
   assert.equal(page.app.find("nav").exists(), false);

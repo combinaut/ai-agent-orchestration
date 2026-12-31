@@ -10,53 +10,11 @@ pub(crate) enum PrState {
     InReview,
 }
 
-impl PrState {
-    pub(crate) const fn label(self) -> &'static str {
-        match self {
-            Self::ChecksFailing => "Checks failing",
-            Self::ChangesRequested => "Changes requested",
-            Self::UnresolvedThreads => "Unresolved threads",
-            Self::ApprovedOldHead => "Approved (old head)",
-            Self::Approved => "Approved",
-            Self::InReview => "In review",
-        }
-    }
-
-    pub(crate) const fn dot_class(self) -> &'static str {
-        match self {
-            Self::ChecksFailing | Self::ChangesRequested => "d",
-            Self::UnresolvedThreads | Self::ApprovedOldHead => "o",
-            Self::Approved => "g",
-            Self::InReview => "",
-        }
-    }
-
-    pub(crate) const fn band(self) -> &'static str {
-        match self {
-            Self::ChecksFailing | Self::ChangesRequested => "b15",
-            Self::UnresolvedThreads | Self::ApprovedOldHead => "b8",
-            Self::Approved => "b11",
-            Self::InReview => "b14",
-        }
-    }
-}
-
 #[derive(serde::Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct PrGate {
     pub review: bool,
     pub defense: bool,
-}
-
-impl PrGate {
-    pub(crate) const fn label(self) -> &'static str {
-        match (self.review, self.defense) {
-            (true, true) => "Review ✓ · Defense ✓",
-            (true, false) => "Review ✓",
-            (false, true) => "Defense ✓",
-            (false, false) => "—",
-        }
-    }
 }
 
 #[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]

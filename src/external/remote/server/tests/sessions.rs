@@ -8,26 +8,26 @@ fn sign_out_ends_the_session_and_needs_the_new_token() {
         let mut browser = Browser::signed_in(addr, own);
         let null = Value::Null;
         assert_eq!(status(&browser.post_to("signout", &null)), "410");
-        assert_eq!(status(&browser.get("safety")), "200");
+        assert_eq!(status(&browser.get("api/safety")), "200");
         browser.reload();
         let cookie = browser.cookie.clone();
         assert_eq!(status(&browser.post_to("signout", &null)), "200");
         browser.cookie = cookie;
-        assert_eq!(status(&browser.get("safety")), "303");
+        assert_eq!(status(&browser.get("api/safety")), "401");
         assert_eq!(status(&browser.post_to("signout", &null)), "200");
         assert_eq!(own.app.sessions.sessions().unwrap().signed_in(), 0);
     });
 }
 
 #[test]
-fn page_loads_over_the_limit_leave_a_signed_in_phone_alone() {
+fn new_sessions_over_the_limit_leave_a_signed_in_phone_alone() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
         for n in 0..18 {
-            let page = get(addr, "", HOST, LOGIN);
-            assert_eq!(status(&page), if n < 16 { "200" } else { "429" });
+            let answer = get(addr, "api/session", HOST, LOGIN);
+            assert_eq!(status(&answer), if n < 16 { "200" } else { "429" });
         }
-        assert_eq!(status(&browser.get("safety")), "200");
+        assert_eq!(status(&browser.get("api/safety")), "200");
     });
 }
 

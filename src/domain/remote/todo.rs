@@ -93,18 +93,6 @@ impl TodoSnapshot {
         self.merges.len() + self.questions.len() + self.stuck.len()
     }
 
-    pub(crate) fn total_count(&self) -> usize {
-        self.shown_count() + self.omitted
-    }
-
-    pub(crate) fn all_items(&self) -> impl Iterator<Item = &TodoItem> {
-        self.merges.iter().chain(&self.questions).chain(&self.stuck)
-    }
-
-    pub(crate) fn is_stale(&self) -> bool {
-        !matches!(self.status, TodoStatus::Live) || !self.failures.is_empty()
-    }
-
     pub(crate) fn same_view(&self, other: &Self) -> bool {
         self.captured_utc / 60 == other.captured_utc / 60
             && self.status == other.status

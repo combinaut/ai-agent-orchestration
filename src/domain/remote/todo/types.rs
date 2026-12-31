@@ -24,27 +24,6 @@ pub(super) fn age(minutes: u64) -> String {
     )
 }
 
-impl StuckReason {
-    pub(crate) fn label(self, minutes: Option<u64>) -> String {
-        match (self, minutes) {
-            (Self::Waiting, Some(m)) => format!("Waiting {}", age(m)),
-            (Self::Waiting, None) => "Waiting".into(),
-            (Self::Blocked, _) => "Blocked".into(),
-            (Self::Error, _) => "Error".into(),
-            (Self::ArchitectIdle, Some(m)) => format!("Idle {}", age(m)),
-            (Self::ArchitectIdle, None) => "Idle".into(),
-            (Self::Unreadable, _) => "Status unreadable".into(),
-        }
-    }
-
-    pub(crate) fn dot_class(self) -> &'static str {
-        match self {
-            Self::Error => "d",
-            Self::Waiting | Self::Blocked | Self::ArchitectIdle | Self::Unreadable => "o",
-        }
-    }
-}
-
 #[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(tag = "kind", content = "data")]
@@ -62,24 +41,6 @@ pub(crate) enum TodoKind {
         reason: StuckReason,
         minutes: Option<u64>,
     },
-}
-
-impl TodoKind {
-    pub(crate) fn label(&self) -> &'static str {
-        match self {
-            Self::Merge { .. } => "Merge to approve",
-            Self::Question { .. } => "Question",
-            Self::Stuck { .. } => "Stuck agent",
-        }
-    }
-
-    pub(crate) fn band(&self) -> &'static str {
-        match self {
-            Self::Merge { .. } => "b3",
-            Self::Question { .. } => "b0",
-            Self::Stuck { .. } => "b15",
-        }
-    }
 }
 
 #[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]

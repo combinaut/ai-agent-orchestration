@@ -7,16 +7,6 @@ pub(crate) enum BarLevel {
     Over,
 }
 
-impl BarLevel {
-    pub(crate) const fn class(self) -> &'static str {
-        match self {
-            Self::Normal => "bar",
-            Self::Warn => "bar warn",
-            Self::Over => "bar over",
-        }
-    }
-}
-
 #[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct LimitBar {

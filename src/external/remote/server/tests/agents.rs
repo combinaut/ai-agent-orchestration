@@ -4,7 +4,6 @@ mod live;
 use super::*;
 use crate::{
     domain::remote::agents::{AgentRow, AgentState, AgentsSnapshot, AiFamily, Role, SourceStatus},
-    external::remote::pages,
     watchers::remote::{AgentsHub, Collected, MultiSource, Source},
 };
 
@@ -44,7 +43,6 @@ fn build_own(
     let (auth, code) = auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();
     let hub = AgentsHub::start_all(
         source,
-        pages::renderers(),
         Duration::from_millis(50),
         Arc::new(|| 1_767_180_000),
     );
@@ -101,18 +99,12 @@ fn run_multi(
 }
 
 fn open_stream(addr: SocketAddr, cookie: &str) -> Client {
-    stream_request(addr, cookie, "/agents/stream")
-}
-
-/// The stream of the HTML page and the one of the app.
-const STREAMS: [&str; 2] = ["/agents/stream", "/api/stream"];
-
-fn stream_request(addr: SocketAddr, cookie: &str, path: &str) -> Client {
     let mut stream = connect(addr);
     stream
         .set_read_timeout(Some(Duration::from_secs(4)))
         .unwrap();
-    let req = format!("GET {path} HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\n\r\n");
+    let req =
+        format!("GET /api/stream HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\n\r\n");
     stream.write_all(req.as_bytes()).unwrap();
     stream
 }
@@ -131,25 +123,6 @@ fn read_until(stream: &mut Client, needle: &str) -> String {
 }
 
 #[test]
-fn agents_css_csp_and_page_render() {
-    let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
-    run_agents(source, Duration::from_millis(350), |addr, own| {
-        let css = get(addr, "app.css", HOST, LOGIN);
-        assert_eq!(status(&css), "200");
-        assert!(css.contains("style-src 'self'"), "{css}");
-        assert!(!css.contains("unsafe-inline"), "{css}");
-        assert!(css.contains(".b7{--hue:#23867e}"));
-
-        let browser = Browser::signed_in(addr, own);
-        let page = browser.get("agents");
-        assert_eq!(status(&page), "200");
-        assert!(page.contains("Coordinator"));
-        assert!(page.contains("claude-opus-4-6"));
-        assert!(!page.contains("style="));
-    });
-}
-
-#[test]
 fn stream_caps_and_idle_timer_stay_untouched() {
     let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
     run_agents(source, Duration::from_millis(350), |addr, own| {
@@ -162,7 +135,7 @@ fn stream_caps_and_idle_timer_stay_untouched() {
         let mut s1 = open_stream(addr, &browser.cookie);
         let chunk = read_until(&mut s1, "Coordinator");
         assert!(chunk.starts_with("HTTP/1.1 200") && chunk.contains("event: agents\n"));
-        assert_eq!(status(&browser.get("agents/stream")), "429");
+        assert_eq!(status(&browser.get("api/stream")), "429");
         let _ = s1.read_to_end(&mut Vec::new());
 
         own.app
@@ -173,24 +146,21 @@ fn stream_caps_and_idle_timer_stay_untouched() {
         let mut s2 = open_stream(addr, &browser.cookie);
         assert!(read_until(&mut s2, "Coordinator").contains("event: agents\n"));
         std::thread::sleep(Duration::from_millis(2200));
-        let start = browser.get("");
-        assert_eq!(status(&start), "200", "{start}");
-        assert!(start.contains("id=\"login\""), "{start}");
+        let info = json_body(&browser.get("api/session"));
+        assert_eq!(info["signed_in"], false);
     });
 }
 
 #[test]
 fn lock_out_closes_open_stream_with_locked_event() {
-    for path in STREAMS {
-        let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
-        run_agents(source, Duration::from_secs(30), move |addr, own| {
-            let browser = Browser::signed_in(addr, own);
-            let mut stream = stream_request(addr, &browser.cookie, path);
-            let first = read_until(&mut stream, "Coordinator");
-            assert!(first.contains("event: agents\n"), "{first}");
-            remove(&own.file, "Phone 1");
-            let closed = read_until(&mut stream, "event: locked");
-            assert!(closed.contains("event: locked\n"), "{closed}");
-        });
-    }
+    let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
+    run_agents(source, Duration::from_secs(30), |addr, own| {
+        let browser = Browser::signed_in(addr, own);
+        let mut stream = open_stream(addr, &browser.cookie);
+        let first = read_until(&mut stream, "Coordinator");
+        assert!(first.contains("event: agents\n"), "{first}");
+        remove(&own.file, "Phone 1");
+        let closed = read_until(&mut stream, "event: locked");
+        assert!(closed.contains("event: locked\n"), "{closed}");
+    });
 }

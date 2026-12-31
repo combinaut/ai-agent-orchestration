@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isPairHere, showAddress } from "#app/address.ts";
 import KitAction from "#app/kit/KitAction.vue";
 import KitField from "#app/kit/KitField.vue";
 import KitScreen from "#app/kit/KitScreen.vue";
@@ -9,16 +10,21 @@ import { ref } from "vue";
 
 const { session } = defineProps<{ session: Session }>();
 const { unreachable } = session;
-const pairing = ref(false);
+const pairing = ref(isPairHere());
 const paired = ref(false);
 const code = ref("");
 const forgetCode = () => {
   code.value = "";
 };
 
+function showForm(forPairing: boolean) {
+  pairing.value = forPairing;
+  showAddress(forPairing ? "pair" : "");
+}
+
 function switchForm() {
   forgetCode();
-  pairing.value = !pairing.value;
+  showForm(!pairing.value);
 }
 
 const {
@@ -34,7 +40,7 @@ const {
 } = useAction(async () => {
   await session.alone(() => pair(session, code.value.trim(), forgetCode));
   paired.value = true;
-  pairing.value = false;
+  showForm(false);
 }, "Could not pair. Check the code and try again.");
 </script>
 

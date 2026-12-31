@@ -71,7 +71,8 @@ fn collects_disk_prs_and_independent_gate_records_read_only() {
     assert_eq!(snap.status, PrsStatus::Live);
     assert_eq!(snap.items.len(), 1);
     assert_eq!(snap.items[0].state, PrState::ChecksFailing);
-    assert_eq!(snap.items[0].gate.label(), "Review ✓ · Defense ✓");
+    let gate = snap.items[0].gate;
+    assert_eq!((gate.review, gate.defense), (true, true));
 }
 
 #[test]
@@ -96,7 +97,7 @@ fn self_review_does_not_prove_independent_review_gate() {
     write_gate(root.path(), "example/shop", 9, &head, "author-1", false);
     let now = heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
     let snap = Readings::default().collect(&paths, &Values::default(), now);
-    assert_eq!(snap.items[0].gate.label(), "—");
+    assert_eq!(snap.items[0].gate, PrGate::default());
 }
 
 #[test]
@@ -104,13 +105,15 @@ fn damaged_or_missing_configured_pulls_returns_error_not_empty() {
     let (_root, paths) = setup_home();
     let mut cfg = Values::default();
     cfg.insert("ORCH_PR_AUTHOR", "owner".into());
-    assert!(Readings::default().collect(&paths, &cfg, 1000).is_stale());
+    let snap = Readings::default().collect(&paths, &cfg, 1000);
+    assert!(matches!(snap.status, PrsStatus::Unavailable { .. }));
 
     let unconf = Readings::default().collect(&paths, &Values::default(), 1000);
     assert_eq!(unconf.status, PrsStatus::Unconfigured);
 
     fs::write(paths.orch.state("watchers").join("pulls.json"), "{broken").unwrap();
-    assert!(Readings::default().collect(&paths, &cfg, 1000).is_stale());
+    let snap = Readings::default().collect(&paths, &cfg, 1000);
+    assert!(matches!(snap.status, PrsStatus::Unavailable { .. }));
 }
 
 #[test]

@@ -12,6 +12,7 @@ export interface Setting {
   colorScheme: "light" | "dark";
   signedIn: boolean;
   mode?: DataMode;
+  address?: string;
 }
 
 /** Runs `visit` on the built app and returns every blocked load, script error and console error. */
@@ -20,7 +21,7 @@ export async function onPhone(
   setting: Setting,
   visit: (page: Page) => Promise<void>,
 ): Promise<string[]> {
-  const { look, width, colorScheme, signedIn, mode = "full" } = setting;
+  const { look, width, colorScheme, signedIn, mode = "full", address = "/" } = setting;
   const server = await serve(signedIn, mode);
   const context = await browser.newContext({
     userAgent: LOOKS[look].userAgent,
@@ -33,7 +34,7 @@ export async function onPhone(
   try {
     const page = await context.newPage();
     const faults = await faultsOf(page);
-    await page.goto(server.url);
+    await page.goto(server.url + address);
     await visit(page);
 
     return faults;

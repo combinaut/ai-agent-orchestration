@@ -1,6 +1,6 @@
 use super::*;
 
-const PATHS: [&str; 3] = ["app/", "app/app.js", "app/app.css"];
+const PATHS: [&str; 3] = ["", "app.js", "app.css"];
 
 #[test]
 fn the_app_needs_the_right_host_and_login_and_keeps_the_csp() {
@@ -9,6 +9,7 @@ fn the_app_needs_the_right_host_and_login_and_keeps_the_csp() {
             let answer = get(addr, path, HOST, LOGIN);
             assert_eq!(status(&answer), "200", "{path}");
             assert!(answer.contains("content-security-policy: default-src 'none';"));
+            assert!(answer.contains("style-src 'self';") && !answer.contains("unsafe-inline"));
             assert_eq!(status(&get(addr, path, "wrong", LOGIN)), "403");
             assert_eq!(status(&get(addr, path, HOST, "")), "403");
         }
@@ -18,7 +19,7 @@ fn the_app_needs_the_right_host_and_login_and_keeps_the_csp() {
 #[test]
 fn only_script_and_style_are_kept_and_checked_by_tag() {
     run(|addr, _| {
-        assert!(get(addr, "app/", HOST, LOGIN).contains("cache-control: no-store"));
+        assert!(get(addr, "", HOST, LOGIN).contains("cache-control: no-store"));
         for path in &PATHS[1..] {
             let first = get(addr, path, HOST, LOGIN);
             assert!(first.contains("cache-control: no-cache\r\n"), "{path}");

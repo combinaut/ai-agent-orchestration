@@ -38,21 +38,6 @@ pub(crate) struct AgentRow {
     pub band: u8,
 }
 
-impl AgentRow {
-    pub(crate) fn model_text(&self) -> &str {
-        self.model.as_deref().unwrap_or("Model unknown")
-    }
-
-    pub(crate) fn role_text(&self) -> String {
-        match (self.role, self.owner_name.as_deref()) {
-            (Role::Coordinator, _) => "Coordinator".into(),
-            (Role::Architect, _) => "Architect".into(),
-            (Role::Worker, Some(owner)) => format!("Worker of {owner}"),
-            (Role::Worker, None) => "Worker".into(),
-        }
-    }
-}
-
 #[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct AgentGroup {
@@ -87,18 +72,8 @@ impl AgentsSnapshot {
             .chain(&self.others)
     }
 
-    pub(crate) fn working_count(&self) -> usize {
-        self.all_rows()
-            .filter(|row| row.state == AgentState::Working)
-            .count()
-    }
-
     pub(crate) fn total_shown(&self) -> usize {
         self.all_rows().count()
-    }
-
-    pub(crate) fn is_stale(&self) -> bool {
-        !matches!(self.status, SourceStatus::Live)
     }
 
     pub(crate) fn same_view(&self, other: &Self) -> bool {

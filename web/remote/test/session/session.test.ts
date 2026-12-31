@@ -118,3 +118,15 @@ test("a refused tap locks the page", async () => {
   assert.equal(session.phase.value, "out");
   assert.equal(clearData.mock.calls.length > 0, true);
 });
+
+test("leaving the page aborts a running check", async () => {
+  const { session } = await open({ [CHECK]: [signedIn(), "silent"] });
+
+  const answer = session.check();
+  session.leave();
+  await vi.advanceTimersByTimeAsync(0);
+  const signal = vi.mocked(fetch).mock.lastCall?.[1]?.signal;
+  assert.equal(signal?.aborted, true);
+  assert.equal(await answer, "dropped");
+  assert.equal(session.phase.value, "checking");
+});

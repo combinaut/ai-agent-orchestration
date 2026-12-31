@@ -59,21 +59,21 @@ fn projects_coordinator_architects_workers_bands_and_models() {
     assert_eq!(snap.others[0].band, ORPHAN_BAND);
     assert_eq!(snap.others[0].family, AiFamily::Gemini);
     assert_eq!(snap.others[0].state, AgentState::Unknown);
-    assert_eq!((snap.working_count(), snap.total_shown()), (2, 4));
+    assert_eq!(snap.total_shown(), 4);
 }
 
 fn assert_coord_and_group(snap: &AgentsSnapshot) {
     let coord = snap.coordinator.as_ref().unwrap();
     assert_eq!(coord.name, "Coordinator");
     assert_eq!(coord.band, u8::try_from(COORDINATOR_BAND).unwrap());
-    assert_eq!(coord.model_text(), "claude-opus-4-6");
+    assert_eq!(coord.model.as_deref(), Some("claude-opus-4-6"));
     let group = &snap.groups[0];
     let arch = group.architect.as_ref().unwrap();
     assert_eq!(
         (arch.name.as_str(), arch.state),
         ("Architect::Harbor", AgentState::Waiting)
     );
-    assert_eq!(arch.model_text(), "Model unknown");
+    assert_eq!(arch.model.as_deref(), None);
     assert_eq!(group.workers[0].name, "tide-fix");
     assert_eq!(group.workers[0].band, arch.band);
     assert_eq!(
@@ -131,7 +131,6 @@ fn stale_preserves_last_ok_and_differs_from_live_view() {
     };
     let stale = mark_stale(&live, 1220);
     assert_eq!(stale.status, SourceStatus::Stale { last_ok_utc: 1200 });
-    assert!(stale.is_stale());
     assert!(!live.same_view(&stale));
     let next_minute = AgentsSnapshot {
         captured_utc: 1260,
@@ -146,50 +145,4 @@ fn stale_preserves_last_ok_and_differs_from_live_view() {
     assert!(live.same_view(&same_minute));
     let down = unavailable(1300);
     assert_eq!(down.status, SourceStatus::Unavailable { since_utc: 1300 });
-    assert!(down.is_stale());
-}
-
-#[test]
-fn state_and_family_labels_are_fixed_plain_words() {
-    for (state, text, dot) in [
-        (AgentState::Working, "Working", "g"),
-        (AgentState::Waiting, "Waiting for answer", "o"),
-        (AgentState::Done, "Done", ""),
-        (AgentState::Idle, "Idle", ""),
-        (AgentState::Unknown, "Status unknown", ""),
-    ] {
-        assert_eq!((state.label(), state.dot_class()), (text, dot));
-    }
-    for (family, label, class) in [
-        (AiFamily::Claude, "Claude", "ai-claude"),
-        (AiFamily::Codex, "Codex", "ai-codex"),
-        (AiFamily::Gemini, "Gemini", "ai-gemini"),
-        (AiFamily::Pi, "Pi", "ai-pi"),
-        (AiFamily::Cursor, "Cursor", "ai-other"),
-        (AiFamily::Other("Custom".into()), "Custom", "ai-other"),
-        (AiFamily::Unknown, "Unknown AI", "ai-other"),
-    ] {
-        assert_eq!((family.label(), family.css_class()), (label, class));
-    }
-}
-
-#[test]
-fn role_labels_include_worker_owner_when_known() {
-    let row = |role, owner: Option<&str>| AgentRow {
-        id: "a0".into(),
-        name: "n".into(),
-        role,
-        owner_name: owner.map(str::to_owned),
-        state: AgentState::Working,
-        family: AiFamily::Claude,
-        model: None,
-        band: 0,
-    };
-    assert_eq!(row(Role::Coordinator, None).role_text(), "Coordinator");
-    assert_eq!(row(Role::Architect, None).role_text(), "Architect");
-    assert_eq!(
-        row(Role::Worker, Some("Harbor")).role_text(),
-        "Worker of Harbor"
-    );
-    assert_eq!(row(Role::Worker, None).role_text(), "Worker");
 }

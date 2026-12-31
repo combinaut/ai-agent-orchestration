@@ -167,5 +167,6 @@ test.each(FAMILIES)("family %o maps to %s with tone %s", (family, label, tone) =
 test("band clamps to 0..15 and role/AI text formats cleanly", () => {
   assert.equal(bandOf({ ...scout, band: 99 }), 15);
   assert.equal(roleText(coord), "Coordinator");
+  assert.equal(roleText({ ...coord, role: { kind: "Worker" } }), "Worker");
   assert.equal(aiText(meadow), "Pi · Model unknown");
 });

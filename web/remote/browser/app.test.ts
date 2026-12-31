@@ -185,6 +185,25 @@ function testReturns(look: Setting["look"], browser: () => Browser) {
   }
 }
 
+const ADDRESSES = [
+  { address: "/pair", signedIn: false, shows: "Pairing code", opens: "/pair" },
+  { address: "/pair", signedIn: true, shows: "Merges to approve", opens: "/todo" },
+  { address: "/agents", signedIn: true, shows: "2 working", opens: "/agents" },
+];
+
+function testAddresses(look: Setting["look"], browser: () => Browser) {
+  for (const { address, signedIn, shows, opens } of ADDRESSES) {
+    test(`${address} opens ${opens}, ${signedIn ? "signed in" : "signed out"}`, async () => {
+      const setting = { look, width: 390, colorScheme: "light", signedIn, address } as const;
+      const faults = await onPhone(browser(), setting, async (page) => {
+        await page.getByText(shows).first().waitFor();
+        assert.equal(new URL(page.url()).pathname, opens);
+      });
+      assert.deepEqual(faults, []);
+    });
+  }
+}
+
 for (const look of ["ios", "android"] as const) {
   describe(look, () => {
     let browser: Browser;
@@ -204,6 +223,7 @@ for (const look of ["ios", "android"] as const) {
     }
 
     testReturns(look, () => browser);
+    testAddresses(look, () => browser);
 
     for (const width of WIDTHS) {
       test(`text at double size, ${width} px`, async () => {

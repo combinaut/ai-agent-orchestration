@@ -31,11 +31,17 @@ fn projects_states_sorting_gate_labels_and_github_urls() {
         snap.items[0].url,
         "https://github.com/example/shop/pull/214"
     );
-    assert_eq!(snap.items[0].gate.label(), "Review ✓ · Defense ✓");
+    assert_eq!(
+        snap.items[0].gate,
+        PrGate {
+            review: true,
+            defense: true
+        }
+    );
     assert_eq!(snap.items[0].failures, vec!["CI/Linux tests", "lint"]);
     assert!(!snap.items[0].title.contains(['\u{061C}', '\u{202E}']));
     assert_eq!(snap.items[1].state, PrState::Approved);
-    assert_eq!(snap.items[1].gate.label(), "—");
+    assert_eq!(snap.items[1].gate, PrGate::default());
 }
 
 #[test]
@@ -76,7 +82,6 @@ fn stale_transition_preserves_last_ok_and_differs_from_live() {
     let stale = mark_stale(&live, 1200);
     assert_eq!(stale.status, PrsStatus::Stale { last_ok_utc: 1000 });
     assert!(!live.same_view(&stale));
-    assert!(stale.is_stale());
 }
 
 #[test]

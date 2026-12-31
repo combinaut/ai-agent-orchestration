@@ -10,10 +10,11 @@ export type DataMode = "full" | "failed";
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFile(new URL(path, root), "utf8");
+const PAGES = ["/", "/todo", "/agents", "/prs", "/machine", "/safety", "/pair"];
 const FILES: Record<string, [string, string]> = {
-  "/app/": ["index.html", "text/html; charset=utf-8"],
-  "/app/app.js": ["app.js", "text/javascript"],
-  "/app/app.css": ["app.css", "text/css; charset=utf-8"],
+  "/app.js": ["app.js", "text/javascript"],
+  "/app.css": ["app.css", "text/css; charset=utf-8"],
+  ...Object.fromEntries(PAGES.map((path) => [path, ["index.html", "text/html; charset=utf-8"]])),
 };
 
 /** The header that the Rust server sends, read from its source. */
@@ -126,7 +127,7 @@ export async function serve(signedIn: boolean, mode: DataMode = "full") {
   }
 
   return {
-    url: `http://127.0.0.1:${address.port}/app/`,
+    url: `http://127.0.0.1:${address.port}`,
     close() {
       server.closeAllConnections();
       server.close();

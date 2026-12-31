@@ -163,7 +163,7 @@ fn pending_generations_survive_dismissal() {
             Some(&[]),
             10,
         );
-        assert_eq!(snap.total_count(), count);
+        assert_eq!(snap.shown_count(), count);
         assert!(snap.questions.iter().any(|q| matches!(
             q.kind,
             TodoKind::Question { queued: true, .. }

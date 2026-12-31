@@ -17,7 +17,7 @@ fn stale_list_or_heartbeat_never_proves_a_gate() {
         assert!(snap.items[0].gate.review);
         fs::write(dir.join(file), "{").unwrap();
         let stale = poll(now + 1);
-        assert!(stale.is_stale());
+        assert!(matches!(stale.status, PrsStatus::Stale { .. }));
         assert_eq!(stale.items[0].gate, PrGate::default());
         assert_eq!(poll(now + 2).failures, stale.failures);
     }
@@ -70,7 +70,13 @@ fn review_and_defense_fail_independently_on_the_same_head() {
     for file in ["reviews/PRR_1.json", "author.json", "defend.json"] {
         write_gate(root.path(), "example/shop", 2, &head, "other", true);
         let snap = poll();
-        assert_eq!(snap.items[0].gate.label(), "Review ✓ · Defense ✓");
+        assert_eq!(
+            snap.items[0].gate,
+            PrGate {
+                review: true,
+                defense: true
+            }
+        );
         fs::remove_file(dir.join(file)).unwrap();
         let partial = poll();
         assert_eq!(partial.failures[0].0, "Gate records");
@@ -100,7 +106,13 @@ fn review_head_and_author_head_match_the_pull() {
             &Values::default(),
             crate::external::remote::clock::since_1970(),
         );
-        assert_eq!(snap.items[0].gate.label(), "Defense ✓");
+        assert_eq!(
+            snap.items[0].gate,
+            PrGate {
+                review: false,
+                defense: true
+            }
+        );
     }
 }
 

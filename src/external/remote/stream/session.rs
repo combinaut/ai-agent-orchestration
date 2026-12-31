@@ -1,6 +1,6 @@
 mod push;
 
-use super::{Screen, WRITE_TIMEOUT, sse_frame};
+use super::{WRITE_TIMEOUT, sse_frame};
 use crate::{
     domain::remote::DeviceId,
     external::remote::{clock, http::App, login, sessions::Sessions},
@@ -17,14 +17,11 @@ pub(super) struct SessionStream {
     app: App,
     session: Session,
     device: DeviceId,
-    screen: Screen,
     lease: StreamLease,
     tx: mpsc::Sender<Bytes>,
     deadline: Instant,
     keepalive: tokio::time::Interval,
-    last_rev: u64,
     sent: [Option<u64>; push::LIVE.len()],
-    last_badge: Option<usize>,
 }
 
 impl SessionStream {
@@ -32,7 +29,6 @@ impl SessionStream {
         app: App,
         session: Session,
         device: DeviceId,
-        screen: Screen,
         lease: StreamLease,
         tx: mpsc::Sender<Bytes>,
         lifetime: Duration,
@@ -42,14 +38,11 @@ impl SessionStream {
             app,
             session,
             device,
-            screen,
             lease,
             tx,
             deadline: now + lifetime,
             keepalive: tokio::time::interval_at(now + KEEPALIVE, KEEPALIVE),
-            last_rev: 0,
             sent: [None; push::LIVE.len()],
-            last_badge: None,
         };
         let Some(first) = me.wait_initial().await else {
             return;
@@ -57,7 +50,7 @@ impl SessionStream {
         if !me.check_initial_or_lock().await {
             return;
         }
-        if me.push_snapshot(&first, true).await {
+        if me.push_changed(&first).await {
             while me.step().await {}
         }
     }
@@ -126,7 +119,7 @@ impl SessionStream {
             return false;
         }
         let published = self.lease.updates.borrow_and_update().clone();
-        self.push_snapshot(&published, false).await
+        self.push_changed(&published).await
     }
 
     async fn on_keepalive(&self) -> bool {

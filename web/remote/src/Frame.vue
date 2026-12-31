@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { showAddress, type TabName, tabHere } from "#app/address.ts";
 import AgentsDetail from "#app/agents/AgentsDetail.vue";
 import AgentsList from "#app/agents/AgentsList.vue";
 import { emptyTitle as agentsEmptyTitle, rowsOf as agentRowsOf } from "#app/agents/words.ts";
@@ -37,9 +38,9 @@ const TABS = [
   { name: "prs", label: "PRs", icon: "prs" },
   { name: "machine", label: "Machine", icon: "machine" },
   { name: "safety", label: "Safety", icon: "safety" },
-] as const;
+] as const satisfies { name: TabName; label: string; icon: string }[];
 
-const active = ref<(typeof TABS)[number]["name"]>("todo");
+const active = ref<TabName>(tabHere());
 const tabs = computed(() =>
   TABS.map((tab) => ({
     ...tab,
@@ -54,13 +55,17 @@ const label = computed(() => TABS.find((tab) => tab.name === active.value)?.labe
 const wide = useWide();
 const safety = useSafety(session);
 
-watch(active, (next) => {
+function openTab(next: TabName) {
+  showAddress(next);
+
   if (next === "safety") {
     void safety.load();
   } else {
     safety.stop();
   }
-});
+}
+
+watch(active, openTab, { immediate: true });
 
 const todoPick = useSelection(() =>
   active.value === "todo" && todo.value ? itemsOf(todo.value) : [],

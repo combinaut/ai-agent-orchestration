@@ -2,7 +2,7 @@ use crate::{
     domain::agents::name_format::NameFormat,
     external::{
         remote::{
-            agents::Collector, auth::Auth, clock, jobs::Jobs, machine, pages, prs, site::Site,
+            agents::Collector, auth::Auth, clock, jobs::Jobs, machine, prs, site::Site,
             store::Store, stream, todo,
         },
         settings,
@@ -67,12 +67,7 @@ impl App {
         let mut readings = Readings::default();
         let source: MultiSource =
             Box::new(move |now, medium| collect_all(&mut readings, now, medium));
-        let agents = AgentsHub::start_all(
-            source,
-            pages::renderers(),
-            POLL_INTERVAL,
-            Arc::new(clock::since_1970),
-        );
+        let agents = AgentsHub::start_all(source, POLL_INTERVAL, Arc::new(clock::since_1970));
         Self::with_agents(site, auth, agents, stream::STREAM_MAX)
     }
 

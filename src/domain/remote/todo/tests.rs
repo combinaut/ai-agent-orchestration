@@ -137,7 +137,6 @@ fn caps_items_at_max_and_tracks_stale_transition() {
     let snap = project(&empty_inputs(&rows, &[], &empty, &fmt));
     assert_eq!(snap.shown_count(), MAX_TODO_ITEMS);
     assert_eq!(snap.omitted, 16);
-    assert_eq!(snap.total_count(), 80);
 
     let mixed = project(&empty_inputs(
         &rows[..MAX_TODO_ITEMS - 1],

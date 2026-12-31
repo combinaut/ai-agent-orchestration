@@ -1,5 +1,18 @@
-use super::{guards::badge_source, *};
+use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+fn counted_source(current: Arc<AtomicUsize>) -> MultiSource {
+    Box::new(move |now, _| {
+        let mut todo = crate::domain::remote::todo::empty(now);
+        todo.omitted = current.load(Ordering::Relaxed);
+        Collected {
+            agents: Ok(sample_snapshot("Coordinator", now)),
+            todo: Ok(todo),
+            prs: Some(Ok(crate::domain::remote::prs::empty(now))),
+            machine: Some(Ok(crate::domain::remote::machine::empty(now))),
+        }
+    })
+}
 
 fn events(text: &str) -> Vec<(&str, Value)> {
     let frames = text.split("event: ").skip(1);
@@ -15,10 +28,10 @@ fn events(text: &str) -> Vec<(&str, Value)> {
 #[test]
 fn one_stream_loads_all_four_screens_and_then_sends_only_the_changed_one() {
     let count = Arc::new(AtomicUsize::new(3));
-    let source = badge_source(count.clone());
+    let source = counted_source(count.clone());
     run_multi(source, Duration::from_secs(30), move |addr, own| {
         let browser = Browser::signed_in(addr, own);
-        let mut stream = stream_request(addr, &browser.cookie, "/api/stream");
+        let mut stream = open_stream(addr, &browser.cookie);
         let mut first = read_until(&mut stream, "event: machine\n");
         if !first.ends_with("\n\n") {
             first += &read_until(&mut stream, "\n\n");
@@ -38,14 +51,13 @@ fn one_stream_loads_all_four_screens_and_then_sends_only_the_changed_one() {
 }
 
 #[test]
-fn the_app_and_the_page_share_one_stream_per_device() {
-    let source = badge_source(Arc::new(AtomicUsize::new(0)));
+fn a_device_has_one_stream_and_needs_a_session() {
+    let source = counted_source(Arc::new(AtomicUsize::new(0)));
     run_multi(source, Duration::from_secs(30), |addr, own| {
         assert_eq!(status(&Browser::open(addr).get("api/stream")), "401");
         let browser = Browser::signed_in(addr, own);
-        let mut stream = stream_request(addr, &browser.cookie, "/api/stream");
+        let mut stream = open_stream(addr, &browser.cookie);
         assert!(read_until(&mut stream, "event: todo").starts_with("HTTP/1.1 200"));
         assert_eq!(status(&browser.get("api/stream")), "429");
-        assert_eq!(status(&browser.get("stream?screen=todo")), "429");
     });
 }
