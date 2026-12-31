@@ -39,12 +39,7 @@ fn outages_keep_last_rows_and_live_empty_clears_closed_workers() {
     assert!(!recovered.is_stale());
 }
 
-#[test]
-fn one_question_per_pane_across_live_and_published_rows() {
-    let tmp = tempfile::tempdir().unwrap();
-    let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();
-    let dir = paths.orch.state("todo");
-    fs::create_dir_all(&dir).unwrap();
+fn write_question(paths: &Paths) -> u32 {
     let q = paths.orch.state("questions");
     fs::create_dir_all(&q).unwrap();
     let pid = std::process::id();
@@ -56,6 +51,16 @@ fn one_question_per_pane_across_live_and_published_rows() {
     .unwrap();
     let record = json!({"session":"x","pid":pid,"mark":10,"questions":["Proceed?"]});
     fs::write(q.join("p0.json"), record.to_string()).unwrap();
+    pid
+}
+
+#[test]
+fn one_question_per_pane_across_live_and_published_rows() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();
+    let dir = paths.orch.state("todo");
+    fs::create_dir_all(&dir).unwrap();
+    let pid = write_question(&paths);
     let mut cache = Readings::default();
     let agent = json!({"workspace_id":"w0","pane_id":"p0","agent":"claude","name":"Lime0","agent_status":"blocked"});
     for raw in [

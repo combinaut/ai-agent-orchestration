@@ -131,11 +131,8 @@ fn collect_is_read_only_with_aged_pending_question() {
     assert_eq!(tree_snapshot(home.path()), before);
 }
 
-#[test]
-fn stuck_workers_use_roster_names_and_owner_labels() {
-    let tmp = tempfile::tempdir().unwrap();
-    let paths = temp_paths(tmp.path());
-    let data = json!({
+fn stuck_roster() -> serde_json::Value {
+    json!({
         "panes":[],
         "workspaces":[{"workspace_id":"w1","label":"Harbor"},{"workspace_id":"w2","label":"dock-tests"}],
         "agents":[
@@ -143,7 +140,13 @@ fn stuck_workers_use_roster_names_and_owner_labels() {
             {"workspace_id":"w2","pane_id":"b","agent_status":"blocked","tokens":{"role":"worker","owner":"w1"}},
             {"workspace_id":"w2","pane_id":"c","agent_status":"idle","name":"Lint"}
         ]
-    });
+    })
+}
+
+#[test]
+fn stuck_workers_use_roster_names_and_owner_labels() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = temp_paths(tmp.path());
     let dir = paths.orch.state("watchers");
     fs::create_dir_all(&dir).unwrap();
     let wait = json!({"row":{"pane_id":"c"},"since":1,"stage":1,"owner":"w1"});
@@ -152,7 +155,7 @@ fn stuck_workers_use_roster_names_and_owner_labels() {
         json!({"before":{"waiting":{"c":wait}}}).to_string(),
     )
     .unwrap();
-    let (socket, server) = fake_herdr(tmp.path(), data, None, 1);
+    let (socket, server) = fake_herdr(tmp.path(), stuck_roster(), None, 1);
     let (_, live) = Collector::new(temp_paths(tmp.path()), socket)
         .collect_with_raw(10)
         .unwrap();
