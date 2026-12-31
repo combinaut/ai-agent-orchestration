@@ -11,6 +11,14 @@
     @apply mx-4 mt-3 rounded-xl bg-[#fff4e5] px-3.5 py-2.5 text-sm wrap-anywhere text-[#8a4b00] dark:bg-[#2c2112] dark:text-[#ffb340];
   }
 
+  .kit-error {
+    @apply mt-2 wrap-anywhere text-[#b3261e] empty:hidden dark:text-[#ff8a80];
+  }
+
+  .kit-field {
+    @apply mt-1 block min-h-12 w-full rounded-xl border border-black/40 bg-white px-3 text-lg dark:border-white/45 dark:bg-black;
+  }
+
   .kit-dot {
     @apply inline-block size-2.5 flex-none rounded-full bg-(--band);
   }

@@ -34,6 +34,7 @@ export default defineConfig({
   test: {
     root: path("."),
     environment: "happy-dom",
+    setupFiles: ["test/setup.ts"],
     server: { deps: { inline: ["konsta"] } },
     include: ["test/**/*.test.ts"],
     coverage: {

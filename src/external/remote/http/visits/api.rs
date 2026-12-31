@@ -1,6 +1,8 @@
 use super::{
-    App, Session, Sessions, State, StatusCode, login, pages::safety::data::Safety, visitor,
+    App, HeaderMap, Session, Sessions, State, StatusCode, login, pages::safety::data::Safety,
+    visitor,
 };
+use crate::external::remote::http::checked_csrf;
 use axum::Json;
 
 #[derive(serde::Serialize)]
@@ -29,6 +31,18 @@ pub(in crate::external::remote::http) async fn session(
         },
     };
     Ok(Json(info))
+}
+
+/// The only API call that restarts the idle time. Answers with the seconds left.
+pub(in crate::external::remote::http) async fn activity(
+    State(app): State<App>,
+    session: Session,
+    headers: HeaderMap,
+) -> Result<Json<u64>, StatusCode> {
+    checked_csrf(&session, &headers).await?;
+    let current = visitor(&app, &session, Sessions::touch).await?;
+    let left = current.ok_or(StatusCode::UNAUTHORIZED)?.left;
+    Ok(Json(left.as_secs()))
 }
 
 pub(in crate::external::remote::http) async fn safety(

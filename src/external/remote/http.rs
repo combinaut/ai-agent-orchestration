@@ -54,6 +54,7 @@ pub(super) fn router(app: App) -> Router {
         .route("/machine", get(visits::machine))
         .route("/safety", get(visits::safety))
         .route("/api/session", get(visits::api::session))
+        .route("/api/activity", post(visits::api::activity))
         .route("/api/safety", get(visits::api::safety))
         .route("/agents/stream", get(stream::agents))
         .route("/stream", get(stream::unified))
