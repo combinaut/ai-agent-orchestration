@@ -2,43 +2,38 @@ use super::*;
 use crate::domain::agents::COORDINATOR_BAND;
 use serde_json::json;
 
+fn twin_snapshot(include_first: bool) -> Snapshot {
+    let mut workspaces = vec![json!({"workspace_id": "w-a", "label": "Harbor"})];
+    let mut agents = vec![
+        json!({"workspace_id": "w-a", "pane_id": "p-a", "name": "Harbor", "agent": "claude", "agent_status": "working", "tokens": {"role": "architect"}}),
+    ];
+    if include_first {
+        workspaces.push(json!({"workspace_id": "w-1", "label": "t1", "tokens": {"owner": "w-a"}}));
+        agents.push(json!({"workspace_id": "w-1", "pane_id": "pane-twin-1", "name": "Twin", "agent": "claude", "agent_status": "working", "tokens": {}}));
+    }
+    workspaces.push(json!({"workspace_id": "w-2", "label": "t2", "tokens": {"owner": "w-a"}}));
+    agents.push(json!({"workspace_id": "w-2", "pane_id": "pane-twin-2", "name": "Twin", "agent": "claude", "agent_status": "working", "tokens": {}}));
+    snapshot_of(json!({
+        "workspaces": workspaces,
+        "panes": [{"workspace_id": "w-a", "pane_id": "p-a", "tokens": {"role": "architect"}}],
+        "agents": agents
+    }))
+}
+
 #[test]
 fn stable_pane_keys_survive_sibling_removal_without_leaking_pane_id() {
     let models = HashMap::from([
         ("pane-twin-1".into(), "model-3".into()),
         ("pane-twin-2".into(), "model-4".into()),
     ]);
-    let snap1 = snapshot_of(json!({
-        "workspaces": [
-            {"workspace_id": "w-a", "label": "Harbor"},
-            {"workspace_id": "w-1", "label": "t1", "tokens": {"owner": "w-a"}},
-            {"workspace_id": "w-2", "label": "t2", "tokens": {"owner": "w-a"}}
-        ],
-        "panes": [{"workspace_id": "w-a", "pane_id": "p-a", "tokens": {"role": "architect"}}],
-        "agents": [
-            {"workspace_id": "w-a", "pane_id": "p-a", "name": "Harbor", "agent": "claude", "agent_status": "working", "tokens": {"role": "architect"}},
-            {"workspace_id": "w-1", "pane_id": "pane-twin-1", "name": "Twin", "agent": "claude", "agent_status": "working", "tokens": {}},
-            {"workspace_id": "w-2", "pane_id": "pane-twin-2", "name": "Twin", "agent": "claude", "agent_status": "working", "tokens": {}}
-        ]
-    }));
+    let snap1 = twin_snapshot(true);
     let groups1 = Groups::resolve(&snap1, Groups::default());
     let before = project(&snap1, &groups1, &models, &HashSet::new(), 100, false);
-    let w1 = &before.groups[0].workers[0];
-    let w2 = &before.groups[0].workers[1];
+    let (w1, w2) = (&before.groups[0].workers[0], &before.groups[0].workers[1]);
     assert_ne!(w1.id, w2.id);
     assert!(!w2.id.contains("pane-twin-2"));
 
-    let snap2 = snapshot_of(json!({
-        "workspaces": [
-            {"workspace_id": "w-a", "label": "Harbor"},
-            {"workspace_id": "w-2", "label": "t2", "tokens": {"owner": "w-a"}}
-        ],
-        "panes": [{"workspace_id": "w-a", "pane_id": "p-a", "tokens": {"role": "architect"}}],
-        "agents": [
-            {"workspace_id": "w-a", "pane_id": "p-a", "name": "Harbor", "agent": "claude", "agent_status": "working", "tokens": {"role": "architect"}},
-            {"workspace_id": "w-2", "pane_id": "pane-twin-2", "name": "Twin", "agent": "claude", "agent_status": "working", "tokens": {}}
-        ]
-    }));
+    let snap2 = twin_snapshot(false);
     let groups2 = Groups::resolve(&snap2, Groups::default());
     let after = project(&snap2, &groups2, &models, &HashSet::new(), 100, false);
     assert_eq!(after.groups[0].workers[0].id, w2.id);

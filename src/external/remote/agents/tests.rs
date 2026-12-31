@@ -36,11 +36,9 @@ fn fake_herdr(
     let sock = dir.join("herdr.sock");
     let listener = UnixListener::bind(&sock).unwrap();
     let handle = thread::spawn(move || {
-        for _ in 0..replies {
-            if !serve_one(&listener, &snapshot, agent_list.as_ref()) {
-                break;
-            }
-        }
+        let _ = (0..replies)
+            .take_while(|_| serve_one(&listener, &snapshot, agent_list.as_ref()))
+            .count();
     });
     (sock, handle)
 }

@@ -53,8 +53,8 @@ impl SessionStream {
 
     async fn wait_initial(&self) -> Option<Arc<Published>> {
         tokio::select! {
-            _ = self.tx.closed() => None,
-            _ = tokio::time::sleep_until(self.deadline) => {
+            () = self.tx.closed() => None,
+            () = tokio::time::sleep_until(self.deadline) => {
                 let _ = self.on_deadline().await;
                 None
             }
@@ -86,7 +86,7 @@ impl SessionStream {
 
     async fn wait_event(&mut self) -> bool {
         tokio::select! {
-            _ = self.tx.closed() => false,
+            () = self.tx.closed() => false,
             changed = self.lease.lockout.changed() => self.on_lockout(changed.is_ok()).await,
             changed = self.lease.updates.changed() => self.on_update(changed.is_ok()).await,
             _ = self.keepalive.tick() => self.on_keepalive().await,

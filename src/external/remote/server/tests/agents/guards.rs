@@ -31,6 +31,27 @@ fn first_refresh_after_device_removal_sends_locked_not_agents() {
     });
 }
 
+fn end_session(browser: &mut Browser, own: &Own, sign_out: bool) {
+    if sign_out {
+        let page = browser.get("devices");
+        let token = page
+            .split_once("name=\"csrf\" content=\"")
+            .unwrap()
+            .1
+            .split('"')
+            .next()
+            .unwrap();
+        browser.token = token.into();
+        assert_eq!(status(&browser.post_to("signout", &json!(null))), "200");
+        return;
+    }
+    own.app
+        .sessions
+        .sessions()
+        .unwrap()
+        .age(Duration::from_secs(301));
+}
+
 #[test]
 fn first_refresh_after_sign_out_and_expiry_sends_no_agents() {
     for sign_out in [true, false] {
@@ -39,24 +60,7 @@ fn first_refresh_after_sign_out_and_expiry_sends_no_agents() {
             let mut browser = Browser::signed_in(addr, own);
             let mut stream = open_stream(addr, &browser.cookie);
             entered.recv_timeout(Duration::from_secs(2)).unwrap();
-            if sign_out {
-                let page = browser.get("devices");
-                let token = page
-                    .split_once("name=\"csrf\" content=\"")
-                    .unwrap()
-                    .1
-                    .split('"')
-                    .next()
-                    .unwrap();
-                browser.token = token.into();
-                assert_eq!(status(&browser.post_to("signout", &json!(null))), "200");
-            } else {
-                own.app
-                    .sessions
-                    .sessions()
-                    .unwrap()
-                    .age(Duration::from_secs(301));
-            }
+            end_session(&mut browser, own, sign_out);
             release.send(()).unwrap();
             let body = read_until(&mut stream, "event: locked");
             assert!(body.contains("event: locked\n"), "{body}");
