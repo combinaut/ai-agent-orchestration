@@ -147,7 +147,7 @@ pub(super) fn recover(folder: &Folder, ctl: &impl Control) -> io::Result<()> {
     }
     if current != expected {
         return Err(io::Error::other(
-            "Route changed. Check Tailscale and keep route.json for recovery.",
+            "Route changed. Free this address in Tailscale Serve when safe, then run orch remote off to recover the saved route.",
         ));
     }
     crate::external::publish::remove_if_exists(&folder.path(FILE))

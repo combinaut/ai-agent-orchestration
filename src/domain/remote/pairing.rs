@@ -120,6 +120,19 @@ mod tests {
     }
 
     #[test]
+    fn redeem_refills_five_tries_at_the_window_boundary() {
+        let mut p = pairing(Duration::ZERO);
+        let end = Duration::from_secs(300);
+        let before = Duration::from_secs(299);
+        assert!(p.replace(pairing(before).open.unwrap(), before));
+        assert_eq!(p.redeem(WRONG, before).unwrap_err(), Refused::Wrong);
+        for _ in 0..5 {
+            assert_eq!(p.redeem(WRONG, end).unwrap_err(), Refused::Wrong);
+        }
+        assert_eq!(p.redeem(RIGHT, end).unwrap_err(), Refused::Closed);
+    }
+
+    #[test]
     fn typed_spelling_is_free() {
         let now = Duration::from_secs(1000);
         let code = Code::from_random(&[8, 9, 10, 11, 12, 13, 14, 15]).unwrap();

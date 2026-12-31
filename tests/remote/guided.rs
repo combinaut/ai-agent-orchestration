@@ -39,7 +39,7 @@ fn guide_asks_before_replacement_and_restores_on_quit() {
     let mut g = Guide::start(&home);
     g.wait("Keep it");
     g.key(b'\r');
-    g.wait("Yes, replace it");
+    g.select_replace();
     assert_eq!(fs::read_to_string(home.state("proxy")).unwrap(), "old\n");
     g.key(b'\r');
     g.wait("Name of this device");
@@ -69,7 +69,7 @@ fn back_from_name_and_code_keeps_remote_on() {
         } else {
             g.key(b'\t');
         }
-        g.wait("Remote is on");
+        g.wait("Keep this window open");
     }
     g.key(b'q');
     assert_eq!(g.end(), Some(0));
@@ -79,7 +79,7 @@ fn back_from_name_and_code_keeps_remote_on() {
 fn a_changed_login_stops_before_serving() {
     let home = setup();
     let mut g = Guide::start(&home);
-    g.wait("Yes, replace it");
+    g.select_replace();
     fs::write(
         home.state("tailscale"),
         FAKE.replace("user@example", "other@example"),
@@ -122,7 +122,7 @@ fn both_recovery_commands_explain_how_to_handle_a_renamed_mac() {
 }
 
 #[test]
-fn a_pipe_on_stdout_refuses_the_guide() {
+fn a_null_device_on_stdout_refuses_the_guide() {
     let home = setup();
     let (mut master, slave) = terminal();
     let child = Popup(
@@ -171,6 +171,24 @@ fn serve_exit_is_detected_even_with_stale_status() {
     g.key(b'r');
     g.wait("Remote is on");
     fs::write(home.state("tailscale"), FAKE).unwrap();
+    g.key(b'q');
+    assert_eq!(g.end(), Some(0));
+}
+
+#[test]
+fn reopen_requires_the_same_login() {
+    let home = setup();
+    let mut g = Guide::open(&home);
+    fs::write(home.state("proxy"), "free\n").unwrap();
+    g.wait("route changed");
+    fs::write(
+        home.state("tailscale"),
+        FAKE.replace("user@example", "other@example"),
+    )
+    .unwrap();
+    g.key(b'r');
+    g.wait("Tailscale changed");
+    assert_eq!(fs::read_to_string(home.state("proxy")).unwrap(), "free\n");
     g.key(b'q');
     assert_eq!(g.end(), Some(0));
 }

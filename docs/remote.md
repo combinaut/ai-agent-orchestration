@@ -15,7 +15,7 @@ For Standalone, go to **Settings → CLI integration → Show me how → Install
 For the App Store version, put Tailscale in Applications and reopen it.
 
 Keep the window open. Press **a** to add another device or **q** to switch off.
-Press **Tab** to go back from the name or **b** to stop pairing an additional device.
+When adding another device, press **Tab** at the name prompt or **b** at the code to go back.
 If the private route stops, press **r** to reopen it. If another service uses the
 address, free it in Tailscale first or quit to leave that service alone.
 To come back later, run `orch remote` again. If the QR code does not fit or `NO_COLOR` is set, open the printed address. Enlarge the window if prompted.

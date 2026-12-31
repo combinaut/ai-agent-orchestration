@@ -104,7 +104,7 @@ fn running(
     let url = &app.site.origin;
     let percent = log.percent;
     let body = format!(
-        "✔ {url}\n{line}\n{count} of 8 devices · log {percent}% full\n\nYou can leave this window open. To come back later, run orch remote again.\nLost a phone? orch remote lock-out iPhone"
+        "✔ {url}\n{line}\n{count} of 8 devices · log {percent}% full\n\nKeep this window open. To come back later, run orch remote again.\nLost a phone? orch remote lock-out iPhone"
     );
     ui.draw("Remote is on", &body, "a add a device   q switch off")
 }

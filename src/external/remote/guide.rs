@@ -82,31 +82,34 @@ fn listen(ui: &mut Ui, runtime: &Runtime, port: u16) -> io::Result<TcpListener> 
 
 fn approve(ui: &mut Ui, id: &Identity) -> io::Result<Route> {
     loop {
-        let (approved, message, yes) = match Serve.status(&id.host) {
+        let title = "Open the private route";
+        match Serve.status(&id.host) {
             Ok(Route::Free) => {
                 let text = concat!(
                     "? May orch open a private route?\n",
                     "Only your own devices can use it.\n",
                     "It closes when orch remote stops."
                 );
-                (Route::Free, text.to_owned(), "Yes, open it")
+                ui.confirm(title, text, "Yes, open it")?;
+                return Ok(Route::Free);
             }
-            Ok(Route::Private(url)) => {
-                let text = Problem::Replace(&url).text();
-                (Route::Private(url), text, "Yes, replace it")
-            }
+            Ok(Route::Private(url)) => return replace(ui, title, url),
             Err(e) => {
                 ui.retry(&e.to_string())?;
-                continue;
             }
             Ok(Route::Live(_)) => {
                 ui.retry("A foreground route is in use. Stop it in Tailscale Serve or quit.")?;
-                continue;
             }
-        };
-        ui.confirm("Open the private route", &message, yes)?;
-        return Ok(approved);
+        }
     }
+}
+
+fn replace(ui: &mut Ui, title: &str, url: String) -> io::Result<Route> {
+    let text = Problem::Replace(&url).text();
+    if ui.choose(title, &text, "No, stop here", "Yes, replace it")? {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
+    Ok(Route::Private(url))
 }
 
 fn run(

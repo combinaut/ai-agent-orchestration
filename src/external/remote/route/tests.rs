@@ -70,7 +70,11 @@ fn consent_is_specific_and_recovery_preserves_an_intervening_change() {
     open(&folder, &fake, HOST, 8765, &old).unwrap();
     assert_eq!(fake.status(HOST).unwrap(), Route::Live(target(8765)));
     fake.route.replace(Route::Private(target(4321)));
-    assert!(recover(&folder, &fake).is_err());
+    let error = recover(&folder, &fake).unwrap_err().to_string();
+    assert!(
+        error.contains("Free") && error.contains("orch remote off"),
+        "{error}"
+    );
     assert_eq!(fake.status(HOST).unwrap(), Route::Private(target(4321)));
     fake.route.replace(Route::Private(target(8765)));
     recover(&folder, &fake).unwrap();

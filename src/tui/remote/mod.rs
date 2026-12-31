@@ -104,7 +104,13 @@ fn row(line: &str) -> Line<'_> {
     text
 }
 
-fn layout<'a>(title: &'a str, body: &'a str, keys: &'a str, width: u16, height: u16) -> Text<'a> {
+fn layout<'a>(
+    title: &'a str,
+    body: &'a str,
+    keys: &'a str,
+    width: u16,
+    height: u16,
+) -> (Text<'a>, bool) {
     let mut lines = Vec::new();
     let used = body
         .lines()
@@ -130,8 +136,8 @@ fn layout<'a>(title: &'a str, body: &'a str, keys: &'a str, width: u16, height: 
     let rows = ratatui::widgets::Paragraph::new(text.clone())
         .wrap(ratatui::widgets::Wrap { trim: false })
         .line_count(width);
-    if rows > usize::from(height) {
-        return Text::from("Make the window bigger.");
+    if width == 0 || rows > usize::from(height) {
+        return (Text::from("Make the window bigger."), false);
     }
-    text
+    (text, true)
 }

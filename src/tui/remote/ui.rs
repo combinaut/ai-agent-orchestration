@@ -19,6 +19,8 @@ type Monitor = Box<dyn FnMut(&mut Ui) -> io::Result<()>>;
 
 pub(crate) struct Ui {
     pub(crate) monitor: Option<Monitor>,
+    pub(crate) route_warning: bool,
+    blocked: bool,
     screen: window::Screen,
     terminal: DefaultTerminal,
     pub(crate) stop: Arc<AtomicBool>,
@@ -34,6 +36,8 @@ impl Ui {
         let (screen, terminal) = window::Screen::enter()?;
         Ok(Self {
             monitor: None,
+            route_warning: false,
+            blocked: true,
             screen,
             terminal,
             stop,
@@ -50,12 +54,22 @@ impl Ui {
 
     pub(crate) fn draw(&mut self, title: &str, body: &str, keys: &str) -> io::Result<()> {
         crossterm::execute!(io::stdout(), crossterm::terminal::BeginSynchronizedUpdate)?;
+        let (title, body, keys) = if self.route_warning {
+            (
+                "Cannot check the private route",
+                "Check Tailscale. orch will keep trying.",
+                "q switch off   Esc quit",
+            )
+        } else {
+            (title, body, keys)
+        };
         self.terminal.draw(|frame| {
             let area = frame.area().inner(Margin {
                 horizontal: 2,
                 vertical: 0,
             });
-            let text = layout(title, body, keys, area.width, area.height);
+            let (text, fits) = layout(title, body, keys, area.width, area.height);
+            self.blocked = !fits || self.route_warning;
             frame.render_widget(Paragraph::new(text).wrap(Wrap { trim: false }), area);
         })?;
         crossterm::execute!(io::stdout(), crossterm::terminal::EndSynchronizedUpdate)
@@ -75,6 +89,12 @@ impl Ui {
         let ctrl_c = key.modifiers.contains(KeyModifiers::CONTROL) && key.code == Key::Char('c');
         if key.code == Key::Esc || ctrl_c {
             return Err(quit());
+        }
+        if self.blocked || self.route_warning {
+            return match key.code {
+                Key::Char('q') => Err(quit()),
+                _ => Ok(None),
+            };
         }
         Ok(Some(key.code))
     }
@@ -105,13 +125,13 @@ impl Ui {
         &mut self,
         title: &str,
         message: &str,
-        yes: &str,
-        no: &str,
+        top: &str,
+        bottom: &str,
     ) -> io::Result<bool> {
         let mut first = true;
         loop {
             let (a, b) = if first { ("›", " ") } else { (" ", "›") };
-            let body = format!("{message}\n\n{a} {yes}\n{b} {no}");
+            let body = format!("{message}\n\n{a} {top}\n{b} {bottom}");
             self.draw(title, &body, "↑↓ move   Enter pick   Esc quit")?;
             match self.key()? {
                 Some(Key::Up | Key::Down) => first = !first,

@@ -17,6 +17,7 @@ pub(super) fn identity(site: &Site) -> io::Result<()> {
 }
 
 pub(super) fn install(ui: &mut Ui, lease: Lease, app: &App, port: u16) {
+    let mut missed = 0u8;
     let mut live = Some(lease);
     let mut next = Instant::now() + Duration::from_secs(2);
     let site = app.site.clone();
@@ -24,16 +25,23 @@ pub(super) fn install(ui: &mut Ui, lease: Lease, app: &App, port: u16) {
         if Instant::now() < next {
             return Ok(());
         }
-        if let Err(error) = check(&mut live, &site, port) {
-            drop(live.take());
-            live = Some(reopen(ui, &site, port, error)?);
-        }
+        missed = match check(&mut live, &site, port) {
+            Ok(true) => 0,
+            Ok(false) => missed.saturating_add(1),
+            Err(error) => {
+                ui.route_warning = false;
+                drop(live.take());
+                live = Some(reopen(ui, &site, port, error)?);
+                0
+            }
+        };
+        ui.route_warning = missed >= 3;
         next = Instant::now() + Duration::from_secs(2);
         Ok(())
     }));
 }
 
-fn check(lease: &mut Option<Lease>, site: &Site, port: u16) -> io::Result<()> {
+fn check(lease: &mut Option<Lease>, site: &Site, port: u16) -> io::Result<bool> {
     if let Some(child) = lease
         && child.ended()?
     {
@@ -41,12 +49,15 @@ fn check(lease: &mut Option<Lease>, site: &Site, port: u16) -> io::Result<()> {
             "Tailscale Serve stopped. Press r to reopen the private route.",
         ));
     }
-    if Serve.status(&site.host)? != Route::Live(route::target(port)) {
+    let Ok(current) = Serve.status(&site.host) else {
+        return Ok(false);
+    };
+    if current != Route::Live(route::target(port)) {
         return Err(io::Error::other(
             "The private route changed or closed. Press r to reopen it if free.",
         ));
     }
-    Ok(())
+    Ok(true)
 }
 
 fn reopen(ui: &mut Ui, site: &Site, port: u16, mut error: io::Error) -> io::Result<Lease> {

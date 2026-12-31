@@ -54,6 +54,7 @@ fn setup_logo_gives_way_to_content() {
             100,
             height,
         )
+        .0
         .to_string()
     };
     assert!(view(32).contains("▄▀█"));
@@ -74,7 +75,7 @@ fn qr_field_includes_the_quiet_zone_in_true_color() {
     let area = Rect::new(0, 0, 50, 40);
     let mut buffer = Buffer::empty(area);
     let image = symbol(url).unwrap();
-    let text = layout("Pair", &image, "", area.width, area.height);
+    let (text, _) = layout("Pair", &image, "", area.width, area.height);
     Paragraph::new(text)
         .wrap(Wrap { trim: false })
         .render(area, &mut buffer);
@@ -94,6 +95,7 @@ fn a_short_window_explains_how_to_see_the_keys() {
         26,
         12,
     )
+    .0
     .to_string();
     assert!(text.contains("bigger"), "{text}");
 }
