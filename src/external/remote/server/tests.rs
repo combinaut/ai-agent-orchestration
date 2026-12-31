@@ -1,5 +1,6 @@
 mod agents;
 mod api;
+mod assets;
 mod browser;
 mod limits;
 mod pages;

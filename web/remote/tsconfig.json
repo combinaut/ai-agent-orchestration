@@ -1,7 +1,12 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["vite/client"]
+    "types": ["node", "vite/client"],
+    "paths": {
+      "#app/*": ["./src/*"],
+      "#build/*": ["./build/*"],
+      "#test/*": ["./test/*"]
+    }
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.vue", "test/**/*.ts", "build/**/*.ts", "vite.config.ts"]
 }

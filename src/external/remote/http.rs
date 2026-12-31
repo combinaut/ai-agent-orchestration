@@ -1,4 +1,5 @@
 mod app;
+mod assets;
 mod visits;
 
 use super::{
@@ -44,6 +45,9 @@ pub(super) fn router(app: App) -> Router {
         .route("/", get(visits::start))
         .route("/app.js", get(script))
         .route("/app.css", get(style))
+        .route("/app/", get(assets::page))
+        .route("/app/app.js", get(assets::script))
+        .route("/app/app.css", get(assets::style))
         .route("/todo", get(visits::todo))
         .route("/agents", get(visits::agents))
         .route("/prs", get(visits::prs))
@@ -92,9 +96,8 @@ async fn guard(
         ("x-content-type-options", "nosniff"),
         ("referrer-policy", "no-referrer"),
     ] {
-        response
-            .headers_mut()
-            .insert(key, axum::http::HeaderValue::from_static(value));
+        let value = axum::http::HeaderValue::from_static(value);
+        response.headers_mut().entry(key).or_insert(value);
     }
     Ok(response)
 }

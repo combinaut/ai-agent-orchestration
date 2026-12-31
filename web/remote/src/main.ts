@@ -1,0 +1,5 @@
+import "#app/app.css";
+import App from "#app/App.vue";
+import { createApp } from "vue";
+
+createApp(App).mount("#app");

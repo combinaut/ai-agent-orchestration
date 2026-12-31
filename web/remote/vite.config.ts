@@ -1,0 +1,48 @@
+import tailwindcss from "@tailwindcss/vite";
+import vue from "@vitejs/plugin-vue";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+import { strictTemplates } from "./build/strictTemplates.ts";
+
+const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
+
+export default defineConfig({
+  root: path("src"),
+  base: "./",
+  publicDir: false,
+  plugins: [
+    // Hoisted static markup is written through innerHTML.
+    vue({
+      template: { compilerOptions: { hoistStatic: false, nodeTransforms: [strictTemplates] } },
+    }),
+    tailwindcss(),
+  ],
+  build: {
+    outDir: path("dist"),
+    emptyOutDir: true,
+    modulePreload: { polyfill: false },
+    reportCompressedSize: false,
+    rolldownOptions: {
+      output: {
+        entryFileNames: "app.js",
+        codeSplitting: false,
+        assetFileNames: (asset) =>
+          asset.names[0]?.endsWith(".css") ? "app.css" : "[name][extname]",
+      },
+    },
+  },
+  test: {
+    root: path("."),
+    environment: "happy-dom",
+    server: { deps: { inline: ["konsta"] } },
+    include: ["test/**/*.test.ts"],
+    coverage: {
+      enabled: true,
+      provider: "v8",
+      include: ["src/**/*.{ts,vue}"],
+      exclude: ["src/types/**"],
+      reporter: ["text-summary"],
+      thresholds: { lines: 80, branches: 80 },
+    },
+  },
+});
