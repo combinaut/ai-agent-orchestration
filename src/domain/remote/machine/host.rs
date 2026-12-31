@@ -61,7 +61,11 @@ pub(super) fn project_host(
 }
 
 fn fmt_one(v: f64) -> String {
-    format!("{v:.1}")
+    if (v - v.round()).abs() < 0.05 {
+        format!("{:.0}", v.round())
+    } else {
+        format!("{v:.1}")
+    }
 }
 
 fn memory_metric(free: Option<f64>, min_free: f64) -> HostMetric {

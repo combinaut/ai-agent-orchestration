@@ -238,6 +238,8 @@ if (activeRoot && screenName) {
             const extra = li.querySelector(":scope > p.s")?.textContent?.trim() || "";
             if (label) appendMeta(dMeta, label, extra ? `${val} · ${extra}` : val);
         }
+        const running = machineRoot.querySelector("p.hint")?.textContent?.replace(/^Running:\s*/, "").trim();
+        if (running) appendMeta(dMeta, "Active runs", running);
         const watcher = machineRoot.querySelector("article .tag span")?.textContent?.trim();
         if (watcher) appendMeta(dMeta, "Watchers", watcher);
         if (stamp) appendMeta(dMeta, "Updated", stamp.cloneNode(true));
