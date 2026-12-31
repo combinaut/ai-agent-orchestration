@@ -192,3 +192,5 @@ fn committed_legacy_keys_require_manual_edits() {
         );
     }
 }
+
+mod stay;

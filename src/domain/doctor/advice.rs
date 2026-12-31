@@ -11,6 +11,7 @@ fn safe(values: &Values) -> Option<Value> {
             Kind::Tiers => settings::TIERS,
             Kind::Blocks => settings::BLOCKS,
             Kind::Effort => settings::EFFORTS,
+            Kind::Stay => settings::STAYS,
             _ => &[][..],
         };
         let known = value.split(',').all(|v| choices.contains(&v));
