@@ -68,7 +68,6 @@ pub(super) fn report(failed: &Errors, state: &mut State, old: &State, alerts: &m
     }
     if !old.since.contains_key("baseline") {
         reported.retain(|source| *source == "owners");
-        unreadable.retain(|source| *source == "owners");
     }
     if json!(reported) != *prior
         && (!reported.is_empty() || prior.as_array().is_some_and(|a| !a.is_empty()))
