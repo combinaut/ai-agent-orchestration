@@ -36,9 +36,10 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
         let name = Some("Phone 1".parse().unwrap());
         let (auth, code) =
             auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();
-        let app = http::App::new(site, auth);
+        let sessions = Store::open(folder.clone(), Stay::default(), &[]);
+        let app = http::App::new(site, auth, sessions);
         let agents = app.agents.clone();
-        let follow = tokio::spawn(app.clone().follow_devices());
+        let follow = tokio::spawn(app.clone().follow(|| None));
         let own = Own {
             code: code.unwrap().to_string(),
             file: file(),

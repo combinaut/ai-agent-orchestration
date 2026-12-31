@@ -5,6 +5,8 @@ import { ref } from "vue";
 const CHECK_LIMIT_MS = 4_000;
 const POST_LIMIT_MS = 10_000;
 const REPORT_PAUSE_MS = 60_000;
+/** A browser timer cannot hold 30 days. */
+const TIMER_LIMIT_MS = 3_600_000;
 const TOKEN_IS_OLD = 410;
 
 export type Phase = "checking" | "out" | "in";
@@ -230,7 +232,16 @@ export class Session {
     clearTimeout(this.timer);
 
     if (!this.isAway.value && this.endsAt !== Infinity) {
-      this.timer = setTimeout(() => this.lock(), this.endsAt - Date.now());
+      const left = this.endsAt - Date.now();
+      this.timer = setTimeout(() => this.onTimer(), Math.min(left, TIMER_LIMIT_MS));
+    }
+  }
+
+  private onTimer() {
+    if (this.isOver()) {
+      this.lock();
+    } else {
+      this.startTimer();
     }
   }
 

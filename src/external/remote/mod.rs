@@ -7,6 +7,7 @@ mod folder;
 mod http;
 mod instance;
 mod jobs;
+mod kept;
 mod log;
 mod login;
 pub(crate) mod machine;

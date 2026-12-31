@@ -21,8 +21,9 @@ fn entry(secs: u64, event: &str, device: Option<String>) -> Entry {
 fn safety_json_uses_display_names_and_separates_log_states() {
     let devices = [device(1, "/home/hidden/<phone>")];
     let own = devices[0].id;
-    let render =
-        |log: Option<&Glance>| serde_json::to_value(Safety::new(&devices, own, log)).unwrap();
+    let render = |log: Option<&Glance>| {
+        serde_json::to_value(Safety::new(&devices, own, Stay::default(), log)).unwrap()
+    };
     assert!(render(None)["log"].is_null());
     let mut log = Glance {
         entries: vec![],
@@ -32,6 +33,7 @@ fn safety_json_uses_display_names_and_separates_log_states() {
     let empty = render(Some(&log));
     assert_eq!(empty["log"]["entries"], serde_json::json!([]));
     assert_eq!(empty["log"]["full"], false);
+    assert_eq!(empty["stay"], "5 minutes");
     log.full = true;
     log.entries = vec![
         entry(10, "signed in", Some(own.uuid().to_string())),

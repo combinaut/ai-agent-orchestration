@@ -38,7 +38,7 @@ test("loading, failed, empty and full are four distinct pictures", () => {
 
   const fullText = listOf({ kind: "Loaded", data: full }).text();
   assert.match(fullText, /Work iPhone.*This device.*Studio iPad.*Paired/s);
-  assert.match(fullText, /Remote app is on.*Running.*5 min without use/s);
+  assert.match(fullText, /Remote app is on.*Running.*Stays signed in for 12 hours without use/s);
   assert.match(fullText, /Signed in.*Locked out.*A removed device.*Started/s);
   assert.match(fullText, /orch remote lock-out NAME.*orch remote off/s);
 });
@@ -78,7 +78,10 @@ test("detail shows device, activity entry, overview, loading and failed states",
   assert.equal(detailTitle(loaded), "Safety overview");
   assert.match(detailOf({ kind: "Loading" }).text(), /Loading safety status…/);
   assert.match(detailOf({ kind: "Failed" }).text(), /Could not load safety data\./);
-  assert.match(detailOf(loaded).text(), /5 min without use.*2 paired \(cap: 8\).*14% of 32 MiB/s);
+  assert.match(
+    detailOf(loaded).text(),
+    /Stays signed in for 12 hours without use.*2 paired \(cap: 8\).*14% of 32 MiB/s,
+  );
   assert.match(detailOf(loaded, 0).text(), /Work iPhone.*2026-12-01.*This device/s);
   assert.match(detailOf(loaded, 2).text(), /Signed in.*Work iPhone/s);
 });
@@ -86,6 +89,7 @@ test("detail shows device, activity entry, overview, loading and failed states",
 test("hostile text in devices and log entries stays text", () => {
   const bad: Safety = {
     captured_utc: 1_767_180_000,
+    stay: "30 days",
     devices: [{ ...phone, name: HOSTILE, paired: HOSTILE }],
     log: {
       percent: 5,

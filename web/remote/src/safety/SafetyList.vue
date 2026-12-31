@@ -10,11 +10,11 @@ import {
   DEVICE_CAP,
   LOCK_OUT,
   NEW_LOG,
-  SESSION_POLICY,
   SWITCH_OFF,
   type SafetyLoad,
   activityId,
   deviceId,
+  sessionPolicy,
 } from "#app/safety/words.ts";
 import type { Session } from "#app/session/Session.ts";
 import SignOut from "#app/session/SignOut.vue";
@@ -72,7 +72,7 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
         <template #end>
           <kit-mark v-if="!paused" sign="okay" />
         </template>
-        Running · Locks after {{ SESSION_POLICY }}
+        Running · {{ sessionPolicy(state.data.stay) }}
       </kit-line>
     </k-list>
     <p class="kit-footnote">

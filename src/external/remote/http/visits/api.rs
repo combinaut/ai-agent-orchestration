@@ -1,5 +1,5 @@
 use super::{App, Session, Sessions, StatusCode, login, visitor};
-use crate::external::remote::{http::checked_csrf, safety::Safety};
+use crate::external::remote::{clock, http::checked_csrf, safety::Safety};
 use axum::{Json, extract::State, http::HeaderMap};
 use std::time::Duration;
 
@@ -43,6 +43,7 @@ pub(in crate::external::remote::http) async fn activity(
     let used = move |sessions: &mut Sessions, id, now| sessions.touch(id, now, ago);
     let current = visitor(&app, &session, used).await?;
     let left = current.ok_or(StatusCode::UNAUTHORIZED)?.left;
+    login::renew_cookie(&session, &app.sessions, clock::now())?;
     Ok(Json(left.as_secs()))
 }
 
@@ -55,7 +56,12 @@ pub(in crate::external::remote::http) async fn safety(
     let auth = app.auth.clone();
     let glance = app.jobs.run(move || auth.glance()).await?;
     let v = signed().await?.ok_or(StatusCode::UNAUTHORIZED)?;
-    Ok(Json(Safety::new(&v.devices, v.device, glance.as_ref())))
+    Ok(Json(Safety::new(
+        &v.devices,
+        v.device,
+        app.stay()?,
+        glance.as_ref(),
+    )))
 }
 
 #[test]

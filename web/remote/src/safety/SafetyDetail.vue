@@ -5,11 +5,11 @@ import KitTime from "#app/kit/KitTime.vue";
 import {
   DEVICE_CAP,
   LOCK_OUT,
-  SESSION_POLICY,
   SWITCH_OFF,
   type SafetyItem,
   type SafetyLoad,
   logSpaceText,
+  sessionPolicy,
 } from "#app/safety/words.ts";
 
 defineProps<{ state: SafetyLoad; item?: SafetyItem }>();
@@ -36,7 +36,7 @@ defineProps<{ state: SafetyLoad; item?: SafetyItem }>();
         <kit-fact label="Time"><kit-time :utc="item.entry.time_utc" /></kit-fact>
       </dl>
       <dl v-else class="kit-facts @container">
-        <kit-fact label="Session">{{ SESSION_POLICY }}</kit-fact>
+        <kit-fact label="Session">{{ sessionPolicy(state.data.stay) }}</kit-fact>
         <kit-fact label="Devices">
           {{ state.data.devices.length }} paired (cap: {{ DEVICE_CAP }})
         </kit-fact>

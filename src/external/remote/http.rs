@@ -104,11 +104,12 @@ async fn authenticate(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let csrf = checked_csrf(&session, &headers).await?;
     login::renew(&session, &app.sessions, clock::now())?;
+    let stay = app.stay()?;
     let work = move || app.auth.process(csrf, request, clock::now());
     match app.jobs.run(work).await?? {
         Reply::Json(value) => Ok(Json(value)),
         Reply::SignedIn(device) => {
-            login::sign_in(&session, device).await?;
+            login::sign_in(&session, device, stay).await?;
             Ok(Json(serde_json::Value::Null))
         }
     }
@@ -126,7 +127,13 @@ async fn sign_out(
     checked_csrf(&session, &headers).await?;
     login::end(&session).await?;
     app.agents.on_lockout();
-    let note = move || app.auth.note(Event::SignedOut(device));
-    app.jobs.run_later(note).await?;
+    let (jobs, store) = (app.jobs.clone(), app.sessions.clone());
+    let end = move || {
+        let kept = store.keep();
+        app.auth.note(Event::SignedOut(device));
+        kept
+    };
+    let kept = jobs.run_later(end).await?;
+    kept.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(Json(()))
 }
