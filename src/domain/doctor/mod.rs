@@ -152,14 +152,7 @@ pub(crate) fn configuration(values: &Values) -> Finding {
     Finding::good("Settings resolve and enabled families have their required models.")
 }
 pub(crate) fn watchers(author: bool, age: impl Fn(&str) -> Option<f64>) -> Finding {
-    let late = [
-        "context", "workers", "hog", "balance", "host", "audit", "pulls", "todo", "answers",
-        "inbox",
-    ]
-    .into_iter()
-    .filter(|s| author || !matches!(*s, "audit" | "pulls"))
-    .filter(|name| age(name).is_none_or(|v| v > if *name == "audit" { 4500.0 } else { 900.0 }))
-    .collect::<Vec<_>>();
+    let late = late_watchers(author, age);
     if late.is_empty() {
         return Finding::good("Configured producer heartbeats are fresh.");
     }
@@ -167,6 +160,16 @@ pub(crate) fn watchers(author: bool, age: impl Fn(&str) -> Option<f64>) -> Findi
         "Restart the missing or stale watchers ({}).",
         late.join(", ")
     ))
+}
+pub(crate) fn late_watchers(author: bool, age: impl Fn(&str) -> Option<f64>) -> Vec<&'static str> {
+    [
+        "context", "workers", "hog", "balance", "host", "audit", "pulls", "todo", "answers",
+        "inbox",
+    ]
+    .into_iter()
+    .filter(|s| author || !matches!(*s, "audit" | "pulls"))
+    .filter(|name| age(name).is_none_or(|v| v > if *name == "audit" { 4500.0 } else { 900.0 }))
+    .collect()
 }
 pub(crate) fn markers(text: &str) -> bool {
     use crate::domain::setup::{END, START};

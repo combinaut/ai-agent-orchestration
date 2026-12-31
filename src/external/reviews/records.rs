@@ -56,10 +56,10 @@ fn load(path: &Path) -> Result<Option<Value>> {
     }
     Ok(Some(serde_json::from_slice(&bytes).unwrap_or_default()))
 }
-pub(crate) fn read(path: &Path) -> Result<Value> {
+pub(super) fn read(path: &Path) -> Result<Value> {
     Ok(load(path)?.unwrap_or_default())
 }
-pub(crate) fn authors(path: &Path, head: &str) -> Result<Vec<Identity>> {
+pub(super) fn authors(path: &Path, head: &str) -> Result<Vec<Identity>> {
     let Some(data) = load(path)? else {
         return Ok(vec![]);
     };

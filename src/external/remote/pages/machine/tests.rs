@@ -40,7 +40,7 @@ fn sample_snapshot() -> MachineSnapshot {
 fn renders_progress_bars_only_with_limits_and_zero_inline_styles() {
     let html = fragment(&sample_snapshot());
     assert!(html.contains("id=\"machine-root\""));
-    assert!(html.contains("512 MB · warns at 1 GB"));
+    assert!(html.contains("512 MB · warns above 1 GB"));
     assert!(html.contains("<progress class=\"bar\" value=\"50\" max=\"100\">"));
     assert!(html.contains("All fresh"));
     assert!(!html.contains("style="));
@@ -78,8 +78,8 @@ fn unavailable_and_full_page_render_distinctly_without_buttons() {
         csrf: "tok",
         left: Duration::from_secs(200),
     };
-    let full = page(&signed, &sample_snapshot(), 2).into_string();
+    let full = page(&signed, &sample_snapshot(), 2, fragment(&sample_snapshot())).into_string();
     assert!(full.contains("id=\"d\""));
-    assert!(full.contains("512 MB · warns at 1 GB"));
+    assert!(full.contains("512 MB · warns above 1 GB"));
     assert!(!full.contains("<button"));
 }

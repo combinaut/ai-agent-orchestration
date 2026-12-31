@@ -10,23 +10,24 @@ pub(crate) const MAX_PRS_FRAGMENT_BYTES: usize = 10_240;
 fn header_html(snap: &PrsSnapshot) -> Html {
     let count = snap.total_count();
     html! {
-        header {
-            h1 { "PRs" }
-            p aria-live="polite" {
-                @match snap.status {
-                    PrsStatus::Live => { (count) " open · Updated " (time_tag(snap.captured_utc)) }
-                    PrsStatus::Stale { last_ok_utc } => {
-                        (count) " open · PR data from " (time_tag(last_ok_utc))
-                    }
-                    PrsStatus::Unavailable { since_utc } => {
-                        "Unavailable since " (time_tag(since_utc))
-                    }
-                    PrsStatus::Unconfigured => { "Set pr.author in orch settings" }
-                }
-            }
-        }
-        (banner_html(snap.status))
-    }
+           header {
+               h1 { "PRs" }
+               p aria-live="polite" {
+                   @match snap.status {
+                       PrsStatus::Live if !snap.failures.is_empty()=>{(count) " open · Partial data · " (time_tag(snap.captured_utc))}
+    PrsStatus::Live => { (count) " open · Updated " (time_tag(snap.captured_utc)) }
+                       PrsStatus::Stale { last_ok_utc } => {
+                           (count) " open · PR data from " (time_tag(last_ok_utc))
+                       }
+                       PrsStatus::Unavailable { since_utc } => {
+                           "Unavailable since " (time_tag(since_utc))
+                       }
+                       PrsStatus::Unconfigured => { "Set pr.author in orch settings" }
+                   }
+               }
+           }
+           (banner_html(snap.status)) (super::failures(&snap.failures))
+       }
 }
 
 fn banner_html(status: PrsStatus) -> Html {
@@ -47,12 +48,12 @@ fn banner_html(status: PrsStatus) -> Html {
     }
 }
 
-fn card_body(item: &PrItem, sub: &str, failures: &str) -> Html {
+fn card_body(stale: bool, item: &PrItem, sub: &str, failures: &str) -> Html {
     html! {
         p class="s ellip" { (sub) }
         h2 { (item.title) }
         p class="tag" {
-            i class=(item.state.dot_class()) aria-hidden="true" {}
+            i class=(if stale{""}else{item.state.dot_class()}) aria-hidden="true" {}
             span { (item.state.label()) }
         }
         p class="s" { "Gate: " (item.gate.label()) }
@@ -76,47 +77,49 @@ fn card_html(item: &PrItem, selected: bool, stale: bool) -> Html {
     };
     let failures = item.failures.join(", ");
     html! {
-        article class=(class) data-id=(item.id) data-band=(item.state.band())
+        article class=(class) data-id=(item.id) data-band=(if stale{"b14"}else{item.state.band()})
             data-title=(item.title) data-pr=(target) data-owner=(item.owner)
             data-base=(item.base) data-head=(item.head_short) data-gate=(item.gate.label())
             data-failures=(failures) aria-current=[selected.then_some("true")] {
-            (card_body(item, &sub, &failures))
+            (card_body(stale,item, &sub, &failures))
         }
     }
 }
 
+fn empty_title(snap: &PrsSnapshot) -> Option<&'static str> {
+    super::empty_title(
+        snap.total_count(),
+        snap.status == PrsStatus::Live && snap.failures.is_empty(),
+        "No open pull requests",
+        "Pull requests unavailable",
+    )
+}
 fn body_html(snap: &PrsSnapshot, shown: &[PrItem], omitted: usize) -> Html {
     let first = shown.first().map(|item| item.id.as_str());
     let stale = snap.is_stale();
     match snap.status {
         PrsStatus::Unconfigured => html! {
             article class="card" {
-                h2 { "Pull requests not set up" }
+                h2 class="empty-title" { "Pull requests not set up" }
                 p class="s" { "Set pr.author in orch settings to list open PRs." }
             }
         },
         PrsStatus::Unavailable { .. } => html! {
             article class="card stale-card" {
-                h2 { "Pull requests unavailable" }
+                h2 class="empty-title" { "Pull requests unavailable" }
                 p class="s" { "Check the Mac or refresh in a moment." }
             }
         },
-        PrsStatus::Live | PrsStatus::Stale { .. } if shown.is_empty() => html! {
-            article class="card" {
-                h2 { "No open pull requests" }
-                p class="s" { "Read-only view of watcher data." }
-            }
-            p class="hint" { "CI and the sweep are checked again at the merge." }
-        },
         PrsStatus::Live | PrsStatus::Stale { .. } => html! {
-            @for item in shown {
-                (card_html(item, first == Some(item.id.as_str()), stale))
-            }
-            @if omitted > 0 {
-                p class="s" { "+" (omitted) " more PRs not shown" }
-            }
-            p class="hint" { "CI and the sweep are checked again at the merge." }
-        },
+                   @if let Some(title)=empty_title(snap){article class="card"{h2 class="empty-title"{(title)}}}
+        @for item in shown {
+                       (card_html(item, first == Some(item.id.as_str()), stale))
+                   }
+                   @if omitted > 0 {
+                       p class="s" { "+" (omitted) " more PRs not shown" }
+                   }
+                   p class="hint" { "CI and the sweep are checked again at the merge." }
+               },
     }
 }
 
@@ -143,12 +146,13 @@ pub(crate) fn fragment(snap: &PrsSnapshot) -> String {
     }
 }
 
-pub(crate) fn bounded_html(snap: &PrsSnapshot) -> Html {
-    Html::from_already_escaped(fragment(snap))
-}
-
-pub(crate) fn page(signed: &Signed<'_>, snap: &PrsSnapshot, todo_count: usize) -> Html {
-    let body = bounded_html(snap);
+pub(crate) fn page(
+    signed: &Signed<'_>,
+    snap: &PrsSnapshot,
+    todo_count: usize,
+    fragment: String,
+) -> Html {
+    let body = Html::from_already_escaped(fragment);
     let detail = detail_html(snap);
     split_page("PRs", "/prs", signed, todo_count, &body, &detail)
 }

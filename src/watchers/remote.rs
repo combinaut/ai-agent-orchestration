@@ -80,9 +80,9 @@ impl AgentsHub {
             todo: todo_unavailable(initial_time),
             todo_fragment: (renderers.todo)(&todo_unavailable(initial_time)),
             prs: prs_unavailable(initial_time),
-            prs_fragment: String::new(),
+            prs_fragment: (renderers.prs)(&prs_unavailable(initial_time)),
             machine: machine_unavailable(initial_time),
-            machine_fragment: String::new(),
+            machine_fragment: (renderers.machine)(&machine_unavailable(initial_time)),
         });
         let (tx, _) = watch::channel(initial);
         let (completed, _) = watch::channel(0);

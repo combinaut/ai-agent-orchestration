@@ -73,7 +73,7 @@ fn memory_metric(free: Option<f64>, min_free: f64) -> HostMetric {
         None => ("Unavailable".into(), None),
         Some(v) if min_free > 0.0 && min_free < 100.0 => {
             let pct = pct_u8((100.0 - v) / (100.0 - min_free) * 100.0);
-            let level = bar_level(v < min_free, pct, 80);
+            let level = bar_level("free", v, min_free);
             (
                 format!("{v:.0}% free · warns below {min_free:.0}%"),
                 Some(LimitBar { pct, level }),
@@ -102,9 +102,9 @@ fn upper_metric(
         None => ("Unavailable".into(), None),
         Some(v) if limit > 0.0 => {
             let pct = pct_u8(v / limit * 100.0);
-            let level = bar_level(v > limit, pct, 80);
+            let level = bar_level(key, v, limit);
             (
-                format!("{} · warns at {}", fmt(v), fmt(limit)),
+                format!("{} · warns above {}", fmt(v), fmt(limit)),
                 Some(LimitBar { pct, level }),
             )
         }
@@ -125,9 +125,10 @@ fn slots_metric(used: Option<usize>, max_slots: usize) -> HostMetric {
         Some(n) if max_slots > 0 => {
             #[allow(clippy::cast_precision_loss)]
             let pct = pct_u8((n as f64 / max_slots as f64) * 100.0);
-            let level = bar_level(n >= max_slots, pct, 75);
+            #[allow(clippy::cast_precision_loss)]
+            let level = bar_level("slots", n as f64, max_slots as f64);
             (
-                format!("{n} of {max_slots} · warns at {max_slots}"),
+                format!("{n} of {max_slots} · warns above {max_slots}"),
                 Some(LimitBar { pct, level }),
             )
         }
@@ -142,11 +143,9 @@ fn slots_metric(used: Option<usize>, max_slots: usize) -> HostMetric {
     }
 }
 
-const fn bar_level(over: bool, pct: u8, warn_at: u8) -> BarLevel {
-    if over {
+fn bar_level(key: &str, v: f64, limit: f64) -> BarLevel {
+    if crate::domain::pressure::exceeds(key, v, limit) {
         BarLevel::Over
-    } else if pct >= warn_at {
-        BarLevel::Warn
     } else {
         BarLevel::Normal
     }

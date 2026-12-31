@@ -32,9 +32,13 @@ pub(crate) fn timed(cmd: &str, args: &[&str], timeout: Duration) -> Result<Strin
 
 pub(crate) type Metrics = BTreeMap<&'static str, Option<f64>>;
 pub(crate) fn host() -> Metrics {
-    host_within(Duration::from_secs(10))
+    readings(Duration::from_secs(10), false)
 }
+#[cfg(feature = "remote")]
 pub(crate) fn host_within(timeout: Duration) -> Metrics {
+    readings(timeout, true)
+}
+fn readings(timeout: Duration, strict: bool) -> Metrics {
     let mut values = if cfg!(target_os = "macos") {
         mac(timeout)
     } else {
@@ -42,9 +46,13 @@ pub(crate) fn host_within(timeout: Duration) -> Metrics {
     };
     let count = timed("ps", &["-A", "-o", "pid="], timeout)
         .ok()
+        .filter(|s| !strict || valid_processes(s))
         .and_then(|s| u32::try_from(s.lines().count()).ok());
     values.insert("procs", count.map(f64::from));
     values
+}
+fn valid_processes(s: &str) -> bool {
+    s.ends_with('\n') && s.lines().all(|line| line.trim().parse::<u32>().is_ok())
 }
 fn mac(timeout: Duration) -> Metrics {
     let sys = |name| timed("sysctl", &["-n", name], timeout).ok();

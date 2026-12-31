@@ -188,11 +188,11 @@ if (activeRoot && screenName) {
     function syncPrDetail(card) {
         if (!dTop || !dMeta) return;
         const stamp = prsRoot.querySelector("header time[datetime]");
-        const alertBanner = prsRoot.querySelector("p.banner");
+
         if (!card) {
             dTop.className = "top b14";
-            dName.textContent = alertBanner ? "Pull requests unavailable" : "No open pull requests";
-            dRole.textContent = alertBanner ? "Check the Mac" : "All clear";
+            dName.textContent = prsRoot.querySelector(".empty-title")?.textContent || "Select a pull request";
+            dRole.textContent = "";
             dMeta.hidden = true;
             return;
         }
@@ -216,7 +216,7 @@ if (activeRoot && screenName) {
         if (card.dataset.failures) appendMeta(dMeta, "Failing", card.dataset.failures);
         const ext = card.querySelector("a.ext");
         if (ext) appendMeta(dMeta, "GitHub", ext.cloneNode(true));
-        if (stamp) appendMeta(dMeta, "Updated", stamp.cloneNode(true));
+        if (stamp) appendMeta(dMeta, "Data from", stamp.cloneNode(true));
     }
 
     function syncMachineDetail() {
@@ -244,7 +244,7 @@ if (activeRoot && screenName) {
         if (running) appendMeta(dMeta, "Active runs", running);
         const watcher = machineRoot.querySelector("article .tag span")?.textContent?.trim();
         if (watcher) appendMeta(dMeta, "Watchers", watcher);
-        if (stamp) appendMeta(dMeta, "Updated", stamp.cloneNode(true));
+        if (stamp) appendMeta(dMeta, "Data from", stamp.cloneNode(true));
     }
 
     function selectItem(el) {

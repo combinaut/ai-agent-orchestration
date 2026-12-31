@@ -52,6 +52,7 @@ pub(crate) struct HostMetric {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum WatcherHealth {
     Fresh,
+    Unavailable,
     Disabled,
     Stale(Vec<String>),
 }
@@ -61,6 +62,7 @@ pub(crate) struct MachineSnapshot {
     pub rev: u64,
     pub captured_utc: u64,
     pub status: MachineStatus,
+    pub failures: Vec<(&'static str, u64)>,
     pub usage: Vec<UsageRow>,
     pub host: Vec<HostMetric>,
     pub active_slots: Vec<String>,

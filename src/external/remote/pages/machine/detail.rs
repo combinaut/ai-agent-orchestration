@@ -4,24 +4,10 @@ use crate::{
 };
 use maud::{Html, html};
 
-fn detail_banner(status: MachineStatus) -> Html {
-    html! {
-        p class="banner" id="d-banner" role="alert" {
-            @match status {
-                MachineStatus::Stale { last_ok_utc } => {
-                    "Machine data unreachable — last updated " (time_tag(last_ok_utc))
-                }
-                MachineStatus::Unavailable { since_utc } => {
-                    "Cannot read machine data (since " (time_tag(since_utc)) ")"
-                }
-                MachineStatus::Live => {}
-            }
-        }
-    }
-}
-
-fn watcher_text(health: &WatcherHealth) -> String {
+fn watcher_text(health: &WatcherHealth, stale: bool) -> String {
     match health {
+        WatcherHealth::Unavailable => "No watcher readings yet.".into(),
+        WatcherHealth::Fresh if stale => "Last known fresh".into(),
         WatcherHealth::Fresh => "All fresh".into(),
         WatcherHealth::Disabled => "Watchers disabled".into(),
         WatcherHealth::Stale(names) if names.is_empty() => "Some watchers stale".into(),
@@ -57,8 +43,8 @@ fn detail_meta(snap: &MachineSnapshot, updated: Option<u64>) -> Html {
                 }
             }
             dt { "Watchers" }
-            dd { (watcher_text(&snap.watchers)) }
-            dt { "Updated" }
+            dd { (watcher_text(&snap.watchers,snap.is_stale())) }
+            dt { "Data from" }
             dd id="d-time" { @if let Some(ts) = updated { (time_tag(ts)) } }
         }
     }
@@ -81,7 +67,7 @@ pub(crate) fn detail_html(snap: &MachineSnapshot) -> Html {
                 h2 id="d-name" { (title) }
                 p class="role" id="d-role" { (role) }
             }
-            (detail_banner(snap.status))
+            div id="d-banner"{(super::banner_html(snap.status))(super::super::failures(&snap.failures))}
             (detail_meta(snap, updated))
             p class="ro" { "Read-only view. Run orch doctor on the Mac to inspect or repair." }
         }

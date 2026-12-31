@@ -4,14 +4,14 @@ use crate::{
 };
 use maud::{Html, html};
 
-fn item_rows(item: &PrItem) -> Html {
+fn item_rows(stale: bool, item: &PrItem) -> Html {
     html! {
         dt { "Pull request" }
         dd { (item.repo) "#" (item.number) }
         dt { "Status" }
         dd {
             span class="tag" {
-                i class=(item.state.dot_class()) aria-hidden="true" {}
+                i class=(if stale{""}else{item.state.dot_class()}) aria-hidden="true" {}
                 span { (item.state.label()) }
             }
         }
@@ -35,25 +35,9 @@ fn detail_meta(first: Option<&PrItem>, updated: Option<u64>, stale: bool) -> Htm
     let class = if stale { "meta stale" } else { "meta" };
     html! {
         dl class=(class) id="d-meta" hidden[first.is_none()] {
-            @if let Some(item) = first { (item_rows(item)) }
+            @if let Some(item) = first { (item_rows(stale,item)) }
             dt { "Updated" }
             dd id="d-time" { @if let Some(ts) = updated { (time_tag(ts)) } }
-        }
-    }
-}
-
-fn detail_banner(status: PrsStatus) -> Html {
-    html! {
-        p class="banner" id="d-banner" role="alert" {
-            @match status {
-                PrsStatus::Stale { last_ok_utc } => {
-                    "PR data from " (time_tag(last_ok_utc)) " — showing last known list."
-                }
-                PrsStatus::Unavailable { since_utc } => {
-                    "Cannot read watcher PR data (since " (time_tag(since_utc)) ")"
-                }
-                PrsStatus::Live | PrsStatus::Unconfigured => {}
-            }
         }
     }
 }
@@ -66,7 +50,15 @@ fn detail_heading(snap: &PrsSnapshot) -> (&'static str, &str, String) {
             } else {
                 format!("{}#{} · {}", item.repo, item.number, item.owner)
             };
-            (item.state.band(), item.title.as_str(), sub)
+            (
+                if snap.is_stale() {
+                    "b14"
+                } else {
+                    item.state.band()
+                },
+                item.title.as_str(),
+                sub,
+            )
         }
         (None, PrsStatus::Unconfigured) => (
             "b14",
@@ -76,7 +68,11 @@ fn detail_heading(snap: &PrsSnapshot) -> (&'static str, &str, String) {
         (None, PrsStatus::Unavailable { .. }) => {
             ("b14", "Pull requests unavailable", "Check the Mac".into())
         }
-        (None, _) => ("b14", "No open pull requests", "All clear".into()),
+        (None, _) => (
+            "b14",
+            super::empty_title(snap).unwrap_or("Select a pull request"),
+            String::new(),
+        ),
     }
 }
 
@@ -94,7 +90,7 @@ pub(crate) fn detail_html(snap: &PrsSnapshot) -> Html {
                 h2 id="d-name" { (title) }
                 p class="role" id="d-role" { (role) }
             }
-            (detail_banner(snap.status))
+            div id="d-banner"{(super::banner_html(snap.status))(super::super::failures(&snap.failures))}
             (detail_meta(first, updated, snap.is_stale()))
             p class="ro" { "CI and the sweep are checked again at the merge." }
         }

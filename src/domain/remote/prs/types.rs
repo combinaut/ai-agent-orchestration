@@ -74,6 +74,7 @@ pub(crate) struct PrItem {
     pub owner: String,
     pub base: String,
     pub head_short: String,
+    pub head: String,
     pub state: PrState,
     pub failures: Vec<String>,
     pub gate: PrGate,

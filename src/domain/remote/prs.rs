@@ -20,6 +20,7 @@ pub(crate) struct PrsSnapshot {
     pub rev: u64,
     pub captured_utc: u64,
     pub status: PrsStatus,
+    pub failures: Vec<(&'static str, u64)>,
     pub items: Vec<PrItem>,
     pub omitted: usize,
 }
@@ -54,6 +55,7 @@ pub(crate) fn project(
         rev: 0,
         captured_utc: now_utc,
         status,
+        failures: vec![],
         items,
         omitted,
     })
@@ -64,12 +66,11 @@ fn project_one(entry: &RawPr) -> Result<PrItem, String> {
     let pr = Pr::parse(&url).map_err(|_| format!("invalid PR key '{}'", entry.repo))?;
     let canonical_url = format!("https://github.com/{}/pull/{}", pr.repo, pr.number);
     let key = format!("{}#{}", pr.repo, pr.number);
-    let title = clean_text(entry.title.trim(), MAX_PR_TITLE);
+    let title = safe_name(&entry.title, &format!("PR #{}", pr.number), MAX_PR_TITLE);
     let owner = entry.owner.as_deref().map_or_else(String::new, safe_owner);
     let base = clean_text(entry.base.trim(), MAX_BRANCH);
-    let head_short = Sha::parse("head", entry.head.trim())
-        .ok()
-        .map_or_else(String::new, |sha| sha.as_str()[..8].to_owned());
+    let sha = Sha::parse("head", &entry.head).map_err(|_| "invalid head")?;
+    let head_short = sha.as_str()[..8].to_owned();
     let failures = entry
         .failures
         .iter()
@@ -82,13 +83,10 @@ fn project_one(entry: &RawPr) -> Result<PrItem, String> {
         repo: pr.repo,
         number: pr.number,
         url: canonical_url,
-        title: if title.is_empty() {
-            format!("PR #{}", pr.number)
-        } else {
-            title
-        },
+        title,
         owner,
         base,
+        head: entry.head.clone(),
         head_short,
         state: classify(&entry.kinds),
         failures,
@@ -122,6 +120,7 @@ pub(crate) fn unavailable(since_utc: u64) -> PrsSnapshot {
         rev: 0,
         captured_utc: since_utc,
         status: PrsStatus::Unavailable { since_utc },
+        failures: vec![],
         items: Vec::new(),
         omitted: 0,
     }
@@ -132,6 +131,7 @@ pub(crate) fn unconfigured(now_utc: u64) -> PrsSnapshot {
         rev: 0,
         captured_utc: now_utc,
         status: PrsStatus::Unconfigured,
+        failures: vec![],
         items: Vec::new(),
         omitted: 0,
     }
@@ -170,6 +170,7 @@ impl PrsSnapshot {
     pub(crate) fn same_view(&self, other: &Self) -> bool {
         self.captured_utc / 60 == other.captured_utc / 60
             && self.status == other.status
+            && self.failures == other.failures
             && self.items == other.items
             && self.omitted == other.omitted
     }

@@ -146,3 +146,20 @@ pub(super) fn pair(csrf: &str) -> Html {
 
 #[cfg(test)]
 mod tests;
+
+fn failures(rows: &[(&str, u64)]) -> Html {
+    html! {
+    @for (name,since) in rows{
+    p class="banner" role="status"{(name) " unavailable since " (agents::time_tag(*since))}
+    }
+    }
+}
+
+fn empty_title(
+    total: usize,
+    live: bool,
+    clear: &'static str,
+    unknown: &'static str,
+) -> Option<&'static str> {
+    (total == 0).then_some(if live { clear } else { unknown })
+}

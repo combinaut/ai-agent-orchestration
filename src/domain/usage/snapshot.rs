@@ -48,6 +48,20 @@ fn hide_idle(items: &mut Vec<Window>) {
 }
 
 impl UsageSnapshot {
+    #[cfg(feature = "remote")]
+    pub(crate) fn overview(mut limits: BTreeMap<Provider, Vec<Window>>, now: f64) -> Self {
+        for (provider, windows) in &mut limits {
+            windows.retain(|w| w.current(now));
+            if *provider == Provider::Gemini {
+                hide_idle(windows);
+            }
+        }
+        Self {
+            limits,
+            ..Self::default()
+        }
+    }
+
     /// Builds the first display from current cached readings and local facts.
     #[must_use]
     pub fn saved(

@@ -23,6 +23,7 @@ pub(crate) fn epoch(v: &Value) -> Option<f64> {
 
 #[derive(Clone, Debug, Default)]
 /// One provider quota or spend window.
+#[cfg_attr(feature = "remote", derive(serde::Deserialize))]
 pub struct Window {
     /// Provider display name for this limit.
     pub label: String,
@@ -35,8 +36,10 @@ pub struct Window {
     /// Reading time in Unix seconds.
     pub observed: Option<f64>,
     /// Codex bucket identifier.
+    #[cfg_attr(feature = "remote", serde(rename = "bucket_id"))]
     pub bucket: Option<String>,
     /// AGY quota group.
+    #[cfg_attr(feature = "remote", serde(rename = "quota_group"))]
     pub group: Option<String>,
 }
 

@@ -47,9 +47,7 @@ fn banners_html(snap: &TodoSnapshot) -> Html {
                 }
             }
         }
-        @for (name,since) in &snap.failures {
-            p class="banner" role="alert" { (name) " unavailable since " (time_tag(*since)) }
-        }
+        (super::failures(&snap.failures))
         @if let Some(ts) = snap.watcher_stale_utc {
             p class="banner" role="status" {
                 "To-do watcher stale — last run " (time_tag(ts))
@@ -131,14 +129,12 @@ fn section_html(heading: &str, items: &[TodoItem], first: Option<&str>, stale: b
 }
 
 fn empty_title(snap: &TodoSnapshot) -> Option<&'static str> {
-    if snap.total_count() != 0 {
-        return None;
-    }
-    Some(if snap.is_stale() {
-        "To-do list unavailable"
-    } else {
-        "Nothing needs you right now"
-    })
+    super::empty_title(
+        snap.total_count(),
+        !snap.is_stale(),
+        "Nothing needs you right now",
+        "To-do list unavailable",
+    )
 }
 
 fn render_fragment(snap: &TodoSnapshot) -> Html {

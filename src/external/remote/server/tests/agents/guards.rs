@@ -162,23 +162,7 @@ fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
         assert_eq!(status(&browser.get("stream?screen=safety")), "429");
 
         drop(todo_stream);
-        for name in ["prs", "machine"] {
-            assert!(
-                own.app
-                    .agents
-                    .wait_active_streams(0, Duration::from_secs(2))
-            );
-            let mut stream = open_screen_stream(addr, &browser.cookie, name);
-            assert!(read_until(&mut stream, "event: badge").contains(&format!("event: {name}\n")));
-        }
-        assert!(
-            own.app
-                .agents
-                .wait_active_streams(0, Duration::from_secs(2))
-        );
-        let mut safety_stream = open_screen_stream(addr, &browser.cookie, "safety");
-        let safety_ev = read_until(&mut safety_stream, "event: badge");
-        assert!(safety_ev.contains("event: badge\n") && !safety_ev.contains("event: agents\n"));
+        check_screens(addr, own, &browser.cookie);
     });
 }
 
@@ -193,4 +177,23 @@ fn badge_source(current: Arc<std::sync::atomic::AtomicUsize>) -> MultiSource {
             machine: Some(Ok(crate::domain::remote::machine::empty(now))),
         }
     })
+}
+fn check_screens(addr: SocketAddr, own: &Own, cookie: &str) {
+    for name in ["prs", "machine"] {
+        assert!(
+            own.app
+                .agents
+                .wait_active_streams(0, Duration::from_secs(2))
+        );
+        let mut stream = open_screen_stream(addr, cookie, name);
+        assert!(read_until(&mut stream, "event: badge").contains(&format!("event: {name}\n")));
+    }
+    assert!(
+        own.app
+            .agents
+            .wait_active_streams(0, Duration::from_secs(2))
+    );
+    let mut safety_stream = open_screen_stream(addr, cookie, "safety");
+    let safety_ev = read_until(&mut safety_stream, "event: badge");
+    assert!(safety_ev.contains("event: badge\n") && !safety_ev.contains("event: agents\n"));
 }

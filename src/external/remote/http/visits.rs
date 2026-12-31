@@ -125,6 +125,7 @@ pub(super) async fn prs(
         &v.signed(),
         &p.prs,
         p.todo.total_count(),
+        p.prs_fragment.clone(),
     )))
 }
 
@@ -140,6 +141,7 @@ pub(super) async fn machine(
         &v.signed(),
         &p.machine,
         p.todo.total_count(),
+        p.machine_fragment.clone(),
     )))
 }
 

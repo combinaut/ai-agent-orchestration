@@ -1,6 +1,8 @@
+mod recovery;
 use super::*;
 use crate::domain::remote::prs::{PrState, PrsStatus};
 use serde_json::json;
+use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 fn setup_home() -> (tempfile::TempDir, Paths) {
@@ -72,8 +74,8 @@ fn collects_disk_prs_and_independent_gate_records_read_only() {
     write_gate(root.path(), "example/shop", 42, &head, "reviewer-2", true);
     let watchers_dir = paths.orch.state("watchers");
     fs::set_permissions(&watchers_dir, fs::Permissions::from_mode(0o555)).unwrap();
-    let now = file_mtime(&watchers_dir.join("pulls.heartbeat")).unwrap() + 10;
-    let snap = collect(&paths, &Values::default(), now).unwrap();
+    let now = super::heartbeat(&watchers_dir.join("pulls.heartbeat")).unwrap() + 10;
+    let snap = Readings::default().collect(&paths, &Values::default(), now);
     fs::set_permissions(&watchers_dir, fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(snap.status, PrsStatus::Live);
     assert_eq!(snap.items.len(), 1);
@@ -102,8 +104,8 @@ fn self_review_does_not_prove_independent_review_gate() {
         true,
     );
     write_gate(root.path(), "example/shop", 9, &head, "author-1", false);
-    let now = file_mtime(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
-    let snap = collect(&paths, &Values::default(), now).unwrap();
+    let now = super::heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
+    let snap = Readings::default().collect(&paths, &Values::default(), now);
     assert_eq!(snap.items[0].gate.label(), "—");
 }
 
@@ -112,13 +114,13 @@ fn damaged_or_missing_configured_pulls_returns_error_not_empty() {
     let (_root, paths) = setup_home();
     let mut cfg = Values::default();
     cfg.insert("ORCH_PR_AUTHOR", "owner".into());
-    assert!(collect(&paths, &cfg, 1000).is_err());
+    assert!(Readings::default().collect(&paths, &cfg, 1000).is_stale());
 
-    let unconf = collect(&paths, &Values::default(), 1000).unwrap();
+    let unconf = Readings::default().collect(&paths, &Values::default(), 1000);
     assert_eq!(unconf.status, PrsStatus::Unconfigured);
 
     fs::write(paths.orch.state("watchers").join("pulls.json"), "{broken").unwrap();
-    assert!(collect(&paths, &cfg, 1000).is_err());
+    assert!(Readings::default().collect(&paths, &cfg, 1000).is_stale());
 }
 
 #[test]
@@ -141,7 +143,7 @@ fn stale_heartbeat_or_unreadable_watcher_marks_snapshot_stale() {
         }),
         true,
     );
-    let hb = file_mtime(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
-    let snap = collect(&paths, &Values::default(), hb + 900).unwrap();
+    let hb = super::heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
+    let snap = Readings::default().collect(&paths, &Values::default(), hb + 900);
     assert_eq!(snap.status, PrsStatus::Stale { last_ok_utc: hb });
 }

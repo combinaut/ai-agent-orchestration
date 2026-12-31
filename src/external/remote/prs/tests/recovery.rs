@@ -1,0 +1,132 @@
+use super::*;
+#[test]
+fn stale_list_or_heartbeat_never_proves_a_gate() {
+    let (root, paths) = setup_home();
+    let head = "e".repeat(40);
+    let body = json!({"before":{"prs":{"example/shop#2":{"title":"Ship","owner":"fix/reader","head":head,"base":"main","lines":{"APPROVED":"yes"}}}}});
+    let dir = paths.orch.state("watchers");
+    let mut cache = Readings::default();
+    write_gate(root.path(), "example/shop", 2, &head, "other", true);
+    for file in ["pulls.json", "pulls.heartbeat"] {
+        write_pulls(&paths, &body, true);
+        let now =
+            crate::external::remote::reading::heartbeat(&dir.join("pulls.heartbeat")).unwrap() + 1;
+        let mut poll = |t| cache.collect(&paths, &Values::default(), t);
+        let snap = poll(now);
+        assert_eq!(snap.items[0].owner, "fix/reader");
+        assert!(snap.items[0].gate.review);
+        fs::write(dir.join(file), "{").unwrap();
+        let stale = poll(now + 1);
+        assert!(stale.is_stale());
+        assert_eq!(stale.items[0].gate, PrGate::default());
+        assert_eq!(poll(now + 2).failures, stale.failures);
+    }
+}
+
+#[test]
+fn mismatched_gate_head_never_earns_a_check() {
+    let (root, paths) = setup_home();
+    let head = "b".repeat(40);
+    write_gate(root.path(), "example/shop", 2, &head, "other", true);
+    let dir = records::dir_in(
+        root.path(),
+        &Pr {
+            repo: "example/shop".into(),
+            number: 2,
+        },
+        &head,
+    )
+    .unwrap();
+    write_json(
+        &dir.join("defend.json"),
+        &json!({"kind":"codex","session":"a","head":"a".repeat(40)}),
+    );
+    write_pulls(
+        &paths,
+        &json!({"before":{"prs":{"example/shop#2":{"title":"Ship","head":head,"base":"main","lines":{}}}}}),
+        true,
+    );
+    let snap = Readings::default().collect(
+        &paths,
+        &Values::default(),
+        crate::external::remote::reading::heartbeat(
+            &paths.orch.state("watchers").join("pulls.heartbeat"),
+        )
+        .unwrap(),
+    );
+    assert!(!snap.items[0].gate.defense);
+    assert_eq!(snap.failures[0].0, "Gate records");
+}
+
+#[test]
+fn review_and_defense_fail_independently_on_the_same_head() {
+    let (root, paths) = setup_home();
+    let head = "c".repeat(40);
+    let dir = records::dir_in(
+        root.path(),
+        &Pr {
+            repo: "example/shop".into(),
+            number: 2,
+        },
+        &head,
+    )
+    .unwrap();
+    write_pulls(
+        &paths,
+        &json!({"before":{"prs":{"example/shop#2":{"title":"Ship","head":head,"base":"main","lines":{}}}}}),
+        true,
+    );
+    let mut cache = Readings::default();
+    let mut poll = || {
+        cache.collect(
+            &paths,
+            &Values::default(),
+            crate::external::remote::clock::since_1970(),
+        )
+    };
+    assert!(poll().failures.is_empty());
+    for file in ["reviews/PRR_1.json", "author.json", "defend.json"] {
+        write_gate(root.path(), "example/shop", 2, &head, "other", true);
+        let snap = poll();
+        assert_eq!(snap.items[0].gate.label(), "Review ✓ · Defense ✓");
+        fs::remove_file(dir.join(file)).unwrap();
+        let partial = poll();
+        assert_eq!(partial.failures[0].0, "Gate records");
+        assert_eq!(partial.items[0].gate.review, file == "defend.json");
+        assert_eq!(partial.items[0].gate.defense, file != "defend.json");
+    }
+}
+
+#[test]
+fn review_head_and_author_head_match_the_pull() {
+    let (root, paths) = setup_home();
+    let head = "d".repeat(40);
+    let dir = records::dir_in(
+        root.path(),
+        &Pr {
+            repo: "example/shop".into(),
+            number: 2,
+        },
+        &head,
+    )
+    .unwrap();
+    write_pulls(
+        &paths,
+        &json!({"before":{"prs":{"example/shop#2":{"title":"Ship","head":head,"base":"main","lines":{}}}}}),
+        true,
+    );
+    for file in ["reviews/PRR_1.json", "author.json"] {
+        write_gate(root.path(), "example/shop", 2, &head, "other", true);
+        let path = dir.join(file);
+        let data = fs::read_to_string(&path)
+            .unwrap()
+            .replace(&head, &"a".repeat(40));
+        fs::write(path, data).unwrap();
+        let snap = Readings::default().collect(
+            &paths,
+            &Values::default(),
+            crate::external::remote::clock::since_1970(),
+        );
+        assert_eq!(snap.items[0].gate.label(), "Defense ✓");
+    }
+}

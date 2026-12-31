@@ -22,7 +22,13 @@ pub(in crate::external::remote) struct App {
     pub(in crate::external::remote) stream_max: Duration,
 }
 
-fn collect_all(readings: &mut todo::Readings, now_utc: u64, include_medium: bool) -> Collected {
+#[derive(Default)]
+struct Readings {
+    todo: todo::Readings,
+    prs: prs::Readings,
+    machine: machine::Readings,
+}
+fn collect_all(readings: &mut Readings, now_utc: u64, include_medium: bool) -> Collected {
     let Ok(paths) = Paths::from_env() else {
         return Collected {
             agents: Err("missing HOME".into()),
@@ -40,9 +46,12 @@ fn collect_all(readings: &mut todo::Readings, now_utc: u64, include_medium: bool
         },
         None => (Err("missing HOME".into()), None),
     };
-    let todo_snap = readings.collect(&paths, &values, &format, raw, now_utc);
-    let prs_snap = include_medium.then(|| prs::collect(&paths, &values, now_utc));
-    let machine_snap = include_medium.then(|| machine::collect(&paths, &values, now_utc));
+    let todo_snap = readings
+        .todo
+        .collect(&paths, &values, &format, raw, now_utc);
+    let prs_snap = include_medium.then(|| Ok(readings.prs.collect(&paths, &values, now_utc)));
+    let machine_snap =
+        include_medium.then(|| Ok(readings.machine.collect(&paths, &values, now_utc)));
     Collected {
         agents,
         todo: Ok(todo_snap),
@@ -53,7 +62,7 @@ fn collect_all(readings: &mut todo::Readings, now_utc: u64, include_medium: bool
 
 impl App {
     pub(in crate::external::remote) fn new(site: Site, auth: Auth) -> Self {
-        let mut readings = todo::Readings::default();
+        let mut readings = Readings::default();
         let source: MultiSource =
             Box::new(move |now, medium| collect_all(&mut readings, now, medium));
         let renderers = Renderers {

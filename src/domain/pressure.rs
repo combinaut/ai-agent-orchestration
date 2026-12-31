@@ -23,9 +23,12 @@ pub(crate) fn balance_limits(cfg: &Values) -> Vec<Limit> {
     ]
 }
 
+pub(crate) fn exceeds(key: &str, v: f64, limit: f64) -> bool {
+    if key == "free" { v < limit } else { v > limit }
+}
 pub(crate) fn flag(key: &str, v: f64, limit: f64, ratio: f64) -> Option<String> {
     let lower = key == "free";
-    if (lower && v >= limit) || (!lower && v <= limit) {
+    if !exceeds(key, v, limit) {
         return None;
     }
     let band = if lower { limit / v } else { v / limit };

@@ -1,3 +1,5 @@
+mod sections;
+use sections::{host_section, usage_section, watcher_section};
 mod detail;
 
 use super::{Signed, agents::time_tag, split_page};
@@ -11,22 +13,23 @@ pub(crate) const MAX_MACHINE_FRAGMENT_BYTES: usize = 6_144;
 
 fn header_html(snap: &MachineSnapshot) -> Html {
     html! {
-        header {
-            h1 { "Machine" }
-            p aria-live="polite" {
-                @match snap.status {
-                    MachineStatus::Live => { "Updated " (time_tag(snap.captured_utc)) }
-                    MachineStatus::Stale { last_ok_utc } => {
-                        "Last updated " (time_tag(last_ok_utc))
-                    }
-                    MachineStatus::Unavailable { since_utc } => {
-                        "Unavailable since " (time_tag(since_utc))
+            header {
+                h1 { "Machine" }
+                p aria-live="polite" {
+                    @match snap.status {
+                        MachineStatus::Live if !snap.failures.is_empty()=>{"Partial data · " (time_tag(snap.captured_utc))}
+    MachineStatus::Live => { "Updated " (time_tag(snap.captured_utc)) }
+                        MachineStatus::Stale { last_ok_utc } => {
+                            "Last updated " (time_tag(last_ok_utc))
+                        }
+                        MachineStatus::Unavailable { since_utc } => {
+                            "Unavailable since " (time_tag(since_utc))
+                        }
                     }
                 }
             }
+            (banner_html(snap.status)) (super::failures(&snap.failures))
         }
-        (banner_html(snap.status))
-    }
 }
 
 fn banner_html(status: MachineStatus) -> Html {
@@ -51,98 +54,6 @@ fn bar_html(bar: Option<LimitBar>) -> Html {
     html! {
         @if let Some(limit_bar) = bar {
             progress class=(limit_bar.level.class()) value=(limit_bar.pct) max="100" {}
-        }
-    }
-}
-
-fn usage_section(rows: &[UsageRow], stale: bool) -> Html {
-    let class = if stale { "list stale-card" } else { "list" };
-    html! {
-        h3 { "AI usage" }
-        @if rows.is_empty() {
-            article class="card" {
-                p class="s" { "No providers enabled." }
-            }
-        } @else {
-            ul class=(class) {
-                @for row in rows {
-                    li data-id=(row.id) {
-                        div class="mrow" {
-                            b { (row.provider) " · " (row.window_label) }
-                            span class="s" { (row.value_text) }
-                        }
-                        (bar_html(row.bar))
-                        p class="s" {
-                            (row.pace_text)
-                            @if let Some(ts) = row.reset_utc {
-                                " · Resets " (time_tag(ts))
-                            }
-                        }
-                        @if let Some(ts) = row.avoided_until_utc {
-                            p class="s" { "Avoiding until " (time_tag(ts)) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn host_section(
-    metrics: &[HostMetric],
-    slots: &[String],
-    slots_omitted: usize,
-    stale: bool,
-) -> Html {
-    let class = if stale { "list stale-card" } else { "list" };
-    html! {
-        h3 { "This Mac" }
-        ul class=(class) {
-            @for metric in metrics {
-                li data-id=(metric.id) {
-                    div class="mrow" {
-                        b { (metric.label) }
-                        span class="s" { (metric.value_text) }
-                    }
-                    (bar_html(metric.bar))
-                    @if !metric.detail_text.is_empty() {
-                        p class="s" { (metric.detail_text) }
-                    }
-                }
-            }
-        }
-        @if !slots.is_empty() {
-            p class="hint" {
-                "Running: " (slots.join(", "))
-                @if slots_omitted > 0 { " · +" (slots_omitted) " more" }
-            }
-        }
-    }
-}
-
-fn watcher_section(health: &WatcherHealth, stale: bool) -> Html {
-    let class = if stale { "card stale-card" } else { "card" };
-    html! {
-        h3 { "Background watchers" }
-        article class=(class) {
-            @match health {
-                WatcherHealth::Fresh => {
-                    p class="tag" { i class="g" aria-hidden="true" {} span { "All fresh" } }
-                }
-                WatcherHealth::Disabled => {
-                    p class="tag" { i aria-hidden="true" {} span { "Watchers disabled" } }
-                }
-                WatcherHealth::Stale(names) => {
-                    p class="tag" {
-                        i class="o" aria-hidden="true" {}
-                        span {
-                            @if names.is_empty() { "Some watchers stale" }
-                            @else { "Stale: " (names.join(", ")) }
-                        }
-                    }
-                    p class="s" { "Run orch doctor on the Mac." }
-                }
-            }
         }
     }
 }
@@ -181,12 +92,13 @@ pub(crate) fn fragment(snap: &MachineSnapshot) -> String {
     }
 }
 
-pub(crate) fn bounded_html(snap: &MachineSnapshot) -> Html {
-    Html::from_already_escaped(fragment(snap))
-}
-
-pub(crate) fn page(signed: &Signed<'_>, snap: &MachineSnapshot, todo_count: usize) -> Html {
-    let body = bounded_html(snap);
+pub(crate) fn page(
+    signed: &Signed<'_>,
+    snap: &MachineSnapshot,
+    todo_count: usize,
+    fragment: String,
+) -> Html {
+    let body = Html::from_already_escaped(fragment);
     let detail = detail_html(snap);
     split_page("Machine", "/machine", signed, todo_count, &body, &detail)
 }

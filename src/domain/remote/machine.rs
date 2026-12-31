@@ -42,6 +42,7 @@ pub(crate) fn project(inputs: &MachineInputs<'_>) -> MachineSnapshot {
         rev: 0,
         captured_utc: inputs.now_utc,
         status: MachineStatus::Live,
+        failures: vec![],
         usage,
         host,
         active_slots,
@@ -94,12 +95,10 @@ fn project_usage_row(
             let level = match info.status {
                 Pace::Short => BarLevel::Over,
                 Pace::Tight => BarLevel::Warn,
-                Pace::Good | Pace::Unknown if pct >= 95 => BarLevel::Over,
-                Pace::Good | Pace::Unknown if pct >= 80 => BarLevel::Warn,
                 Pace::Good | Pace::Unknown => BarLevel::Normal,
             };
             (
-                format!("{pct}% · limit 100%"),
+                format!("{used:.1}% used · {:.1}% left", 100.0 - used),
                 clean_text(&info.text, 96),
                 Some(LimitBar { pct, level }),
             )
@@ -123,11 +122,12 @@ pub(crate) fn unavailable(since_utc: u64) -> MachineSnapshot {
         rev: 0,
         captured_utc: since_utc,
         status: MachineStatus::Unavailable { since_utc },
+        failures: vec![],
         usage: Vec::new(),
         host: Vec::new(),
         active_slots: Vec::new(),
         slots_omitted: 0,
-        watchers: WatcherHealth::Fresh,
+        watchers: WatcherHealth::Unavailable,
     }
 }
 
@@ -153,12 +153,13 @@ pub(crate) fn mark_stale(prev: &MachineSnapshot, now_utc: u64) -> MachineSnapsho
 
 impl MachineSnapshot {
     pub(crate) fn is_stale(&self) -> bool {
-        !matches!(self.status, MachineStatus::Live)
+        !self.failures.is_empty() || !matches!(self.status, MachineStatus::Live)
     }
 
     pub(crate) fn same_view(&self, other: &Self) -> bool {
         self.captured_utc / 60 == other.captured_utc / 60
             && self.status == other.status
+            && self.failures == other.failures
             && self.usage == other.usage
             && self.host == other.host
             && self.active_slots == other.active_slots

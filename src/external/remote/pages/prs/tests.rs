@@ -79,10 +79,34 @@ fn full_page_renders_split_shell_and_ipad_detail_without_buttons() {
         csrf: "tok",
         left: Duration::from_secs(200),
     };
-    let html = page(&signed, &snap, 3).into_string();
+    let html = page(&signed, &snap, 3, fragment(&snap)).into_string();
     assert!(html.contains("id=\"d\""));
     assert!(html.contains("id=\"d-meta\""));
     assert!(html.contains("Review ✓ · Defense ✓"));
     assert!(!html.contains("<button"));
     assert_eq!(snap.items[0].state, PrState::ChecksFailing);
+}
+
+#[test]
+fn clear_requires_live_zero_in_both_columns() {
+    let mut snap = empty(1);
+    snap.omitted = 1;
+    for view in [&snap, &crate::domain::remote::prs::mark_stale(&empty(1), 2)] {
+        assert!(!fragment(view).contains("No open pull requests"));
+        assert!(
+            !detail_html(view)
+                .into_string()
+                .contains("No open pull requests")
+        );
+    }
+}
+
+#[test]
+fn stale_approval_has_no_green_dot() {
+    let mut row = sample_raw(1, "Title");
+    row.kinds = vec!["APPROVED".into()];
+    let snap = project(&[row], 2, Some(1)).unwrap();
+    for html in [fragment(&snap), detail_html(&snap).into_string()] {
+        assert!(!html.contains("class=\"g\""));
+    }
 }

@@ -1,92 +1,139 @@
+mod sources;
+use super::reading::Reading;
 use crate::{
     Provider, UsageSnapshot,
     domain::{
         pressure::{balance_limits, host_limits},
-        remote::{
-            agents::clean_text,
-            machine::{MachineInputs, MachineSnapshot, WatcherHealth, project},
-        },
+        remote::machine::{MachineInputs, MachineSnapshot, WatcherHealth, project},
         settings::Values,
     },
-    external::{
-        doctor,
-        usage::alert,
-        watch::{balance, machine as host_probe},
-    },
+    external::watch::machine as host_probe,
     paths::Paths,
     watchers::slot_dir,
 };
-use std::{
-    collections::BTreeMap,
-    fs::File,
-    io::{ErrorKind, Read},
-    path::Path,
-    time::Duration,
-};
+use std::{collections::BTreeMap, time::Duration};
+type Failures = Vec<(&'static str, u64)>;
 
-const MAX_USAGE_CACHE_BYTES: usize = 4 * 1024 * 1024;
-const HOST_TIMEOUT: Duration = Duration::from_secs(2);
-
-pub(crate) fn collect(
-    paths: &Paths,
-    values: &Values,
-    now_utc: u64,
-) -> Result<MachineSnapshot, String> {
-    let metrics = host_probe::host_within(HOST_TIMEOUT);
-    collect_with_metrics(paths, values, &metrics, now_utc)
+#[derive(Default)]
+pub(crate) struct Readings {
+    usage: Reading<UsageSnapshot>,
+    slots: Reading<Vec<String>>,
+    watchers: Reading<WatcherHealth>,
+    host: BTreeMap<&'static str, Reading<f64>>,
 }
 
-pub(crate) fn collect_with_metrics(
-    paths: &Paths,
-    values: &Values,
-    metrics: &BTreeMap<&'static str, Option<f64>>,
-    now_utc: u64,
-) -> Result<MachineSnapshot, String> {
-    verify_usage_cache(&paths.claude.usage_dir().join("usage-cache.json"))?;
-    let providers = enabled_providers(values);
-    let usage = UsageSnapshot::load_for(&paths.claude, &providers);
-    let avoided = alert::avoided(
-        &paths.claude.usage_dir().join("quota-alert.json"),
-        &providers,
-    );
-    let limits = limit_map(values);
-    let max_slots = max_slots(values);
-    let slots = read_slots(&slot_dir(paths, values));
-    if metrics.values().all(Option::is_none) && slots.is_none() {
-        return Err("host metrics unavailable".into());
+impl Readings {
+    pub(crate) fn collect(&mut self, paths: &Paths, values: &Values, now: u64) -> MachineSnapshot {
+        let metrics = host_probe::host_within(Duration::from_millis(350));
+        self.collect_with_metrics(paths, values, &metrics, now)
     }
-    let watchers = read_watchers(paths, values);
-    Ok(project(&MachineInputs {
-        snapshot: &usage,
-        providers: &providers,
-        avoided: &avoided,
-        metrics,
-        limits: &limits,
-        slots: slots.as_deref(),
-        max_slots,
-        watchers,
-        now_utc,
-    }))
-}
-
-fn verify_usage_cache(path: &Path) -> Result<(), String> {
-    let file = match File::open(path) {
-        Ok(file) => file,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(err) => return Err(format!("cannot open usage cache: {err}")),
-    };
-    let mut bytes = Vec::new();
-    file.take(MAX_USAGE_CACHE_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|err| format!("cannot read usage cache: {err}"))?;
-    if bytes.len() > MAX_USAGE_CACHE_BYTES {
-        return Err("usage cache exceeds byte cap".into());
+    fn collect_with_metrics(
+        &mut self,
+        paths: &Paths,
+        values: &Values,
+        metrics: &host_probe::Metrics,
+        now: u64,
+    ) -> MachineSnapshot {
+        let mut failures = vec![];
+        let providers = enabled_providers(values);
+        let dir = paths.claude.usage_dir();
+        let file = dir.join("usage-cache.json");
+        let slots_dir = slot_dir(paths, values);
+        let host = self.metrics(metrics, now, &mut failures);
+        let watchers = self.health(paths, values, now, &mut failures);
+        let fallback = UsageSnapshot::default();
+        let snapshot = optional(
+            &mut self.usage,
+            &file,
+            "AI usage",
+            now,
+            &mut failures,
+            sources::usage,
+        )
+        .unwrap_or(&fallback);
+        let slots = read_slots(&mut self.slots, &slots_dir, now, &mut failures);
+        let mut result = project(&MachineInputs {
+            snapshot,
+            providers: &providers,
+            avoided: &sources::avoided(&dir, &providers, now),
+            metrics: &host,
+            limits: &limit_map(values),
+            slots: slots.map(Vec::as_slice),
+            max_slots: max_slots(values),
+            watchers,
+            now_utc: now,
+        });
+        result.failures = failures;
+        result
     }
-    serde_json::from_slice::<serde_json::Value>(&bytes)
-        .map(|_| ())
-        .map_err(|err| format!("damaged usage cache: {err}"))
+    fn metrics(
+        &mut self,
+        metrics: &host_probe::Metrics,
+        now: u64,
+        failures: &mut Failures,
+    ) -> host_probe::Metrics {
+        let mut out = BTreeMap::new();
+        for (key, name) in [
+            ("free", "Memory"),
+            ("load", "Load"),
+            ("load5", "Five-minute load"),
+            ("swap", "Swap"),
+            ("files", "Open files"),
+            ("procs", "Processes"),
+        ] {
+            let value = metrics.get(key).copied().flatten().filter(|v| {
+                v.is_finite()
+                    && *v >= 0.
+                    && (key != "free" || *v <= 100.)
+                    && (key != "procs" || *v > 0.)
+            });
+            let value = self
+                .host
+                .entry(key)
+                .or_default()
+                .update(value, name, now, failures);
+            out.insert(key, value.copied());
+        }
+        out
+    }
+    fn health(
+        &mut self,
+        paths: &Paths,
+        values: &Values,
+        now: u64,
+        failures: &mut Failures,
+    ) -> WatcherHealth {
+        let health = sources::watchers(paths, values, now);
+        if health == WatcherHealth::Unavailable && matches!(self.watchers, Reading::Initial) {
+            return health;
+        }
+        let live = matches!(health, WatcherHealth::Fresh | WatcherHealth::Disabled);
+        self.watchers.update(
+            live.then(|| health.clone()),
+            "Watcher heartbeats",
+            now,
+            failures,
+        );
+        if health == WatcherHealth::Unavailable {
+            return WatcherHealth::Stale(vec![]);
+        }
+        health
+    }
 }
 
+fn optional<'a, T>(
+    reading: &'a mut Reading<T>,
+    path: &std::path::Path,
+    name: &'static str,
+    now: u64,
+    failures: &mut Failures,
+    load: impl FnOnce(&std::path::Path, u64) -> Option<T>,
+) -> Option<&'a T> {
+    if matches!(reading, Reading::Initial) && matches!(path.try_exists(), Ok(false)) {
+        return None;
+    }
+    reading.update(load(path, now), name, now, failures)
+}
 fn enabled_providers(values: &Values) -> Vec<Provider> {
     let names = values
         .get("ORCH_PROVIDERS")
@@ -113,34 +160,15 @@ fn max_slots(values: &Values) -> usize {
         })
 }
 
-fn read_slots(dir: &Path) -> Option<Vec<String>> {
-    if !dir.exists() {
-        return Some(Vec::new());
-    }
-    balance::live(dir).ok()
-}
-
-fn read_watchers(paths: &Paths, values: &Values) -> WatcherHealth {
-    let finding = doctor::watcher_health_in(values, &paths.orch.state("watchers"));
-    if finding.ok {
-        return if finding.message.contains("disabled") {
-            WatcherHealth::Disabled
-        } else {
-            WatcherHealth::Fresh
-        };
-    }
-    let names = finding
-        .message
-        .split_once('(')
-        .and_then(|(_, rest)| rest.rsplit_once(')'))
-        .map_or_default(|(inner, _)| {
-            inner
-                .split(',')
-                .map(|s| clean_text(s.trim(), 32))
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-        });
-    WatcherHealth::Stale(names)
+fn read_slots<'a>(
+    reading: &'a mut Reading<Vec<String>>,
+    dir: &std::path::Path,
+    now: u64,
+    failures: &mut Failures,
+) -> Option<&'a Vec<String>> {
+    optional(reading, dir, "Heavy test runs", now, failures, |dir, _| {
+        sources::slots(dir)
+    })
 }
 
 #[cfg(test)]

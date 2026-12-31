@@ -38,10 +38,10 @@ fn bars_reflect_warning_limits_with_expected_text() {
     });
     let expected = [
         (0, "60% free · warns below 20%", Some(50)),
-        (1, "512 MB · warns at 1 GB", Some(50)),
-        (3, "18,400 · warns at 150,000", Some(12)),
+        (1, "512 MB · warns above 1 GB", Some(50)),
+        (3, "18,400 · warns above 150,000", Some(12)),
         (4, "Unavailable", None),
-        (5, "1 of 4 · warns at 4", Some(25)),
+        (5, "1 of 4 · warns above 4", Some(25)),
     ];
     for (idx, text, pct) in expected {
         assert_eq!(out.host[idx].value_text, text);
@@ -93,4 +93,40 @@ fn caps_slot_names_at_eight_and_tracks_stale_transition() {
     let stale = mark_stale(&live, 1200);
     assert_eq!(stale.status, MachineStatus::Stale { last_ok_utc: 1000 });
     assert!(!live.same_view(&stale));
+}
+
+#[test]
+fn pressure_matches_watcher_at_and_across_limits() {
+    for (free, swap, count, level) in [
+        (20., 1024., 4, BarLevel::Normal),
+        (19., 1025., 5, BarLevel::Over),
+    ] {
+        let slots = vec![String::new(); count];
+        let rows = host::project_host(
+            &BTreeMap::from([("free", Some(free)), ("swap", Some(swap))]),
+            &default_limits(),
+            Some(&slots),
+            4,
+        );
+        assert!(
+            [0, 1, 5]
+                .into_iter()
+                .all(|i| rows[i].bar.unwrap().level == level)
+        );
+    }
+}
+
+#[test]
+fn unknown_pace_has_no_percentage_alarm() {
+    let row = project_usage_row(
+        Provider::Claude,
+        &Window {
+            used: Some(98.6),
+            ..Window::default()
+        },
+        1000.,
+        None,
+    );
+    assert_eq!(row.value_text, "98.6% used · 1.4% left");
+    assert_eq!(row.bar.unwrap().level, BarLevel::Normal);
 }
