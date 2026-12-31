@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { comeIn } from "#app/kit/comeIn.ts";
 import KitBar from "#app/kit/KitBar.vue";
 import { type Layers, movePage, standingOf } from "#app/kit/pageMove.ts";
+import { type Places, useKeptPlace } from "#app/kit/places.ts";
 import { returnFocus } from "#app/kit/returnFocus.ts";
 import { useScrolled } from "#app/kit/useScrolled.ts";
 import { keepEdge, SwipeBack } from "#app/kit/SwipeBack.ts";
@@ -13,6 +15,9 @@ const props = defineProps<{
   title: string;
   subtitle?: string;
   band?: number;
+  /** The page inside, by which its scroll place is kept. */
+  name?: string;
+  places?: Places;
 }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -23,6 +28,12 @@ const id = useId();
 const { scrolled, follow } = useScrolled();
 let back: Element | null = null;
 let speed = 0;
+const pageOf = () => panel.value?.querySelector(".k-page");
+const putBack = useKeptPlace({
+  places: () => props.places,
+  name: () => (props.opened ? props.name : undefined),
+  scroller: pageOf,
+});
 
 function layers(): Layers | undefined {
   const page = panel.value;
@@ -44,7 +55,12 @@ const swipe = new SwipeBack({
 async function open() {
   back = document.activeElement;
   await nextTick();
-  panel.value?.querySelector(".k-page")?.scrollTo(0, 0);
+
+  if (putBack()) {
+    return;
+  }
+
+  pageOf()?.scrollTo(0, 0);
   heading.value?.focus({ preventScroll: true });
 }
 
@@ -66,6 +82,8 @@ async function move(opened: boolean) {
 }
 
 watch(() => props.opened, move, { immediate: true });
+
+defineExpose({ comeIn: () => comeIn(pageOf()) });
 </script>
 
 <template>

@@ -1,29 +1,25 @@
 <script setup lang="ts">
+import { comeIn } from "#app/kit/comeIn.ts";
 import KitBar from "#app/kit/KitBar.vue";
+import { type Places, useKeptPlace } from "#app/kit/places.ts";
 import { useScrolled } from "#app/kit/useScrolled.ts";
 import { curve, isCalm } from "#app/kit/spring.ts";
 import { kPage } from "konsta/vue";
-import { useTemplateRef } from "vue";
+import { onMounted, useTemplateRef } from "vue";
 
 const FARTHEST_PX = 900;
 
-defineProps<{ title: string }>();
+const props = defineProps<{ title: string; name?: string; places?: Places }>();
 const screen = useTemplateRef<HTMLElement>("screen");
 const { scrolled, follow } = useScrolled();
 const pageOf = () => screen.value?.querySelector(".kit-page");
+const putBack = useKeptPlace({
+  places: () => props.places,
+  name: () => props.name,
+  scroller: pageOf,
+});
 
-/** The page of a tab that was just picked comes in. */
-function comeIn() {
-  if (!isCalm()) {
-    pageOf()?.animate(
-      [
-        { opacity: 0.2, transform: "scale(0.985)" },
-        { opacity: 1, transform: "scale(1)" },
-      ],
-      { duration: 200, easing: "ease-out" },
-    );
-  }
-}
+onMounted(putBack);
 
 /** Goes to the top; the rows travel the way. */
 function goToTop() {
@@ -46,7 +42,7 @@ function goToTop() {
   }
 }
 
-defineExpose({ comeIn, goToTop });
+defineExpose({ comeIn: () => comeIn(pageOf()), goToTop });
 </script>
 
 <template>

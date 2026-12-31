@@ -253,13 +253,58 @@ async function tapOpenTab(page: Page) {
   await page.setViewportSize({ width: 390, height: 420 });
   await openPage(page, "Agents");
   const tab = page.getByRole("button", { name: "Agents", exact: true });
-  const list = page.locator("main .kit-screen .k-page");
+  const list = page.locator(LIST);
   await list.evaluate((part) => part.scrollTo(0, 60));
   await tab.tap();
   await page.locator(PUSH_OPEN).waitFor({ state: "detached" });
   assert.equal(await list.evaluate((part) => part.scrollTop), 60);
   await tab.tap();
   assert.equal(await list.evaluate((part) => part.scrollTop), 0);
+}
+
+const LIST = "main .kit-screen .k-page";
+const OPEN_PAGE = `${PUSH_OPEN} .k-page`;
+const PAGE_NAME = `${PUSH_OPEN} h2.kit-bar-title`;
+
+function scrollTo(page: Page, part: string, top: number) {
+  return page.locator(part).evaluate((box, to) => {
+    box.scrollTo(0, to);
+    return box.scrollTop;
+  }, top);
+}
+
+const placeOf = (page: Page, part: string) => page.locator(part).evaluate((box) => box.scrollTop);
+
+async function tabsKeepPages(page: Page) {
+  await page.setViewportSize({ width: 390, height: 300 });
+  const tab = (name: string) => page.getByRole("button", { name, exact: true });
+  const more = page.getByRole("button", { name: /^More/ });
+  await tab("PRs").tap();
+  assert.equal(await scrollTo(page, LIST, 50), 50);
+
+  await openPage(page, "Agents");
+  const name = await page.locator(PAGE_NAME).textContent();
+  assert.equal(await scrollTo(page, LIST, 70), 70);
+  assert.equal(await scrollTo(page, OPEN_PAGE, 30), 30);
+
+  await tab("PRs").tap();
+  assert.equal(await page.locator(PUSH_OPEN).count(), 0);
+  assert.equal(await placeOf(page, LIST), 50);
+
+  await tab("Agents").tap();
+  assert.equal(await page.locator(PAGE_NAME).textContent(), name);
+  assert.equal(await placeOf(page, OPEN_PAGE), 30);
+
+  await page.locator("button.kit-push-back").tap();
+  await page.locator(PUSH_OPEN).waitFor({ state: "detached" });
+  assert.equal(await placeOf(page, LIST), 70);
+
+  await more.tap();
+  await page.getByRole("button", { name: /^Machine/ }).tap();
+  await page.locator(PUSH_OPEN).waitFor();
+  await tab("PRs").tap();
+  await more.tap();
+  assert.equal(await page.locator(PAGE_NAME).textContent(), "Machine");
 }
 
 const edgeColors = (page: Page) =>
@@ -324,5 +369,6 @@ for (const look of ["ios", "android"] as const) {
 
     check("the edges take the color of a dimmed page and of a dark phone", edgesFollow);
     check("a tap on the open tab closes its page, then goes to the top", tapOpenTab);
+    check("each tab keeps its open page and its scroll place", tabsKeepPages);
   });
 }

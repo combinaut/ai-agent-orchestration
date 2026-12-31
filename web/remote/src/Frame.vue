@@ -17,6 +17,7 @@ import KitScreen from "#app/kit/KitScreen.vue";
 import KitSheet from "#app/kit/KitSheet.vue";
 import KitSplit from "#app/kit/KitSplit.vue";
 import KitTabs from "#app/kit/KitTabs.vue";
+import type { Places } from "#app/kit/places.ts";
 import { useLeaving } from "#app/kit/useLeaving.ts";
 import { useSelection } from "#app/kit/useSelection.ts";
 import { useWide } from "#app/kit/useWide.ts";
@@ -75,6 +76,10 @@ const LABELS: Record<View, string> = {
 const active = ref<View>(tabHere());
 const wide = useWide();
 const screen = useTemplateRef<InstanceType<typeof KitScreen>>("screen");
+const push = useTemplateRef<InstanceType<typeof KitPush>>("push");
+const places: Places = new Map();
+/** What More shows when its tab is picked again. */
+let morePage: View = "more";
 const safety = useSafety(session);
 
 const todoCount = computed(() =>
@@ -151,28 +156,41 @@ watch(wide, (isWide) => {
   }
 });
 
-const todoPick = useSelection(() =>
-  active.value === "todo" && todo.value ? itemsOf(todo.value) : [],
-);
-const agentPick = useSelection(() =>
-  active.value === "agents" && agents.value ? agentRowsOf(agents.value) : [],
-);
-const prPick = useSelection(() => (active.value === "prs" && prs.value ? prs.value.items : []));
-const machinePick = useSelection(() =>
-  active.value === "machine" && machine.value ? machineItemsOf(machine.value) : [],
-);
-const safetyPick = useSelection(() =>
-  active.value === "safety" ? safetyItemsOf(safety.state.value) : [],
-);
+const todoPick = useSelection(() => (todo.value ? itemsOf(todo.value) : []));
+const agentPick = useSelection(() => (agents.value ? agentRowsOf(agents.value) : []));
+const prPick = useSelection(() => prs.value?.items ?? []);
+const machinePick = useSelection(() => (machine.value ? machineItemsOf(machine.value) : []));
+const safetyPick = useSelection(() => safetyItemsOf(safety.state.value));
+/** On a phone these items open in a sheet, all others on a page. */
+const sheetPicks = { todo: todoPick, machine: machinePick, safety: safetyPick };
+const pagePicks = { agents: agentPick, prs: prPick };
+
+type Picks = Partial<
+  Record<View, Pick<ReturnType<typeof useSelection<{ id: string }>>, "picked" | "pick">>
+>;
+
+function pickedIn(picks: Picks) {
+  return picks[active.value]?.picked.value;
+}
+
+function closeSheets(except?: View) {
+  for (const [view, { pick }] of Object.entries(sheetPicks)) {
+    if (view !== except) {
+      pick();
+    }
+  }
+}
+
+watch(wide, (isWide) => {
+  if (!isWide) {
+    closeSheets(active.value);
+  }
+});
 
 const shownTodo = useLeaving(() => todoPick.picked.value);
 const shownMachine = useLeaving(() => machinePick.picked.value);
 const shownSafety = useLeaving(() => safetyPick.picked.value);
-const sheetOpened = computed(
-  () =>
-    !wide.value &&
-    [todoPick, machinePick, safetyPick].some(({ picked }) => picked.value !== undefined),
-);
+const sheetOpened = computed(() => !wide.value && pickedIn(sheetPicks) !== undefined);
 const sheetTitle = computed(() => {
   const titles: Partial<Record<View, string | undefined>> = {
     todo: shownTodo.value?.title,
@@ -184,11 +202,7 @@ const sheetTitle = computed(() => {
 });
 
 const pushOpened = computed(
-  () =>
-    !wide.value &&
-    (active.value !== activeTab.value ||
-      agentPick.picked.value !== undefined ||
-      prPick.picked.value !== undefined),
+  () => !wide.value && (active.value !== activeTab.value || pickedIn(pagePicks) !== undefined),
 );
 const leavingView = useLeaving(() => (active.value === activeTab.value ? undefined : active.value));
 const pushedView = computed(() => (activeTab.value === "more" ? leavingView.value : undefined));
@@ -207,6 +221,9 @@ const pushTitle = computed(() => {
 
   return pushedPr.value ? prRefOf(pushedPr.value) : "";
 });
+const pushName = computed(
+  () => `${active.value}/${(pushedAgent.value ?? pushedPr.value)?.id ?? ""}`,
+);
 const pushSubtitle = computed(() => (pushedAgent.value ? roleText(pushedAgent.value) : undefined));
 const pushBand = computed(() => (pushedAgent.value ? agentBandOf(pushedAgent.value) : undefined));
 
@@ -218,11 +235,8 @@ function tap(event: MouseEvent) {
 }
 
 function closeDetail() {
-  todoPick.pick();
-  agentPick.pick();
-  prPick.pick();
-  machinePick.pick();
-  safetyPick.pick();
+  const picks: Picks = { ...sheetPicks, ...pagePicks };
+  picks[active.value]?.pick();
 }
 
 function closePush() {
@@ -230,13 +244,25 @@ function closePush() {
   active.value = activeTab.value;
 }
 
+/** Each tab keeps its open page; a sheet closes. */
+async function changeTab(next: View) {
+  if (!wide.value) {
+    closeSheets();
+  }
+
+  if (activeTab.value === "more") {
+    morePage = active.value;
+  }
+
+  active.value = next === "more" ? morePage : next;
+  await nextTick();
+  (pushOpened.value ? push.value : screen.value)?.comeIn();
+}
+
 /** A tap on the open tab closes its page, or goes to the top of its list. */
 async function pickTab(next: View) {
   if (next !== activeTab.value) {
-    closeDetail();
-    active.value = next;
-    await nextTick();
-    screen.value?.comeIn();
+    await changeTab(next);
   } else if (pushOpened.value) {
     closePush();
   } else {
@@ -252,7 +278,13 @@ async function pickTab(next: View) {
       <template #page>
         <kit-split :label="label" detail-label="Selected item" :pushed="pushOpened">
           <template #list>
-            <kit-screen :key="activeTab" ref="screen" :title="label">
+            <kit-screen
+              :key="activeTab"
+              ref="screen"
+              :name="activeTab"
+              :places="places"
+              :title="label"
+            >
               <template #state>
                 <live-state :pause="listPause" :data-from="listFrom" />
               </template>
@@ -320,6 +352,9 @@ async function pickTab(next: View) {
             <kit-push
               v-if="!wide"
               :key="activeTab"
+              ref="push"
+              :name="pushName"
+              :places="places"
               :opened="pushOpened"
               :back-label="label"
               :title="pushTitle"
