@@ -19,7 +19,7 @@ pub(crate) fn allowed(url: &str) -> bool {
 
 pub(crate) enum Problem<'a> {
     Phone,
-    Port,
+    Port(u16),
     Replace(&'a str),
     Unknown,
     Login(&'a str),
@@ -35,9 +35,9 @@ impl Problem<'_> {
     pub(crate) fn text(&self) -> String {
         match self {
             Self::Phone => "Your phone is not connected. Open Tailscale on the phone, switch it on, then scan again.".into(),
-            Self::Port => "Another program uses port 8765. Close it, then press r to try again.".into(),
+            Self::Port(port) => format!("Another program uses port {port}. Close it, then press r to try again."),
             Self::Replace(url) => format!("This Mac already shares {url} at this address. orch can replace it and put it back when you switch off. Replace it?"),
-            Self::Unknown => "This address is public or has a setup orch does not know. orch changes nothing. Turn it off in Tailscale, then press r.".into(),
+            Self::Unknown => "This address is public or has a setup orch does not know. orch changes nothing. Check Tailscale Serve and try again.".into(),
             Self::Login(login) => format!("A device signed in as someone else tried to connect. Sign in on the phone as {login}."),
             Self::Https => "HTTPS is still off. Click Enable HTTPS on the page in your browser.".into(),
             Self::Changed => "This Mac has a new name. Old pairings no longer work. Remove them and pair again?".into(),
@@ -126,5 +126,12 @@ fn layout<'a>(title: &'a str, body: &'a str, keys: &'a str, width: u16, height: 
     lines.extend(body.lines().map(row));
     lines.push(Line::default());
     lines.push(Line::from(keys).style(theme::HINT));
-    Text::from(lines)
+    let text = Text::from(lines);
+    let rows = ratatui::widgets::Paragraph::new(text.clone())
+        .wrap(ratatui::widgets::Wrap { trim: false })
+        .line_count(width);
+    if rows > usize::from(height) {
+        return Text::from("Make the window bigger.");
+    }
+    text
 }

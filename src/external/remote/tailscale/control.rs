@@ -9,8 +9,19 @@ use std::{
 
 const LIMIT: Duration = Duration::from_secs(5);
 
+fn cli() -> io::Result<Command> {
+    let app = std::path::Path::new("/Applications/Tailscale.app/Contents/MacOS/Tailscale");
+    locate(which::which("tailscale").ok(), app)
+}
+
+fn locate(path: Option<std::path::PathBuf>, app: &std::path::Path) -> io::Result<Command> {
+    path.or_else(|| which::which(app).ok()).map(Command::new).ok_or_else(|| {
+        io::Error::new(io::ErrorKind::NotFound, "Open Tailscale. In Settings → CLI integration → Show me how, select Install Now. For the App Store version, put Tailscale in Applications.")
+    })
+}
+
 pub(in crate::external::remote) fn command(args: &[&str]) -> io::Result<Vec<u8>> {
-    let mut cmd = Command::new("tailscale");
+    let mut cmd = cli()?;
     cmd.args(args);
     capture(cmd, LIMIT)
 }
@@ -35,6 +46,15 @@ pub(in crate::external::remote) fn browser(url: &str) -> io::Result<()> {
 
 pub(in crate::external::remote) struct Serve;
 pub(in crate::external::remote) struct Lease(Child, Option<Child>);
+
+impl Lease {
+    pub(in crate::external::remote) fn ended(&mut self) -> io::Result<bool> {
+        let Some(child) = &mut self.1 else {
+            return Ok(true);
+        };
+        Ok(child.try_wait()?.is_some())
+    }
+}
 
 impl Drop for Lease {
     fn drop(&mut self) {
@@ -65,10 +85,13 @@ impl Control for Serve {
     type Guard = Lease;
 
     fn status(&self, host: &str) -> io::Result<Route> {
-        if !matches!(status()?,Status::Ready(id) if id.host==host) {
-            return Err(io::Error::other(
-                "The Mac name changed. Check Tailscale before restoring the route.",
-            ));
+        let Status::Ready(id) = status()? else {
+            return Err(io::Error::other("Sign in to Tailscale and try again."));
+        };
+        if id.host != host {
+            return Err(io::Error::other(format!(
+                "The Mac name changed. Restore {host:?} in Tailscale, then run orch remote off. To keep the new name, check Serve, restore any previous proxy manually and move route.json aside."
+            )));
         }
         let bytes = command(&["serve", "status", "--json"])?;
         let config = serde_json::from_slice(&bytes).map_err(|_| route::unknown())?;
@@ -94,7 +117,7 @@ impl Control for Serve {
         let mut lease = Lease(child, None);
         let group = i32::try_from(lease.0.id()).map_err(io::Error::other)?;
         lease.1 = Some(
-            Command::new("tailscale")
+            cli()?
                 .args(["serve", "--https=443", &route::target(port)])
                 .process_group(group)
                 .stdin(Stdio::null())
@@ -136,4 +159,24 @@ pub(in crate::external::remote) fn sign_in() -> io::Result<()> {
     }
     let url = data["AuthURL"].as_str().ok_or_else(super::unknown)?;
     browser(url).map_err(|_| io::Error::other("Open Tailscale on this Mac to finish signing in."))
+}
+
+#[test]
+fn bundled_cli_runs_when_path_has_no_launcher() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let app = home.path().join("Tailscale.app/Contents/MacOS/Tailscale");
+    std::fs::create_dir_all(app.parent().unwrap()).unwrap();
+    assert_eq!(
+        locate(None, &app).unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
+    std::fs::write(&app, "#!/bin/sh\necho \"$*\"\n").unwrap();
+    std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut cmd = locate(None, &app).unwrap();
+    cmd.env_clear()
+        .env("HOME", home.path())
+        .env("PATH", home.path())
+        .args(["status", "--json"]);
+    assert_eq!(capture(cmd, LIMIT).unwrap(), b"status --json\n");
 }

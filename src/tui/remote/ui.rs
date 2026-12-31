@@ -15,10 +15,13 @@ use std::{
     time::Instant,
 };
 
+type Monitor = Box<dyn FnMut(&mut Ui) -> io::Result<()>>;
+
 pub(crate) struct Ui {
+    pub(crate) monitor: Option<Monitor>,
     screen: window::Screen,
     terminal: DefaultTerminal,
-    stop: Arc<AtomicBool>,
+    pub(crate) stop: Arc<AtomicBool>,
 }
 
 pub(crate) fn quit() -> io::Error {
@@ -30,6 +33,7 @@ impl Ui {
         let stop = window::signals()?;
         let (screen, terminal) = window::Screen::enter()?;
         Ok(Self {
+            monitor: None,
             screen,
             terminal,
             stop,
@@ -60,6 +64,10 @@ impl Ui {
     fn key(&mut self) -> io::Result<Option<Key>> {
         if self.stop.load(Ordering::Relaxed) || !window::connected() {
             return Err(quit());
+        }
+        if let Some(mut check) = self.monitor.take() {
+            check(self)?;
+            self.monitor = Some(check);
         }
         let Some(Event::Key(key)) = self.screen.0.next()? else {
             return Ok(None);

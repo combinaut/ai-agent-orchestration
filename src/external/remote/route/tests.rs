@@ -30,22 +30,27 @@ fn only_plain_private_proxies_are_replaceable() {
     assert!(read(&json!({"TCP":{"443":{"HTTPS":true}}}), HOST).is_err());
 }
 
-struct Fake(RefCell<Route>);
+struct Fake {
+    route: RefCell<Route>,
+    stuck: bool,
+}
 impl Control for Fake {
     type Guard = ();
     fn status(&self, _: &str) -> io::Result<Route> {
-        Ok(self.0.borrow().clone())
+        Ok(self.route.borrow().clone())
     }
     fn off(&self) -> io::Result<()> {
-        self.0.replace(Route::Free);
+        if !self.stuck {
+            self.route.replace(Route::Free);
+        }
         Ok(())
     }
     fn restore(&self, target: &str) -> io::Result<()> {
-        self.0.replace(Route::Private(target.into()));
+        self.route.replace(Route::Private(target.into()));
         Ok(())
     }
     fn start(&self, port: u16) -> io::Result<()> {
-        self.0.replace(Route::Live(target(port)));
+        self.route.replace(Route::Live(target(port)));
         Ok(())
     }
 }
@@ -55,16 +60,33 @@ fn consent_is_specific_and_recovery_preserves_an_intervening_change() {
     let home = tempfile::tempdir().unwrap();
     let folder = Folder::open(home.path().join("state")).unwrap();
     let old = Route::Private(OLD.into());
-    let fake = Fake(RefCell::new(old.clone()));
-    assert!(open(&folder, &fake, HOST, 8765, &Route::Free).is_err());
+    let fake = Fake {
+        route: RefCell::new(old.clone()),
+        stuck: false,
+    };
+    let error = open(&folder, &fake, HOST, 8765, &Route::Free).unwrap_err();
+    assert!(error.to_string().contains("changed"), "{error}");
     assert_eq!(fake.status(HOST).unwrap(), old);
     open(&folder, &fake, HOST, 8765, &old).unwrap();
     assert_eq!(fake.status(HOST).unwrap(), Route::Live(target(8765)));
-    fake.0.replace(Route::Private(target(4321)));
+    fake.route.replace(Route::Private(target(4321)));
     assert!(recover(&folder, &fake).is_err());
     assert_eq!(fake.status(HOST).unwrap(), Route::Private(target(4321)));
-    fake.0.replace(Route::Private(target(8765)));
+    fake.route.replace(Route::Private(target(8765)));
     recover(&folder, &fake).unwrap();
     assert_eq!(fake.status(HOST).unwrap(), old);
     assert!(folder.read(FILE, 4096).unwrap().is_none());
+}
+
+#[test]
+fn a_proxy_still_present_after_off_blocks_serve() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = Folder::open(home.path().join("state")).unwrap();
+    let old = Route::Private(target(9191));
+    let fake = Fake {
+        route: RefCell::new(old.clone()),
+        stuck: true,
+    };
+    assert!(open(&folder, &fake, HOST, 8765, &old).is_err());
+    assert_eq!(fake.status(HOST).unwrap(), old);
 }

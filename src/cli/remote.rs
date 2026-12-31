@@ -32,7 +32,7 @@ pub(super) struct Options {
     #[arg(long, requires = "local", hide = true, value_name = "NAME")]
     add: Option<DeviceName>,
     /// Loopback port (zero selects a free port).
-    #[arg(long, requires = "local", hide = true, default_value_t = 8765)]
+    #[arg(long, hide = true, default_value_t = 8765)]
     port: u16,
 }
 
@@ -62,7 +62,7 @@ impl Options {
             if !io::stdout().is_terminal() {
                 return Err(io::Error::other("orch remote needs a terminal"));
             }
-            let result = remote::guide(state, &runtime);
+            let result = remote::guide(state, &runtime, self.port);
             runtime.shutdown_background();
             return result;
         }

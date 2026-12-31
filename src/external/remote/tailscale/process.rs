@@ -3,11 +3,31 @@ use rustix::{
     process::{Pid, Signal, kill_process_group},
 };
 use std::{
+    cell::RefCell,
     io::{self, Read},
     os::unix::process::CommandExt,
     process::{Child, Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
+
+thread_local! {
+    static STOP: RefCell<Option<Arc<AtomicBool>>> = const { RefCell::new(None) };
+}
+
+pub(in crate::external::remote) fn cancel_on(stop: Option<Arc<AtomicBool>>) {
+    STOP.replace(stop);
+}
+
+fn check_stop() -> io::Result<()> {
+    if STOP.with_borrow(|flag| flag.as_ref().is_some_and(|f| f.load(Ordering::Relaxed))) {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
+    Ok(())
+}
 
 pub(in crate::external::remote) struct Group(Child);
 
@@ -33,6 +53,7 @@ impl Drop for Group {
 }
 
 pub(super) fn capture(mut command: Command, limit: Duration) -> io::Result<Vec<u8>> {
+    check_stop()?;
     let deadline = Instant::now() + limit;
     command.stdout(Stdio::piped());
     let mut group = Group::start(command)?;
@@ -48,13 +69,16 @@ fn success(status: std::process::ExitStatus, bytes: Vec<u8>) -> io::Result<Vec<u
     if status.success() {
         Ok(bytes)
     } else {
-        Err(io::Error::other("Tailscale command failed"))
+        Err(io::Error::other(
+            "Tailscale command failed. Check Tailscale and try again.",
+        ))
     }
 }
 fn drain(pipe: &mut impl Read, child: &mut Child, deadline: Instant) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     let mut block = [0; 16384];
     while Instant::now() < deadline {
+        check_stop()?;
         let n = match pipe.read(&mut block) {
             Ok(n) => n,
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
@@ -64,7 +88,9 @@ fn drain(pipe: &mut impl Read, child: &mut Child, deadline: Instant) -> io::Resu
             Err(e) => return Err(e),
         };
         if bytes.len() + n > 1024 * 1024 {
-            return Err(io::Error::other("Too much Tailscale output"));
+            return Err(io::Error::other(
+                "Too much Tailscale output. Check Tailscale and try again.",
+            ));
         }
         if n > 0 {
             bytes.extend_from_slice(&block[..n]);
@@ -75,5 +101,8 @@ fn drain(pipe: &mut impl Read, child: &mut Child, deadline: Instant) -> io::Resu
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    Err(io::ErrorKind::TimedOut.into())
+    Err(io::Error::new(
+        io::ErrorKind::TimedOut,
+        "Command timed out. Check Tailscale and try again.",
+    ))
 }

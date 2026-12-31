@@ -12,21 +12,26 @@ use super::{
     tailscale::{
         Identity, Status,
         control::{Serve, status},
+        process,
     },
 };
 use crate::tui::remote::{Problem, Ui};
 use std::{io, path::PathBuf, sync::Arc};
 use tokio::{net::TcpListener, runtime::Runtime};
 
+mod monitor;
 mod running;
 mod setup;
 
-pub(crate) fn guide(state: PathBuf, runtime: &Runtime) -> io::Result<()> {
+pub(crate) fn guide(state: PathBuf, runtime: &Runtime, port: u16) -> io::Result<()> {
     let folder = Folder::open(state)?;
     let instance = Instance::take(&folder)?.ok_or_else(|| io::Error::other(Error::Running))?;
     route::recover(&folder, &Serve)?;
-    let mut ui = Ui::enter()?;
-    match begin(&mut ui, &folder, &instance, runtime) {
+    let ui = Ui::enter()?;
+    process::cancel_on(Some(ui.stop.clone()));
+    let result = begin(ui, &folder, &instance, runtime, port);
+    process::cancel_on(None);
+    match result {
         Ok(()) => Ok(()),
         Err(Error::Io(e)) if e.kind() == io::ErrorKind::Interrupted => Ok(()),
         Err(Error::Damaged(path, _)) => Err(io::Error::other(
@@ -40,16 +45,20 @@ pub(crate) fn guide(state: PathBuf, runtime: &Runtime) -> io::Result<()> {
 }
 
 fn begin(
-    ui: &mut Ui,
+    mut ui: Ui,
     folder: &Folder,
     instance: &Instance,
     runtime: &Runtime,
+    port: u16,
 ) -> Result<(), Error> {
     let file = DeviceFile::of_any_host(folder.clone());
-    let id = setup::setup(ui, &file, instance)?;
-    let approved = approve(ui, &id)?;
-    let listener = listen(ui, runtime)?;
-    let site = Site::new(8765, Some((id.host.clone(), id.login)))?;
+    let id = setup::setup(&mut ui, &file, instance)?;
+    let approved = approve(&mut ui, &id)?;
+    let listener = listen(&mut ui, runtime, port)?;
+    let site = Site::new(
+        listener.local_addr()?.port(),
+        Some((id.host.clone(), id.login)),
+    )?;
     let (rp, host) = webauthn(&site.origin)?;
     let log = Arc::new(Log::new(folder.clone(), MAX_PAGES));
     let devices = DeviceFile::new(folder.clone(), host);
@@ -60,10 +69,12 @@ fn begin(
     result.map_err(Error::Io)
 }
 
-fn listen(ui: &mut Ui, runtime: &Runtime) -> io::Result<TcpListener> {
+fn listen(ui: &mut Ui, runtime: &Runtime, port: u16) -> io::Result<TcpListener> {
     loop {
-        match runtime.block_on(bind(8765)) {
-            Err(e) if e.kind() == io::ErrorKind::AddrInUse => ui.retry(&Problem::Port.text())?,
+        match runtime.block_on(bind(port)) {
+            Err(e) if e.kind() == io::ErrorKind::AddrInUse => {
+                ui.retry(&Problem::Port(port).text())?;
+            }
             result => return result,
         }
     }
@@ -84,8 +95,12 @@ fn approve(ui: &mut Ui, id: &Identity) -> io::Result<Route> {
                 let text = Problem::Replace(&url).text();
                 (Route::Private(url), text, "Yes, replace it")
             }
-            _ => {
-                ui.retry(&Problem::Unknown.text())?;
+            Err(e) => {
+                ui.retry(&e.to_string())?;
+                continue;
+            }
+            Ok(Route::Live(_)) => {
+                ui.retry("A foreground route is in use. Stop it in Tailscale Serve or quit.")?;
                 continue;
             }
         };
@@ -95,43 +110,39 @@ fn approve(ui: &mut Ui, id: &Identity) -> io::Result<Route> {
 }
 
 fn run(
-    ui: &mut Ui,
+    mut ui: Ui,
     folder: &Folder,
     runtime: &Runtime,
     listener: TcpListener,
     app: &App,
     approved: &Route,
 ) -> io::Result<()> {
-    let host = &app.site.host;
-    let Status::Ready(id) = status()? else {
-        return Err(io::Error::other("Sign in again."));
-    };
-    if &id.host != host || Some(&id.login) != app.site.login.as_ref() || !id.https {
-        return Err(io::Error::other(
-            "Tailscale changed. Start orch remote again.",
-        ));
-    }
+    monitor::identity(&app.site)?;
+    let port = listener.local_addr()?.port();
     let server = runtime.spawn(accept(listener, http::router(app.clone())));
     let follow = runtime.spawn(app.clone().follow_devices());
     std::thread::scope(|scope| {
         let handle = server.abort_handle();
         scope.spawn(|| runtime.block_on(server));
-        let result = active(ui, folder, app, approved);
+        let result = active(&mut ui, folder, app, approved, port);
+        drop(ui);
+        process::cancel_on(None);
         finish(|| route::recover(folder, &Serve), || handle.abort())?;
         follow.abort();
         result
     })
 }
 
-fn active(ui: &mut Ui, folder: &Folder, app: &App, approved: &Route) -> io::Result<()> {
+fn active(ui: &mut Ui, folder: &Folder, app: &App, approved: &Route, port: u16) -> io::Result<()> {
     ui.draw(
         "Open the private route",
         "Checking the private route…",
         "Esc quit",
     )?;
     let host = &app.site.host;
-    let _lease = route::open(folder, &Serve, host, 8765, approved)?;
-    Serve.ready(host, 8765)?;
+    let lease = route::open(folder, &Serve, host, port, approved)?;
+    Serve.ready(host, port)?;
+    monitor::install(ui, lease, app, port);
     running::run(ui, app, folder)
 }
 

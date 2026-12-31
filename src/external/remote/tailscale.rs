@@ -20,7 +20,7 @@ pub(super) enum Status {
 }
 
 fn unknown() -> io::Error {
-    io::Error::other("Cannot read Tailscale status. Check Tailscale, then press r.")
+    io::Error::other("Cannot read Tailscale status. Check Tailscale and try again.")
 }
 
 fn phone(peer: &Value, owner: u64) -> io::Result<bool> {
@@ -61,7 +61,7 @@ pub(super) fn parse(data: &Value) -> io::Result<Status> {
         Some("Running") => {}
         Some("Stopped" | "Starting" | "NeedsMachineAuth") => {
             return Err(io::Error::other(
-                "Open Tailscale on this Mac and connect. Press r to check again.",
+                "Open Tailscale on this Mac and connect, then try again.",
             ));
         }
         _ => return Err(unknown()),

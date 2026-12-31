@@ -46,8 +46,8 @@ fn holder(file: &File) -> io::Result<Option<Pid>> {
     lock.pid.map(Some).ok_or_else(unknown)
 }
 
-fn is_free_soon(file: &File) -> io::Result<bool> {
-    let until = Instant::now() + END_WAIT;
+fn is_free_soon(file: &File, wait: Duration) -> io::Result<bool> {
+    let until = Instant::now() + wait;
     while holder(file)?.is_some() {
         if Instant::now() >= until {
             return Ok(false);
@@ -69,7 +69,12 @@ pub(super) fn end(folder: &Folder) -> io::Result<Off> {
             Ok(()) | Err(Errno::SRCH) => off = done,
             Err(e) => return Err(e.into()),
         }
-        if is_free_soon(&file)? {
+        let wait = if signal == Signal::TERM && folder.path("route.json").exists() {
+            Duration::from_secs(12)
+        } else {
+            END_WAIT
+        };
+        if is_free_soon(&file, wait)? {
             return Ok(off);
         }
     }

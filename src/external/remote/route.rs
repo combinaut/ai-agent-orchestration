@@ -39,9 +39,7 @@ fn plain(url: &str) -> bool {
 }
 
 pub(super) fn unknown() -> io::Error {
-    io::Error::other(
-        "This address is public or has a setup orch does not know. orch changes nothing. Turn it off in Tailscale, then press r.",
-    )
+    io::Error::other(crate::tui::remote::Problem::Unknown.text())
 }
 
 fn proxy(data: &Value, host: &str) -> io::Result<String> {
@@ -94,7 +92,9 @@ pub(super) fn open<C: Control>(
         Route::Live(_) => return Err(unknown()),
     };
     if folder.read(FILE, 4096)?.is_some() || ctl.status(host)? != *approved {
-        return Err(unknown());
+        return Err(io::Error::other(
+            "The route changed. Check Tailscale Serve and run orch remote again.",
+        ));
     }
     let saved = Saved {
         host: host.into(),

@@ -53,7 +53,9 @@ pub(super) fn page(ui: &mut Ui, step: Step, again: bool) -> io::Result<()> {
         (
             "Tailscale on this Mac",
             MAC,
-            "Install Tailscale and allow the VPN extension. Open the app. ".into(),
+            concat!("Install Tailscale and allow the VPN extension. Open the app.\n",
+                "Already installed? In Settings → CLI integration → Show me how, select Install Now.\n",
+                "App Store version: put Tailscale in Applications and reopen it.").into(),
         )
     } else if again {
         ("Turn on HTTPS", DNS, Problem::Https.text())
