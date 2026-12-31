@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
     <title>orch</title>
     <link rel="manifest" href="/app.webmanifest" />
     <link rel="apple-touch-icon" href="/h180.png" />
@@ -11,7 +13,7 @@
   </head>
   <body>
     <div id="app">
-      <p class="py-4 px-safe-4">
+      <p class="pt-[max(1rem,env(safe-area-inset-top))] px-safe-4 pb-4">
         Connecting…
         <a class="kit-link" href="">Reload</a>
       </p>

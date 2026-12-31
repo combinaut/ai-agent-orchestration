@@ -5,6 +5,7 @@ import {
   githubLineGap,
   hiddenTabs,
   pickedRowGap,
+  rootFilled,
 } from "#browser/looks.ts";
 import { LOOKS, onPhone, type Setting } from "#browser/phone.ts";
 import assert from "node:assert/strict";
@@ -18,6 +19,7 @@ async function checkLook(page: Page, dark: boolean, headings = true) {
   const { backgrounds, titles } = await brightness(page);
   const right = (light: number) => (dark ? light < 0.3 : light > 0.7);
 
+  assert.equal(await rootFilled(page), true);
   assert.ok(backgrounds.length > 0);
   assert.deepEqual(
     backgrounds.filter((light) => !right(light)),

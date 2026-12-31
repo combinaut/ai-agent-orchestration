@@ -89,6 +89,17 @@ export const githubLineGap = (page: Page) =>
     return Math.abs(label.top + label.height / 2 - (link.top + link.height / 2));
   });
 
+/** Checks that html, body, and the visible page share a non-transparent surface color. */
+export const rootFilled = (page: Page) =>
+  page.evaluate(() => {
+    const html = getComputedStyle(document.documentElement).backgroundColor;
+    const body = getComputedStyle(document.body).backgroundColor;
+    const pageEl = document.querySelector(".k-page");
+    const pageBg = pageEl ? getComputedStyle(pageEl).backgroundColor : body;
+
+    return html === body && body === pageBg && html !== "rgba(0, 0, 0, 0)";
+  });
+
 /** The brightness from 0 to 1 of each large part's background color, and of each h2's text color. */
 export const brightness = (page: Page) =>
   page.evaluate(() => {
@@ -113,6 +124,7 @@ export const brightness = (page: Page) =>
       (part) => part.checkVisibility() && !part.closest("[inert]"),
     );
     const large = shown.filter((part) => part.clientWidth * part.clientHeight > 20_000);
+    large.push(document.documentElement, document.body);
 
     return {
       backgrounds: large

@@ -156,6 +156,40 @@
 
 :root {
   color-scheme: light dark;
+  --color-ios-light-surface: #f2f2f7;
+  --color-ios-dark-surface: #000;
+  --color-ios-dark-surface-1: #1c1c1e;
+  --color-ios-dark-surface-3: #1c1c1e;
+  --kit-surface: var(--color-ios-light-surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --kit-surface: var(--color-ios-dark-surface);
+  }
+}
+
+:root:has(.k-material) {
+  --kit-surface: var(--color-md-light-surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:has(.k-material) {
+    --kit-surface: var(--color-md-dark-surface);
+  }
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  background-color: var(--kit-surface);
+  overscroll-behavior: none;
+}
+
+.kit-app {
+  background-color: var(--kit-surface);
 }
 
 .band-0 {
