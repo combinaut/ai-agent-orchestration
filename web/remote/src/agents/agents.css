@@ -1,0 +1,75 @@
+@layer components {
+  .agent-row > button {
+    position: relative;
+    overflow: hidden;
+    padding-inline-start: 1.25rem;
+  }
+
+  .agent-stripe {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 7px;
+    background: var(--band);
+  }
+
+  .agent-stripe.agent-sub {
+    width: 3px;
+  }
+
+  .kit-stale .agent-stripe,
+  .kit-stale .agent-state-dot {
+    opacity: 0.45;
+  }
+
+  .agent-ai-icon {
+    width: 13px;
+    height: 13px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .ai-claude {
+    color: #d97757;
+  }
+
+  .ai-gemini {
+    color: #4285f4;
+  }
+
+  .ai-pi {
+    color: #ac84db;
+  }
+
+  .ai-codex {
+    @apply text-black dark:text-white;
+  }
+
+  .ai-other {
+    @apply text-black/60 dark:text-white/65;
+  }
+
+  .agent-state-dot {
+    @apply inline-block size-2.5 flex-none rounded-full;
+  }
+
+  .state-ok {
+    background: light-dark(#34c759, #30d158);
+  }
+
+  .state-warn {
+    background: light-dark(#ff9500, #ff9f0a);
+  }
+
+  .state-err {
+    background: light-dark(#d70015, #ff6961);
+  }
+
+  .state-idle {
+    background: light-dark(#c6c6c8, #636366);
+  }
+}

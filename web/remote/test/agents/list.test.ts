@@ -1,0 +1,171 @@
+import AgentsDetail from "#app/agents/AgentsDetail.vue";
+import AgentsList from "#app/agents/AgentsList.vue";
+import { aiText, bandOf, familyOf, roleText, stateOf } from "#app/agents/words.ts";
+import type { AgentRow } from "#app/types/AgentRow.ts";
+import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
+import type { AgentState } from "#app/types/AgentState.ts";
+import type { AiFamily } from "#app/types/AiFamily.ts";
+import { coord, empty, full, harbor, lone, meadow, scout, tide } from "#test/agents/sample.ts";
+import { mountInApp } from "#test/inApp.ts";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { test } from "vitest";
+import { h } from "vue";
+
+const HOSTILE = "<img src=x onerror=alert(1)>";
+const ROOT = resolve(process.cwd(), "../..");
+const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8");
+const listOf = (list: AgentsSnapshot, paused = false) =>
+  mountInApp(() => h(AgentsList, { list, paused }));
+const detailOf = (item: AgentRow, list = full, paused = false) =>
+  mountInApp(() => h(AgentsDetail, { list, item, paused }));
+
+test("the list groups agents like the sidebar and counts working rows", () => {
+  const list = listOf(full);
+
+  assert.deepEqual(
+    list.findAll("h2").map((title) => title.text()),
+    ["Architects and their workers", "Other agents"],
+  );
+  assert.equal(list.findAll("ul").length, 4);
+  assert.match(list.text(), /2 working · Updated/);
+
+  const stripes = list.findAll(".agent-stripe");
+  assert.equal(stripes.length, 6);
+  assert.equal(stripes[0]?.classes().includes("agent-sub"), false);
+  assert.equal(stripes[1]?.classes().includes("agent-sub"), false);
+  assert.equal(stripes[2]?.classes().includes("agent-sub"), true);
+  assert.equal(stripes[3]?.classes().includes("agent-sub"), true);
+  assert.equal(stripes[4]?.classes().includes("agent-sub"), false);
+  assert.equal(stripes[5]?.classes().includes("agent-sub"), true);
+});
+
+test("sidebar swatches and family colours match the values from Rust", () => {
+  const kitCss = read("web/remote/src/kit/kit.css");
+  const agentsCss = read("web/remote/src/agents/agents.css");
+  const swatches = [
+    ...read("src/domain/agents/colors.rs").matchAll(/\("[^"]+", "(#[0-9a-f]{6})"\)/g),
+  ];
+  const families = [
+    ...read("src/domain/agents/family.rs").matchAll(/\("([a-z]+)", "(#[0-9a-f]{6})"\)/g),
+  ];
+
+  assert.equal(swatches.length, 16);
+  for (const [index, match] of swatches.entries()) {
+    assert.match(kitCss, new RegExp(`\\.band-${index}\\s*\\{\\s*--band:\\s*${match[1]};`));
+  }
+
+  assert.ok(families.length >= 3);
+  for (const match of families) {
+    assert.match(agentsCss, new RegExp(`\\.ai-${match[1]}\\s*\\{\\s*color:\\s*${match[2]};`));
+  }
+
+  assert.match(agentsCss, /width:\s*7px/);
+  assert.match(agentsCss, /\.agent-sub\s*\{\s*width:\s*3px/);
+  assert.doesNotMatch(agentsCss, /white-space:\s*nowrap/);
+});
+
+const old: AgentsSnapshot = { ...empty, status: { kind: "Stale", data: { last_ok_utc: 0 } } };
+const lost: AgentsSnapshot = { ...empty, status: { kind: "Unavailable", data: { since_utc: 0 } } };
+
+test("an empty live list says no agents are running", () => {
+  const shown = listOf({ ...empty, order_degraded: true }).text();
+
+  assert.match(shown, /0 working · Updated/);
+  assert.match(shown, /Sidebar order unavailable; showing default colours\./);
+  assert.match(shown, /No agents running/);
+  assert.match(shown, /Running agents appear here automatically\./);
+});
+
+const NOT_EMPTY: [string, AgentsSnapshot, RegExp][] = [
+  ["stale", old, /Herdr unreachable — last updated.*Herdr unavailable/s],
+  ["unavailable", lost, /Herdr unavailable since.*Herdr unavailable/s],
+  ["cap reached with zero shown", { ...empty, omitted: 3 }, /\+3 more agents not shown/],
+];
+
+test.each(NOT_EMPTY)("an empty list that is %s never says no agents running", (_, list, text) => {
+  const shown = listOf(list).text();
+
+  assert.match(shown, text);
+  assert.doesNotMatch(shown, /No agents running/);
+  if (list.status.kind !== "Live") {
+    assert.doesNotMatch(shown, /0 working/);
+  }
+});
+
+test("the cap notice shows the omitted count alongside shown rows", () => {
+  const shown = listOf({ ...full, omitted: 5 }).text();
+
+  assert.match(shown, /\+5 more agents not shown/);
+});
+
+test("rows look stale while the source is old or the stream is paused", () => {
+  assert.equal(listOf(full).findAll(".kit-stale").length, 0);
+  assert.equal(listOf(full, true).findAll(".kit-stale").length, 6);
+  assert.equal(listOf({ ...full, status: old.status }).findAll(".kit-stale").length, 6);
+});
+
+test("the detail shows role, state, AI, and update time only when known", () => {
+  assert.match(
+    detailOf(tide).text(),
+    /Worker of Harbor.*Waiting for answer.*Codex · gpt-5\.4.*Updated/s,
+  );
+  assert.match(detailOf(meadow).text(), /Architect.*Idle.*Pi · Model unknown/s);
+  assert.match(detailOf(lone).text(), /Worker.*Done.*Kiro · kiro-1/s);
+  assert.match(detailOf(coord, { ...full, status: old.status }).text(), /Updated/);
+  assert.doesNotMatch(detailOf(coord, { ...full, status: lost.status }).text(), /Updated/);
+  assert.equal(detailOf(harbor, full, true).find(".kit-stale").exists(), true);
+});
+
+test("hostile text in every field stays text", () => {
+  const bad: AgentRow = {
+    ...tide,
+    name: HOSTILE,
+    owner_name: HOSTILE,
+    model: HOSTILE,
+    family: { kind: "Other", data: HOSTILE },
+  };
+  const snap: AgentsSnapshot = { ...empty, coordinator: bad };
+
+  for (const view of [listOf(snap), detailOf(bad, snap)]) {
+    assert.equal(view.find("img").exists(), false);
+    assert.ok(view.text().includes(HOSTILE));
+  }
+});
+
+const STATES: [AgentState["kind"], string, string][] = [
+  ["Working", "Working", "ok"],
+  ["Waiting", "Waiting for answer", "warn"],
+  ["Error", "Error", "err"],
+  ["Done", "Done", "idle"],
+  ["Idle", "Idle", "idle"],
+  ["Unknown", "Status unknown", "idle"],
+];
+
+test.each(STATES)("state %s maps to %s with dot %s", (kind, label, dot) => {
+  assert.deepEqual(stateOf({ kind }), { label, dot });
+});
+
+const FAMILIES: [AiFamily, string, string][] = [
+  [{ kind: "Claude" }, "Claude", "ai-claude"],
+  [{ kind: "Codex" }, "Codex", "ai-codex"],
+  [{ kind: "Gemini" }, "Gemini", "ai-gemini"],
+  [{ kind: "Pi" }, "Pi", "ai-pi"],
+  [{ kind: "Cursor" }, "Cursor", "ai-other"],
+  [{ kind: "Other", data: "Custom" }, "Custom", "ai-other"],
+  [{ kind: "Unknown" }, "Unknown AI", "ai-other"],
+];
+
+test.each(FAMILIES)("family %o maps to %s with tone %s", (family, label, tone) => {
+  const info = familyOf(family);
+
+  assert.equal(info.label, label);
+  assert.equal(info.tone, tone);
+});
+
+test("band clamps to 0..15 and role/AI text formats cleanly", () => {
+  assert.equal(bandOf({ ...scout, band: 99 }), 15);
+  assert.equal(roleText(coord), "Coordinator");
+  assert.equal(aiText(meadow), "Pi · Model unknown");
+});

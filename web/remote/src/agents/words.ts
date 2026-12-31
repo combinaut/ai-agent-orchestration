@@ -1,0 +1,115 @@
+import type { AgentGroup } from "#app/types/AgentGroup.ts";
+import type { AgentRow } from "#app/types/AgentRow.ts";
+import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
+import type { AgentState } from "#app/types/AgentState.ts";
+import type { AiFamily } from "#app/types/AiFamily.ts";
+import type { Role } from "#app/types/Role.ts";
+
+export type StateDot = "ok" | "warn" | "err" | "idle";
+export type FamilyShape = "claude" | "codex" | "gemini" | "pi" | "other";
+
+const STATES = {
+  Working: { label: "Working", dot: "ok" },
+  Waiting: { label: "Waiting for answer", dot: "warn" },
+  Error: { label: "Error", dot: "err" },
+  Done: { label: "Done", dot: "idle" },
+  Idle: { label: "Idle", dot: "idle" },
+  Unknown: { label: "Status unknown", dot: "idle" },
+} as const satisfies Record<AgentState["kind"], { label: string; dot: StateDot }>;
+
+const FAMILIES = {
+  Claude: { label: "Claude", tone: "ai-claude", shape: "claude" },
+  Codex: { label: "Codex", tone: "ai-codex", shape: "codex" },
+  Gemini: { label: "Gemini", tone: "ai-gemini", shape: "gemini" },
+  Pi: { label: "Pi", tone: "ai-pi", shape: "pi" },
+  Cursor: { label: "Cursor", tone: "ai-other", shape: "other" },
+  Unknown: { label: "Unknown AI", tone: "ai-other", shape: "other" },
+} as const satisfies Record<
+  Exclude<AiFamily["kind"], "Other">,
+  { label: string; tone: string; shape: FamilyShape }
+>;
+
+const FIXED_ROLES = {
+  Coordinator: "Coordinator",
+  Architect: "Architect",
+} as const satisfies Record<Exclude<Role["kind"], "Worker">, string>;
+
+export const bandOf = ({ band }: AgentRow) => Math.min(Math.max(0, band), 15);
+
+export const stateOf = (state: AgentState) => STATES[state.kind];
+
+export function familyOf(family: AiFamily): { label: string; tone: string; shape: FamilyShape } {
+  if (family.kind === "Other") {
+    return { label: family.data, tone: "ai-other", shape: "other" };
+  }
+
+  return FAMILIES[family.kind];
+}
+
+export const modelText = (model: string | null) => model ?? "Model unknown";
+
+export const aiText = (row: AgentRow) => `${familyOf(row.family).label} · ${modelText(row.model)}`;
+
+export function roleText({ role, owner_name }: AgentRow): string {
+  if (role.kind === "Worker") {
+    return owner_name ? `Worker of ${owner_name}` : "Worker";
+  }
+
+  return FIXED_ROLES[role.kind];
+}
+
+export const groupRows = ({ architect, workers }: AgentGroup): AgentRow[] => [
+  ...(architect ? [architect] : []),
+  ...workers,
+];
+
+export const rowsOf = ({ coordinator, groups, others }: AgentsSnapshot): AgentRow[] => [
+  ...(coordinator ? [coordinator] : []),
+  ...groups.flatMap(groupRows),
+  ...others,
+];
+
+export const workingCount = (list: AgentsSnapshot) =>
+  rowsOf(list).filter(({ state }) => state.kind === "Working").length;
+
+export function isStale({ status }: AgentsSnapshot): boolean {
+  switch (status.kind) {
+    case "Live": {
+      return false;
+    }
+    case "Stale":
+    case "Unavailable": {
+      return true;
+    }
+  }
+}
+
+export function updatedOf(list: AgentsSnapshot): number | undefined {
+  switch (list.status.kind) {
+    case "Live": {
+      return list.captured_utc;
+    }
+    case "Stale": {
+      return list.status.data.last_ok_utc;
+    }
+    case "Unavailable": {
+      return undefined;
+    }
+  }
+}
+
+export function emptyTitle(list: AgentsSnapshot): string | undefined {
+  if (rowsOf(list).length > 0 || list.omitted > 0) {
+    return undefined;
+  }
+
+  switch (list.status.kind) {
+    case "Live": {
+      return "No agents running";
+    }
+    case "Stale":
+    case "Unavailable": {
+      return "Herdr unavailable";
+    }
+  }
+}
