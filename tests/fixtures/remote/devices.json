@@ -1,0 +1,44 @@
+{
+  "devices": [
+    {
+      "counter": 0,
+      "id": "01010101-0101-4101-8101-010101010101",
+      "key": {
+        "cred": {
+          "attestation": {
+            "data": "None",
+            "metadata": "None"
+          },
+          "attestation_format": "none",
+          "backup_eligible": false,
+          "backup_state": false,
+          "counter": 0,
+          "cred": {
+            "key": {
+              "EC_EC2": {
+                "curve": "SECP256R1",
+                "x": "b_A7lJJBzh2t1DUZ5pYOCoW0GmmgXDKBA6orzhWUyhY",
+                "y": "PE91OlW_AdxT9sCwx-7ni0DG_30lqW4igrmJzvccFEo"
+              }
+            },
+            "type_": "ES256"
+          },
+          "cred_id": "AQEBAQEBAQEBAQEBAQEBAQ",
+          "extensions": {
+            "appid": "NotRequested",
+            "cred_props": "Ignored",
+            "cred_protect": "Ignored",
+            "hmac_create_secret": "NotRequested"
+          },
+          "registration_policy": "required",
+          "transports": null,
+          "user_verified": true
+        }
+      },
+      "name": "Phone 1",
+      "paired": 1
+    }
+  ],
+  "host": "localhost",
+  "version": 1
+}

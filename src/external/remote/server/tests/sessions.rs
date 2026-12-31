@@ -1,0 +1,69 @@
+use super::*;
+use crate::external::remote::log::tests::events;
+use std::time::Instant;
+
+#[test]
+fn sign_out_ends_the_session_and_needs_the_new_token() {
+    run(|addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        let null = Value::Null;
+        assert_eq!(status(&browser.post_to("signout", &null)), "410");
+        assert_eq!(status(&browser.get("devices")), "200");
+        browser.reload();
+        let cookie = browser.cookie.clone();
+        assert_eq!(status(&browser.post_to("signout", &null)), "200");
+        browser.cookie = cookie;
+        assert_eq!(status(&browser.get("devices")), "303");
+        assert_eq!(status(&browser.post_to("signout", &null)), "200");
+        assert_eq!(own.app.sessions.sessions().unwrap().signed_in(), 0);
+    });
+}
+
+#[test]
+fn page_loads_over_the_limit_leave_a_signed_in_phone_alone() {
+    run(|addr, own| {
+        let browser = Browser::signed_in(addr, own);
+        for n in 0..18 {
+            let page = get(addr, "", HOST, LOGIN);
+            assert_eq!(status(&page), if n < 16 { "200" } else { "429" });
+        }
+        assert_eq!(status(&browser.get("devices")), "200");
+    });
+}
+
+#[test]
+fn lock_out_drops_sessions_without_a_request() {
+    run(|addr, own| {
+        Browser::signed_in(addr, own);
+        let count = || own.app.sessions.sessions().unwrap().signed_in();
+        assert_eq!(count(), 1);
+        remove(&own.file, "Phone 1");
+        let until = Instant::now() + Duration::from_secs(4);
+        while count() > 0 && Instant::now() < until {
+            std::thread::yield_now();
+        }
+        assert_eq!(count(), 0);
+    });
+}
+
+#[test]
+fn sign_out_is_logged() {
+    run(|addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        browser.reload();
+        assert_eq!(status(&browser.post_to("signout", &Value::Null)), "200");
+        let events = events(own.path.parent().unwrap());
+        assert_eq!(events.last().unwrap().0, "signed out");
+    });
+}
+
+#[test]
+fn sign_out_works_with_a_broken_log() {
+    run(|addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        browser.reload();
+        std::fs::write(own.path.with_file_name("log.db"), "broken".repeat(99)).unwrap();
+        assert_eq!(status(&browser.post_to("signout", &Value::Null)), "200");
+        assert_eq!(own.app.sessions.sessions().unwrap().signed_in(), 0);
+    });
+}

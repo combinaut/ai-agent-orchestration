@@ -61,7 +61,7 @@ jobs:
           cargo clippy --locked --all-targets --all-features -- -D warnings
       - name: Check dependencies
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
-        run: cargo deny --locked check advisories licenses
+        run: cargo deny --locked --all-features check advisories licenses
       - name: Stop the run on failure
         if: failure()
         continue-on-error: true
@@ -99,6 +99,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Run Rust tests
         run: cargo nextest run --locked --no-fail-fast
+      - name: Run the tests of the remote feature
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: cargo nextest run --locked --no-fail-fast --features remote -E 'test(remote::) + binary(remote)'
       - name: Run doctests
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: cargo test --locked --doc
@@ -119,7 +122,7 @@ jobs:
       matrix:
         part: [1, 2, 3]
     runs-on: ${{ matrix.part == 3 && 'macos-15' || 'macos-latest' }}
-    timeout-minutes: ${{ matrix.part == 3 && 15 || 10 }}
+    timeout-minutes: ${{ matrix.part == 2 && 10 || 15 }}
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'

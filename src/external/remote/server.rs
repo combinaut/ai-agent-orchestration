@@ -1,0 +1,113 @@
+use super::{
+    auth, clock,
+    devices::{DeviceFile, Error},
+    folder::Folder,
+    http,
+    instance::Instance,
+    log::{Log, MAX_PAGES},
+    site::Site,
+    stop,
+};
+use crate::domain::remote::{DeviceName, Window};
+use axum::Router;
+use hyper::server::conn::http1;
+use hyper_util::{
+    rt::{TokioIo, TokioTimer},
+    service::TowerToHyperService,
+};
+use std::{io, path::PathBuf, sync::Arc, time::Duration};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::Semaphore,
+    time::timeout,
+};
+use webauthn_rs::prelude::{Url, Webauthn, WebauthnBuilder};
+
+/// The pause after a failed accept, for example without free file handles.
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+
+async fn bind(port: u16) -> io::Result<TcpListener> {
+    TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await
+}
+
+pub(crate) struct Options {
+    pub(crate) port: u16,
+    /// Host name and login of Tailscale Serve. Without them the server is for localhost.
+    pub(crate) serve: Option<(String, String)>,
+    /// The device to make a pairing code for.
+    pub(crate) add: Option<DeviceName>,
+    pub(crate) state: PathBuf,
+}
+
+fn webauthn(origin: &str) -> io::Result<(Webauthn, String)> {
+    let url = Url::parse(origin).map_err(io::Error::other)?;
+    let host = url.domain();
+    let host = host.ok_or_else(|| io::Error::other("invalid origin"))?;
+    let webauthn = WebauthnBuilder::new(host, &url).and_then(WebauthnBuilder::build);
+    Ok((webauthn.map_err(io::Error::other)?, host.into()))
+}
+
+/// Runs until the process gets a stop signal.
+pub(crate) async fn serve(options: Options) -> Result<(), Error> {
+    let folder = Folder::open(options.state)?;
+    let Some(_instance) = Instance::take(&folder)? else {
+        return Err(Error::Running);
+    };
+    let mut stop = stop::requests()?;
+    let listener = bind(options.port).await?;
+    let site = Site::new(listener.local_addr()?.port(), options.serve)?;
+    let (webauthn, host) = webauthn(&site.origin)?;
+    let devices = DeviceFile::new(folder.clone(), host);
+    let log = Arc::new(Log::new(folder, MAX_PAGES));
+    let (auth, code) = auth::Auth::new(webauthn, devices, log.clone(), options.add, clock::now())?;
+    eprintln!("Open {}", site.origin);
+    if let Some(code) = code {
+        eprintln!("Pairing code: {code}");
+        eprintln!(
+            "It works once, for 5 minutes. For a new one press Control-C and start again with --add."
+        );
+    }
+    let app = http::App::new(site, auth);
+    tokio::spawn(app.clone().follow_devices());
+    let server = tokio::spawn(accept(listener, http::router(app)));
+    stop.recv().await;
+    server.abort();
+    log.write_stopped();
+    Ok(())
+}
+
+async fn accept(listener: TcpListener, app: Router) {
+    let permits = Arc::new(Semaphore::new(16));
+    let mut rate = Window::new(32, 1);
+    loop {
+        let Ok((stream, _)) = listener.accept().await else {
+            tokio::time::sleep(ACCEPT_PAUSE).await;
+            continue;
+        };
+        let Ok(permit) = permits.clone().try_acquire_owned() else {
+            continue;
+        };
+        if !rate.allow(clock::now()) {
+            continue;
+        }
+        let router = app.clone();
+        tokio::spawn(async move {
+            let _permit = permit;
+            let _ = timeout(Duration::from_secs(10), connection(stream, router)).await;
+        });
+    }
+}
+
+async fn connection(stream: TcpStream, router: Router) {
+    let _ = http1::Builder::new()
+        .keep_alive(false)
+        .max_headers(32)
+        .max_buf_size(16384)
+        .timer(TokioTimer::new())
+        .header_read_timeout(Duration::from_secs(3))
+        .serve_connection(TokioIo::new(stream), TowerToHyperService::new(router))
+        .await;
+}
+
+#[cfg(test)]
+mod tests;
