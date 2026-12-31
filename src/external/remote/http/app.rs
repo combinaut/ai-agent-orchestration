@@ -130,3 +130,10 @@ fn collect_agents(
         Err(err) => (Err(err), None),
     }
 }
+
+#[cfg(test)]
+impl App {
+    pub(in crate::external::remote) fn jobs_full(&self) -> bool {
+        self.jobs.full()
+    }
+}

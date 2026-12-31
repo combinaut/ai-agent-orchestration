@@ -162,85 +162,233 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@primeuix/themes':
+      specifier: 2.0.3
+      version: 2.0.3
+    '@primevue/core':
+      specifier: 4.5.5
+      version: 4.5.5
+    '@resvg/resvg-js':
+      specifier: 2.6.2
+      version: 2.6.2
+    '@tailwindcss/vite':
+      specifier: 4.3.3
+      version: 4.3.3
+    '@types/chrome':
+      specifier: 0.3.6
+      version: 0.3.6
+    '@types/node':
+      specifier: 26.6.5
+      version: 26.6.5
+    '@vitejs/plugin-vue':
+      specifier: 6.0.10
+      version: 6.0.10
+    '@vitest/coverage-v8':
+      specifier: 5.0.5
+      version: 5.0.5
+    '@vue/test-utils':
+      specifier: 2.5.1
+      version: 2.5.1
+    '@vue/tsconfig':
+      specifier: 0.9.1
+      version: 0.9.1
+    '@vueuse/core':
+      specifier: 15.0.0
+      version: 15.0.0
+    fuse.js:
+      specifier: 7.1.0
+      version: 7.1.0
+    happy-dom:
+      specifier: 21.0.4
+      version: 21.0.4
+    oxlint:
+      specifier: 1.89.0
+      version: 1.89.0
+    prettier:
+      specifier: 3.9.10
+      version: 3.9.10
+    prettier-plugin-tailwindcss:
+      specifier: 0.8.1
+      version: 0.8.1
+    primeicons:
+      specifier: 7.0.0
+      version: 7.0.0
+    primevue:
+      specifier: 4.5.5
+      version: 4.5.5
+    tailwindcss:
+      specifier: 4.3.3
+      version: 4.3.3
+    tailwindcss-primeui:
+      specifier: 0.6.1
+      version: 0.6.1
+    typescript:
+      specifier: 6.0.3
+      version: 6.0.3
+    vite:
+      specifier: 8.3.5
+      version: 8.3.5
+    vitest:
+      specifier: 5.0.5
+      version: 5.0.5
+    vue:
+      specifier: 3.5.44
+      version: 3.5.44
+    vue-tsc:
+      specifier: 3.3.13
+      version: 3.3.13
+
 importers:
 
   .:
+    devDependencies:
+      '@vue/tsconfig':
+        specifier: 'catalog:'
+        version: 0.9.1(typescript@6.0.3)(vue@3.5.44(typescript@6.0.3))
+      oxlint:
+        specifier: 'catalog:'
+        version: 1.89.0
+      prettier:
+        specifier: 'catalog:'
+        version: 3.9.10
+      prettier-plugin-tailwindcss:
+        specifier: 'catalog:'
+        version: 0.8.1(prettier@3.9.10)
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.3
+
+  chrome/pr-tabs:
     dependencies:
       '@primeuix/themes':
-        specifier: 2.0.3
+        specifier: 'catalog:'
         version: 2.0.3
       '@vueuse/core':
-        specifier: 15.0.0
+        specifier: 'catalog:'
         version: 15.0.0(vue@3.5.44(typescript@6.0.3))
       fuse.js:
-        specifier: 7.1.0
+        specifier: 'catalog:'
         version: 7.1.0
       primeicons:
-        specifier: 7.0.0
+        specifier: 'catalog:'
         version: 7.0.0
       primevue:
-        specifier: 4.5.5
+        specifier: 'catalog:'
         version: 4.5.5(vue@3.5.44(typescript@6.0.3))
       vue:
-        specifier: 3.5.44
+        specifier: 'catalog:'
         version: 3.5.44(typescript@6.0.3)
     devDependencies:
       '@primevue/core':
-        specifier: 4.5.5
+        specifier: 'catalog:'
         version: 4.5.5(vue@3.5.44(typescript@6.0.3))
       '@resvg/resvg-js':
-        specifier: 2.6.2
+        specifier: 'catalog:'
         version: 2.6.2
       '@tailwindcss/vite':
-        specifier: 4.3.3
+        specifier: 'catalog:'
         version: 4.3.3(vite@8.3.5(@types/node@26.6.5)(jiti@2.7.0))
       '@types/chrome':
-        specifier: 0.3.6
+        specifier: 'catalog:'
         version: 0.3.6
       '@types/node':
-        specifier: 26.6.5
+        specifier: 'catalog:'
         version: 26.6.5
       '@vitejs/plugin-vue':
-        specifier: 6.0.10
+        specifier: 'catalog:'
         version: 6.0.10(vite@8.3.5(@types/node@26.6.5)(jiti@2.7.0))(vue@3.5.44(typescript@6.0.3))
       '@vitest/coverage-v8':
-        specifier: 5.0.5
+        specifier: 'catalog:'
         version: 5.0.5(vitest@5.0.5)
       '@vue/test-utils':
-        specifier: 2.5.1
+        specifier: 'catalog:'
         version: 2.5.1(@vue/compiler-dom@3.5.44)(@vue/server-renderer@3.5.44)(vue@3.5.44(typescript@6.0.3))
       '@vue/tsconfig':
-        specifier: 0.9.1
+        specifier: 'catalog:'
         version: 0.9.1(typescript@6.0.3)(vue@3.5.44(typescript@6.0.3))
       happy-dom:
-        specifier: 21.0.4
+        specifier: 'catalog:'
         version: 21.0.4
       oxlint:
-        specifier: 1.89.0
+        specifier: 'catalog:'
         version: 1.89.0
       prettier:
-        specifier: 3.9.10
+        specifier: 'catalog:'
         version: 3.9.10
       prettier-plugin-tailwindcss:
-        specifier: 0.8.1
+        specifier: 'catalog:'
         version: 0.8.1(prettier@3.9.10)
       tailwindcss:
-        specifier: 4.3.3
+        specifier: 'catalog:'
         version: 4.3.3
       tailwindcss-primeui:
-        specifier: 0.6.1
+        specifier: 'catalog:'
         version: 0.6.1(tailwindcss@4.3.3)
       typescript:
-        specifier: 6.0.3
+        specifier: 'catalog:'
         version: 6.0.3
       vite:
-        specifier: 8.3.5
+        specifier: 'catalog:'
         version: 8.3.5(@types/node@26.6.5)(jiti@2.7.0)
       vitest:
-        specifier: 5.0.5
+        specifier: 'catalog:'
         version: 5.0.5(@types/node@26.6.5)(@vitest/coverage-v8@5.0.5)(happy-dom@21.0.4)(vite@8.3.5(@types/node@26.6.5)(jiti@2.7.0))
       vue-tsc:
-        specifier: 3.3.13
+        specifier: 'catalog:'
+        version: 3.3.13(typescript@6.0.3)
+
+  web/remote:
+    dependencies:
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.44(typescript@6.0.3)
+    devDependencies:
+      '@tailwindcss/vite':
+        specifier: 'catalog:'
+        version: 4.3.3(vite@8.3.5(@types/node@26.6.5)(jiti@2.7.0))
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.5
+      '@vitejs/plugin-vue':
+        specifier: 'catalog:'
+        version: 6.0.10(vite@8.3.5(@types/node@26.6.5)(jiti@2.7.0))(vue@3.5.44(typescript@6.0.3))
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.0.5(vitest@5.0.5)
+      '@vue/test-utils':
+        specifier: 'catalog:'
+        version: 2.5.1(@vue/compiler-dom@3.5.44)(@vue/server-renderer@3.5.44)(vue@3.5.44(typescript@6.0.3))
+      '@vue/tsconfig':
+        specifier: 'catalog:'
+        version: 0.9.1(typescript@6.0.3)(vue@3.5.44(typescript@6.0.3))
+      happy-dom:
+        specifier: 'catalog:'
+        version: 21.0.4
+      oxlint:
+        specifier: 'catalog:'
+        version: 1.89.0
+      prettier:
+        specifier: 'catalog:'
+        version: 3.9.10
+      prettier-plugin-tailwindcss:
+        specifier: 'catalog:'
+        version: 0.8.1(prettier@3.9.10)
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.3
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vite:
+        specifier: 'catalog:'
+        version: 8.3.5(@types/node@26.6.5)(jiti@2.7.0)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@types/node@26.6.5)(@vitest/coverage-v8@5.0.5)(happy-dom@21.0.4)(vite@8.3.5(@types/node@26.6.5)(jiti@2.7.0))
+      vue-tsc:
+        specifier: 'catalog:'
         version: 3.3.13(typescript@6.0.3)
 
 packages:

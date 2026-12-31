@@ -261,6 +261,13 @@ jobs:
           filters: |
             pr_tabs:
               - 'chrome/pr-tabs/**'
+              - 'web/**'
+              - 'package.json'
+              - 'pnpm-workspace.yaml'
+              - 'pnpm-lock.yaml'
+              - '.oxlintrc.json'
+              - '.prettierrc.json'
+              - 'tsconfig.base.json'
               - '.github/scripts/pr-tabs.sh'
               - '.github/workflows/ci.yml'
               - 'src/**'
@@ -303,16 +310,14 @@ jobs:
           cache-workspace-crates: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: chrome/pr-tabs/package.json
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: chrome/pr-tabs/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
       - name: Build native host
         run: cargo build --locked --bin orch
-      - name: Check extension lint, types, tests and committed build
+      - name: Check both frontends, generated types and committed extension
         run: .github/scripts/pr-tabs.sh
       - name: Stop the run on failure
         if: failure()

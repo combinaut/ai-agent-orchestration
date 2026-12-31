@@ -1,13 +1,7 @@
 {
-  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
-    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["chrome", "node", "vite/client"],
-    "noEmit": true,
     "paths": {
       "#/*": ["./src/*"],
       "#popup/*": ["./src/popup/*"],

@@ -1,7 +1,7 @@
 //! Pages that are older than their session.
 use super::*;
 
-fn age(own: &Own, seconds: u64) {
+pub(super) fn age(own: &Own, seconds: u64) {
     let by = Duration::from_secs(seconds);
     own.app.sessions.sessions().unwrap().age(by);
 }

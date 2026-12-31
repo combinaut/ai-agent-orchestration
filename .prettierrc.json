@@ -1,0 +1,17 @@
+{
+  "printWidth": 100,
+  "htmlWhitespaceSensitivity": "ignore",
+  "plugins": ["prettier-plugin-tailwindcss"],
+  "overrides": [
+    {
+      "files": "src/popup/**",
+      "options": { "tailwindStylesheet": "./src/popup/tailwind.css" }
+    },
+    {
+      "files": "chrome/pr-tabs/**",
+      "options": {
+        "tailwindStylesheet": "./chrome/pr-tabs/src/popup/tailwind.css"
+      }
+    }
+  ]
+}

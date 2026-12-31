@@ -1,4 +1,6 @@
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", content = "data")]
 pub(crate) enum PrState {
     ChecksFailing,
     ChangesRequested,
@@ -39,7 +41,8 @@ impl PrState {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct PrGate {
     pub review: bool,
     pub defense: bool,
@@ -56,7 +59,9 @@ impl PrGate {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", content = "data")]
 pub(crate) enum PrsStatus {
     Live,
     Stale { last_ok_utc: u64 },
@@ -64,7 +69,8 @@ pub(crate) enum PrsStatus {
     Unconfigured,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct PrItem {
     pub id: String,
     pub repo: String,
@@ -74,6 +80,7 @@ pub(crate) struct PrItem {
     pub owner: String,
     pub base: String,
     pub head_short: String,
+    #[serde(skip)]
     pub head: String,
     pub state: PrState,
     pub failures: Vec<String>,
