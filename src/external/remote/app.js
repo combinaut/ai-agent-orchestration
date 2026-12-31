@@ -1,5 +1,5 @@
 "use strict";
-const statusLine = document.querySelector('[role="status"]');
+
 
 /** An error with a text for the person. */
 class Told extends Error {}
@@ -66,6 +66,7 @@ for (const [id, action, failure] of [
 ]) {
     const button = document.getElementById(id);
     if (!button) continue;
+    const statusLine = document.getElementById(id === "signout" ? "signout-status" : "auth-status");
     button.onclick = async () => {
         button.disabled = true;
         if (statusLine) statusLine.textContent = "";
@@ -84,7 +85,7 @@ for (const [id, action, failure] of [
 
 const fmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 function formatTimes(root) {
-    for (const el of root.querySelectorAll("time[datetime]")) {
+    for (const el of root.querySelectorAll("time[datetime]:not([data-utc])")) {
         const parsed = new Date(el.dateTime);
         if (!Number.isNaN(parsed.getTime())) el.textContent = fmt.format(parsed);
     }
@@ -115,7 +116,7 @@ if (activeRoot && screenName) {
             dBanner.replaceChildren(...nodes.map((node) => node.cloneNode(true)));
         }
         if (dMeta) dMeta.classList.toggle("stale", Boolean(alertBanner));
-        const stamp = root.querySelector("header time[datetime]");
+        const stamp = root.querySelector("header time[datetime]:not([data-utc])");
         if (dTime) dTime.replaceChildren(...(stamp ? [stamp.cloneNode(true)] : []));
     }
 
@@ -151,7 +152,7 @@ if (activeRoot && screenName) {
 
     function syncTodoDetail(card) {
         if (!dTop || !dMeta) return;
-        const stamp = todoRoot.querySelector("header time[datetime]");
+        const stamp = todoRoot.querySelector("header time[datetime]:not([data-utc])");
         if (!card) {
             dTop.className = "top b14";
             dName.textContent = todoRoot.querySelector(".empty-title")?.textContent || "Select an item";

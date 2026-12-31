@@ -42,13 +42,11 @@ impl From<RemoteSnapshot> for Snapshot {
     }
 }
 
-pub(crate) fn socket_path(paths: &Paths) -> PathBuf {
+pub(crate) fn socket_path(paths: &Paths, values: &crate::domain::settings::Values) -> PathBuf {
     if let Some(path) = env::var_os("HERDR_SOCKET_PATH").filter(|v| !v.is_empty()) {
         return PathBuf::from(path);
     }
-    if let Ok(values) = crate::external::settings::values()
-        && let Some(socket) = values.get("ORCH_HERDR_SOCKET").filter(|v| !v.is_empty())
-    {
+    if let Some(socket) = values.get("ORCH_HERDR_SOCKET").filter(|v| !v.is_empty()) {
         return PathBuf::from(socket);
     }
     let config = env::var_os("XDG_CONFIG_HOME")

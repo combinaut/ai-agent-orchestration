@@ -50,11 +50,6 @@ fn banners_html(snap: &TodoSnapshot) -> Html {
         @for (name,since) in &snap.failures {
             p class="banner" role="alert" { (name) " unavailable since " (time_tag(*since)) }
         }
-        @if let Some(ts) = snap.watcher_stale_utc {
-            p class="banner" role="status" {
-                "To-do watcher stale — last run " (time_tag(ts))
-            }
-        }
     }
 }
 

@@ -3,7 +3,12 @@ use serde_json::json;
 use std::fs;
 
 fn poll(cache: &mut Readings, paths: &Paths, live: Option<Live>, now: u64) -> TodoSnapshot {
-    cache.collect(paths, &Values::default(), &NameFormat::default(), live, now)
+    cache.collect(
+        paths,
+        Some((&Values::default(), NameFormat::default())),
+        live,
+        now,
+    )
 }
 
 #[test]
@@ -99,16 +104,16 @@ fn failed_waits_retain_last_good_while_agents_change() {
 fn damaged_sources_are_named_and_recover_independently() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();
-    let files = todo_paths(&paths, &Values::default());
+    let queue = queue_dir(&paths);
     let workers = paths.orch.state("watchers");
     let questions = paths.orch.state("questions");
-    for dir in [&files.queue, &workers, &questions] {
+    for dir in [&queue, &workers, &questions] {
         fs::create_dir_all(dir).unwrap();
     }
     let agent = json!({"agent":"claude","pane_id":"p0","name":"Runner","agent_status":"error"});
     let mut cache = Readings::default();
     for (path, name) in [
-        (files.queue.join("a.json"), "Answer queue"),
+        (queue.join("a.json"), "Answer queue"),
         (workers.join("workers.json"), "Worker status"),
         (questions.join("p0.json"), "Pane questions"),
     ] {

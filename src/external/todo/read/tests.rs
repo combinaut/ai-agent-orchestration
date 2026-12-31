@@ -22,7 +22,6 @@ fn write_todo_fixture(dir: &Path) -> (ReadPaths, String) {
         output,
         state,
         hidden,
-        queue: dir.join("queue"),
     };
     (paths, hidden_json)
 }
@@ -76,7 +75,7 @@ fn paths_resolves_runtime_files_in_temp_home() {
     assert!(p.output.ends_with("user-todo.md"));
     assert!(p.state.ends_with("user-todo.state.json"));
     assert!(p.hidden.ends_with("user-todo-state.json"));
-    assert!(p.queue.ends_with("todo-answers"));
+    assert!(queue(&resolved).ends_with("todo-answers"));
 }
 
 #[test]

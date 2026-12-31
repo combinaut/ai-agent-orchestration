@@ -1,5 +1,5 @@
 use crate::{
-    domain::{agents::name_format::NameFormat, settings::Values},
+    domain::agents::name_format::NameFormat,
     external::{
         remote::{
             agents::Collector, auth::Auth, clock, jobs::Jobs, pages, site::Site, store::Store,
@@ -29,16 +29,21 @@ fn collect_all(readings: &mut todo::Readings, now_utc: u64) -> Collected {
             todo: Err("missing HOME".into()),
         };
     };
-    let values = settings::values().unwrap_or_else(|_| Values::default());
-    let format = NameFormat::settings(&values).unwrap_or_default();
-    let (agents, raw) = match Collector::from_env() {
+    let values = settings::values().ok();
+    let config = values
+        .as_ref()
+        .and_then(|v| Some((v, NameFormat::settings(v).ok()?)));
+    let (agents, raw) = match config
+        .as_ref()
+        .and_then(|(values, _)| Collector::from_env(values))
+    {
         Some(collector) => match collector.collect_with_raw(now_utc) {
             Ok((snap, raw)) => (Ok(snap), Some(raw)),
             Err(err) => (Err(err), None),
         },
-        None => (Err("missing HOME".into()), None),
+        None => (Err("Settings unavailable".into()), None),
     };
-    let todo_snap = readings.collect(&paths, &values, &format, raw, now_utc);
+    let todo_snap = readings.collect(&paths, config, raw, now_utc);
     Collected {
         agents,
         todo: Ok(todo_snap),

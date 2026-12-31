@@ -42,7 +42,6 @@ fn sample_snap() -> TodoSnapshot {
         captured_utc: 1_767_180_000,
         status: TodoStatus::Live,
         failures: vec![],
-        watcher_stale_utc: None,
         merges: vec![item(
             "w-1111111111111111",
             "Harbor",

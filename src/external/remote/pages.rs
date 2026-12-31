@@ -27,7 +27,7 @@ fn page(title: &str, csrf: &str, content: &Html) -> Html {
                 main {
                     h1 { (title) }
                     (content)
-                    p role="status" {}
+                    p id="auth-status" role="status" {}
                 }
             }
         }

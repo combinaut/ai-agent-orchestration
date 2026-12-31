@@ -8,7 +8,9 @@ use crate::{
         settings::Values,
         todo::follow::Row,
     },
-    external::todo::read::{ReadRows, paths as todo_paths, read_queued, read_rows},
+    external::todo::read::{
+        ReadRows, paths as todo_paths, queue as queue_dir, read_queued, read_rows,
+    },
     paths::Paths,
 };
 pub(super) use live::Live;
@@ -18,60 +20,22 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-#[derive(Default)]
-enum Reading<T> {
-    Live(T),
-    Stale {
-        last: T,
-        since: u64,
-    },
-    Unavailable(u64),
-    #[default]
-    Initial,
-}
-
-impl<T> Reading<T> {
-    fn update(
-        &mut self,
-        value: Option<T>,
-        name: &'static str,
-        now: u64,
-        failures: &mut Vec<(&'static str, u64)>,
-    ) -> Option<&T> {
-        if let Some(value) = value {
-            *self = Self::Live(value);
-        } else {
-            *self = match std::mem::take(self) {
-                Self::Live(last) => Self::Stale { last, since: now },
-                Self::Initial => Self::Unavailable(now),
-                previous => previous,
-            };
-        }
-        match self {
-            Self::Live(value) => Some(value),
-            Self::Stale { last, since } => {
-                failures.push((name, *since));
-                Some(last)
-            }
-            Self::Unavailable(since) => {
-                failures.push((name, *since));
-                None
-            }
-            Self::Initial => None,
-        }
-    }
-}
+mod reading;
+use reading::Reading;
 
 #[derive(Default)]
 pub(super) struct Readings {
+    settings: Reading<NameFormat>,
     waits: Reading<ReadRows>,
+    todo: Reading<bool>,
+    workers: Reading<bool>,
     queue: Reading<Vec<Row>>,
     roster: Roster,
 }
 
 #[derive(Default)]
 struct Roster {
-    agents: Reading<Vec<stuck::AgentRow>>,
+    agents: Reading<stuck::Panes>,
     questions: Reading<Vec<(String, Row)>>,
     workers: Reading<BTreeMap<String, StuckInput>>,
 }
@@ -80,26 +44,29 @@ impl Readings {
     pub(super) fn collect(
         &mut self,
         paths: &Paths,
-        values: &Values,
-        format: &NameFormat,
+        config: Option<(&Values, NameFormat)>,
         live: Option<Live>,
         now: u64,
     ) -> TodoSnapshot {
-        let files = todo_paths(paths, values);
         let dir = paths.orch.state("watchers");
         let mut failures = vec![];
-        let empty = ReadRows::default();
-        let read = read_rows(&files, Duration::from_secs(now).as_secs_f64());
-        let waits = self
-            .waits
-            .update(read.ok(), "To-do files", now, &mut failures)
-            .unwrap_or(&empty);
-        let queue = self.queue.update(
-            read_queued(&files.queue).ok(),
-            "Answer queue",
+        self.watchers(&dir, now, &mut failures);
+        let read = self.read_waits(paths, config.as_ref().map(|(v, _)| *v), now);
+        let format = self.settings.update(
+            config.map(|(_, format)| format),
+            "Settings",
             now,
             &mut failures,
         );
+        let empty = ReadRows::default();
+        let waits = self
+            .waits
+            .update(read, "To-do files", now, &mut failures)
+            .unwrap_or(&empty);
+        let answers = read_queued(&queue_dir(paths)).ok();
+        let queue = self
+            .queue
+            .update(answers, "Answer queue", now, &mut failures);
         let (stuck, mut open) =
             self.roster
                 .collect(live, &dir, now, &mut failures, waits.open.clone());
@@ -112,7 +79,6 @@ impl Readings {
             stuck: &stuck,
             format,
             now_utc: now,
-            watcher_stale_utc: stale_heartbeat(&dir.join("todo.heartbeat"), now),
         });
         snap.failures = failures;
         snap
@@ -154,13 +120,41 @@ fn merge_queue(open: &mut Vec<Row>, queue: Option<&Vec<Row>>) -> HashSet<String>
     queued
 }
 
-fn stale_heartbeat(path: &Path, now_utc: u64) -> Option<u64> {
-    let modified = path.metadata().ok()?.modified().ok()?;
-    let stamp = modified
+impl Readings {
+    fn read_waits(&self, paths: &Paths, values: Option<&Values>, now: u64) -> Option<ReadRows> {
+        let files = todo_paths(paths, values?);
+        let rows = read_rows(&files, Duration::from_secs(now).as_secs_f64()).ok()?;
+        (rows.published || !self.waits.last().is_some_and(|old| old.published)).then_some(rows)
+    }
+
+    fn watchers(&mut self, dir: &Path, now: u64, failures: &mut Vec<(&'static str, u64)>) {
+        let todo = heartbeat(&dir.join("todo.heartbeat"), now);
+        let workers = heartbeat(&dir.join("workers.heartbeat"), now);
+        let fresh = todo == Some(false) && workers == Some(false);
+        for (reading, result, label) in [
+            (&mut self.todo, todo, "To-do watcher"),
+            (&mut self.workers, workers, "Worker watcher"),
+        ] {
+            let optional = fresh && matches!(reading, Reading::Initial);
+            if !optional {
+                reading.update(result.filter(|present| *present), label, now, failures);
+            }
+        }
+    }
+}
+
+fn heartbeat(path: &Path, now: u64) -> Option<bool> {
+    let meta = match path.metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(false),
+        result => result.ok()?,
+    };
+    let stamp = meta
+        .modified()
+        .ok()?
         .duration_since(SystemTime::UNIX_EPOCH)
         .ok()?
         .as_secs();
-    (now_utc.saturating_sub(stamp) > 900).then_some(stamp)
+    (meta.is_file() && now.saturating_sub(stamp) <= 900).then_some(true)
 }
 
 #[cfg(test)]
@@ -168,3 +162,6 @@ mod tests;
 
 #[cfg(test)]
 mod tests_recovery;
+
+#[cfg(test)]
+mod sources;

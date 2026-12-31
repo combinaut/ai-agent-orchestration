@@ -4,7 +4,7 @@ use crate::{
         remote::agents::{AgentsSnapshot, MAX_AGENTS, project},
     },
     external::{
-        agents::signals,
+        agents::{questions, signals},
         paths::Paths,
         remote::todo::Live,
         sidebar::{self, Session},
@@ -24,17 +24,28 @@ const MODEL_BUDGET: Duration = Duration::from_secs(2);
 pub(crate) struct Collector {
     paths: Paths,
     socket: PathBuf,
+    questions: questions::remote::Context,
 }
 
 impl Collector {
-    pub(crate) fn from_env() -> Option<Self> {
+    pub(crate) fn from_env(values: &crate::domain::settings::Values) -> Option<Self> {
         let paths = Paths::from_env().ok()?;
-        let socket = sidebar::socket_path(&paths);
-        Some(Self::new(paths, socket))
+        let socket = sidebar::socket_path(&paths, values);
+        let questions = questions::remote::Context::configured(&paths, values, &socket);
+        Some(Self {
+            paths,
+            socket,
+            questions,
+        })
     }
 
+    #[cfg(test)]
     pub(crate) fn new(paths: Paths, socket: PathBuf) -> Self {
-        Self { paths, socket }
+        Self {
+            paths,
+            socket,
+            questions: Default::default(),
+        }
     }
 
     #[cfg(test)]
@@ -48,11 +59,13 @@ impl Collector {
         if needs_session_enrichment(&data.agents) {
             enrich_sessions(&session, &mut data.agents);
         }
-        let live = Live::read(&self.paths, &mut data.agents)?;
+        let mut live = Live::poll(&self.paths, &mut data.agents, &self.questions)?;
+
         let models = read_models(&self.paths, &data.agents);
         let signals_dir = self.paths.claude.root().join("coordinator/worker-signals");
         let asking = signals::asking(&signals_dir);
-        let snap = project(&data, &groups, &models, &asking, now_utc, degraded);
+        let (snap, names) = project(&data, &groups, &models, &asking, now_utc, degraded);
+        live.resolve(names);
         Ok((snap, live))
     }
 }

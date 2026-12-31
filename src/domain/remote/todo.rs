@@ -19,7 +19,6 @@ pub(crate) struct TodoSnapshot {
     pub captured_utc: u64,
     pub status: TodoStatus,
     pub failures: Vec<(&'static str, u64)>,
-    pub watcher_stale_utc: Option<u64>,
     pub merges: Vec<TodoItem>,
     pub questions: Vec<TodoItem>,
     pub stuck: Vec<TodoItem>,
@@ -33,9 +32,8 @@ pub(crate) struct TodoInputs<'a> {
     pub snoozed: usize,
     pub queued_item_ids: &'a HashSet<String>,
     pub stuck: &'a [StuckInput],
-    pub format: &'a NameFormat,
+    pub format: Option<&'a NameFormat>,
     pub now_utc: u64,
-    pub watcher_stale_utc: Option<u64>,
 }
 
 use super::agents::{clean_text, safe_name};
@@ -68,7 +66,6 @@ pub(crate) fn unavailable(since_utc: u64) -> TodoSnapshot {
         captured_utc: since_utc,
         status: TodoStatus::Unavailable { since_utc },
         failures: vec![],
-        watcher_stale_utc: None,
         merges: Vec::new(),
         questions: Vec::new(),
         stuck: Vec::new(),
@@ -103,16 +100,13 @@ impl TodoSnapshot {
     }
 
     pub(crate) fn is_stale(&self) -> bool {
-        !matches!(self.status, TodoStatus::Live)
-            || !self.failures.is_empty()
-            || self.watcher_stale_utc.is_some()
+        !matches!(self.status, TodoStatus::Live) || !self.failures.is_empty()
     }
 
     pub(crate) fn same_view(&self, other: &Self) -> bool {
         self.captured_utc / 60 == other.captured_utc / 60
             && self.status == other.status
             && self.failures == other.failures
-            && self.watcher_stale_utc.map(|t| t / 60) == other.watcher_stale_utc.map(|t| t / 60)
             && self.merges == other.merges
             && self.questions == other.questions
             && self.stuck == other.stuck

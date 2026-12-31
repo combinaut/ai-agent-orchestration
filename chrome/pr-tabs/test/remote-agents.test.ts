@@ -46,7 +46,8 @@ function start(screen = "agents") {
   const { document, DOMParser, CSS } = window;
   document.body.innerHTML = `<meta name="csrf"><nav><a href="/agents">Agents</a></nav>
     <div id="${screen}-root">${rows}</div><span id="todo-badge"></span>
-    <div id="stream-note"></div>${["top", "name", "role", "meta", "dot", "state", "ai", "time"].map((id) => `<div id="d-${id}"></div>`).join("")}`;
+    <div id="stream-note" role="status"></div>
+    <button id="signout"></button><p id="signout-status" role="status"></p>${["top", "name", "role", "meta", "dot", "state", "ai", "time"].map((id) => `<div id="d-${id}"></div>`).join("")}`;
   const { Source, streams } = sources(window);
   const reload = vi.fn<() => void>();
   const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
@@ -167,4 +168,13 @@ test("Safety shows its capture time while paused and connects on a badge", async
   await tick(9000);
   assert.equal(fetch.mock.calls.length, 0);
   assert.equal(note?.textContent, "");
+});
+
+test("failed sign-out stays beside its button after a badge update", async () => {
+  const { window, document, streams, fetch } = start("safety");
+  fetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+  document.querySelector<HTMLButtonElement>("#signout")?.click();
+  await tick(0);
+  streams[0]?.dispatchEvent(new window.MessageEvent("badge", { data: "2" }));
+  assert.match(document.querySelector("#signout-status")?.textContent ?? "", /could not sign out/i);
 });

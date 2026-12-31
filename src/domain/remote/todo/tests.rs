@@ -24,9 +24,8 @@ fn empty_inputs<'a>(
         snoozed: 0,
         queued_item_ids: empty,
         stuck,
-        format,
+        format: Some(format),
         now_utc: 1000,
-        watcher_stale_utc: None,
     }
 }
 
@@ -85,9 +84,8 @@ fn classifies_merges_questions_choices_and_rejects_unsafe_links() {
         snoozed: 2,
         queued_item_ids: &queued,
         stuck: &[],
-        format: &fmt,
+        format: Some(&fmt),
         now_utc: 1_767_180_000,
-        watcher_stale_utc: None,
     });
     assert_eq!(snap.status, TodoStatus::Live);
     assert_eq!(
@@ -158,7 +156,7 @@ fn projects_all_stuck_reasons_with_safe_names() {
     let stuck = [
         ("k1", "/Users/owner/work", StuckReason::Blocked, None),
         ("k2", "runner", StuckReason::Error, None),
-        ("k3", "Harbor", StuckReason::ArchitectIdle, Some(30)),
+        ("k3", "Harbor", StuckReason::ArchitectIdle, Some(2880)),
         ("k4", "bad-pane", StuckReason::Unreadable, None),
     ]
     .map(|(key, name, reason, minutes)| StuckInput {
@@ -172,6 +170,7 @@ fn projects_all_stuck_reasons_with_safe_names() {
     let snap = project(&empty_inputs(&[], &stuck, &empty, &fmt));
     assert_eq!(snap.stuck.len(), 4);
     assert_eq!(snap.stuck[0].title, "work");
+    assert_eq!(snap.stuck[2].age.as_deref(), Some("2d"));
 }
 
 #[test]

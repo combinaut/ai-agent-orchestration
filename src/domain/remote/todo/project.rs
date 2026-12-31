@@ -37,7 +37,6 @@ pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
         captured_utc: inputs.now_utc,
         status: TodoStatus::Live,
         failures: vec![],
-        watcher_stale_utc: inputs.watcher_stale_utc,
         merges,
         questions,
         stuck,
@@ -47,7 +46,13 @@ pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
 }
 
 fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
-    let clean_owner = safe_name(raw_owner(row, inputs.format), "Unknown owner", MAX_OWNER);
+    let clean_owner = safe_name(
+        inputs
+            .format
+            .map_or(row.wait().owner, |format| raw_owner(row, format)),
+        "Unknown owner",
+        MAX_OWNER,
+    );
     let age = age_tag(&row.display).map(|tag| clean_text(tag, MAX_AGE));
     let body = strip_target(&row.text);
     let raw_title = body.strip_prefix(PANE).unwrap_or(body);
@@ -108,9 +113,9 @@ fn wait_kind(row: &Row, inputs: &TodoInputs<'_>) -> TodoKind {
 fn project_stuck(input: &StuckInput) -> TodoItem {
     TodoItem {
         id: stable_id("s", &input.key),
-        owner: safe_name(&input.owner, "Unknown owner", MAX_OWNER),
+        owner: safe_name(&input.owner, "Owner unavailable", MAX_OWNER),
         title: safe_name(&input.name, "Agent", MAX_TITLE),
-        age: input.minutes.map(|m| format!("{m}m")),
+        age: input.minutes.map(super::types::age),
         reminder_due: false,
         kind: TodoKind::Stuck {
             reason: input.reason,

@@ -19,14 +19,18 @@ pub(crate) struct ReadPaths {
     pub output: PathBuf,
     pub state: PathBuf,
     pub hidden: PathBuf,
-    pub queue: PathBuf,
 }
 
 #[derive(Default)]
 pub(crate) struct ReadRows {
     pub open: Vec<Row>,
+    pub published: bool,
     pub due: HashSet<String>,
     pub snoozed: usize,
+}
+
+pub(crate) fn queue(paths: &Paths) -> PathBuf {
+    paths.claude.root().join("coordinator/todo-answers")
 }
 
 pub(crate) fn paths(paths: &Paths, values: &Values) -> ReadPaths {
@@ -41,12 +45,10 @@ pub(crate) fn paths(paths: &Paths, values: &Values) -> ReadPaths {
     let output = resolve("ORCH_USER_TODO_OUTPUT", "user-todo.md");
     let state = resolve("ORCH_USER_TODO_STATE", "user-todo.state.json");
     let hidden = output.with_file_name("user-todo-state.json");
-    let queue = coordinator.join("todo-answers");
     ReadPaths {
         output,
         state,
         hidden,
-        queue,
     }
 }
 
@@ -99,7 +101,10 @@ pub(crate) fn read_rows(paths: &ReadPaths, now: f64) -> Result<ReadRows, Error> 
 }
 
 fn collect_visible(rows: Vec<Row>, hidden: &Hidden, now: f64) -> ReadRows {
-    let mut out = ReadRows::default();
+    let mut out = ReadRows {
+        published: true,
+        ..ReadRows::default()
+    };
     let mut seen = HashSet::new();
     for row in rows {
         if !seen.insert(row.id.clone()) {

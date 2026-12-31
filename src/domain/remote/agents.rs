@@ -1,4 +1,6 @@
 mod lookup;
+mod names;
+pub(crate) use names::Names;
 mod project;
 mod redact;
 use redact::redact_label;
@@ -150,7 +152,7 @@ pub(crate) fn project(
     asking: &HashSet<(Option<String>, Option<String>)>,
     now_utc: u64,
     order_degraded: bool,
-) -> AgentsSnapshot {
+) -> (AgentsSnapshot, Names) {
     project::build(&project::Inputs {
         data,
         groups,

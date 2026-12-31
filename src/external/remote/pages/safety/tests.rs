@@ -22,6 +22,8 @@ fn capitalizes_shown_log_events_escapes_names_and_keeps_read_only_mac_hints() {
         "&lt;b&gt;Phone&lt;/b&gt;",
         "This device",
         "Signed in",
+        "1970-01-01 01:05 UTC",
+        "id=\"signout-status\"",
         "Locked out",
         "Started",
         "A removed device",

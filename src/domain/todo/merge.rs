@@ -154,7 +154,7 @@ fn field<T: serde::de::DeserializeOwned + Default>(value: Option<Value>) -> T {
         .unwrap_or_default()
 }
 
-fn age(seconds: f64) -> String {
+pub(crate) fn age(seconds: f64) -> String {
     let (unit, suffix) = match seconds {
         ..60.0 => return "now".into(),
         ..3600.0 => (60.0, "m"),

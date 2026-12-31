@@ -14,8 +14,8 @@ pub(super) struct AgentRow {
     pub pane_id: String,
     #[serde(default)]
     pub name: String,
-    #[serde(default)]
-    pub workspace_label: String,
+    #[serde(skip)]
+    pub owner: String,
     #[serde(default)]
     pub agent_status: String,
 }
@@ -122,8 +122,13 @@ fn item(pane: &str, name: &str, owner: &str, reason: StuckReason) -> StuckInput 
     }
 }
 
+pub(super) struct Panes {
+    pub rows: Vec<AgentRow>,
+    pub owners: std::collections::HashMap<String, String>,
+}
+
 pub(super) fn collect(
-    panes: Option<&Vec<AgentRow>>,
+    panes: Option<&Panes>,
     alerts: Option<&Alerts>,
     mut seen: HashSet<String>,
 ) -> Vec<StuckInput> {
@@ -133,18 +138,40 @@ pub(super) fn collect(
             .flat_map(|m| m.values())
             .filter(|a| seen.insert(a.key.clone()))
             .cloned()
+            .map(|mut alert| {
+                alert.owner.clear();
+                alert
+            })
             .collect();
     };
     let mut out = Vec::new();
-    for p in panes {
+    for p in &panes.rows {
         if !seen.insert(p.pane_id.clone()) || p.agent_status == "working" {
             continue;
         }
-        if let Some(alert) = alerts.and_then(|m| m.get(&p.pane_id)) {
-            out.push(alert.clone());
-        } else if let Some(r) = reason(&p.agent_status) {
-            out.push(item(&p.pane_id, &p.name, &p.workspace_label, r));
+        if let Some(input) = panes.alert(p, alerts.and_then(|m| m.get(&p.pane_id))) {
+            out.push(input);
         }
     }
     out
+}
+
+impl Panes {
+    fn alert(&self, p: &AgentRow, alert: Option<&StuckInput>) -> Option<StuckInput> {
+        let reason = alert
+            .map(|a| a.reason)
+            .or_else(|| reason(&p.agent_status))?;
+        let owner = self
+            .owners
+            .get(&p.owner)
+            .or_else(|| self.owners.get(&alert?.owner));
+        let mut input = item(
+            &p.pane_id,
+            &p.name,
+            owner.map_or("", String::as_str),
+            reason,
+        );
+        input.minutes = alert.and_then(|a| a.minutes);
+        Some(input)
+    }
 }

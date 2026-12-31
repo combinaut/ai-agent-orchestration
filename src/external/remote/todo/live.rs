@@ -7,21 +7,44 @@ use serde::Deserialize;
 use serde_json::Value;
 
 pub(in crate::external::remote) struct Live {
-    pub(super) panes: Vec<AgentRow>,
+    pub(super) panes: super::stuck::Panes,
     pub(super) questions: Option<Vec<(String, Row)>>,
 }
 
 impl Live {
+    pub(in crate::external::remote) fn resolve(
+        &mut self,
+        mut names: crate::domain::remote::agents::Names,
+    ) {
+        for pane in &mut self.panes.rows {
+            if let Some((name, owner)) = names.panes.remove(&pane.pane_id) {
+                pane.name = name;
+                pane.owner = owner;
+            }
+        }
+        self.panes.owners = names.owners;
+    }
+
+    #[cfg(test)]
     pub(in crate::external::remote) fn read(
         paths: &Paths,
         agents: &mut [Value],
     ) -> Result<Self, String> {
+        Self::poll(paths, agents, &Default::default())
+    }
+
+    pub(in crate::external::remote) fn poll(
+        paths: &Paths,
+        agents: &mut [Value],
+        context: &questions::remote::Context,
+    ) -> Result<Self, String> {
+        let mut check = context.checks();
         let mut rows = Vec::new();
         let mut complete = true;
         let mut panes = Vec::new();
         for agent in agents {
             let pane = AgentRow::deserialize(&*agent).map_err(|e| e.to_string())?;
-            match questions::remote::read(paths, agent) {
+            match check.read(paths, agent) {
                 Ok(list) if !list.is_empty() => {
                     agent["agent_status"] = "blocked".into();
                     let workspace = text(agent, "workspace_id");
@@ -33,7 +56,10 @@ impl Live {
             panes.push(pane);
         }
         Ok(Self {
-            panes,
+            panes: super::stuck::Panes {
+                rows: panes,
+                owners: Default::default(),
+            },
             questions: complete.then_some(rows),
         })
     }
@@ -65,9 +91,13 @@ fn question(pane: &AgentRow, workspace: &str, question: &str) -> (String, Row) {
 pub(super) fn merge(
     open: &mut Vec<Row>,
     questions: Option<&Vec<(String, Row)>>,
-    agents: Option<&Vec<AgentRow>>,
+    agents: Option<&super::stuck::Panes>,
 ) -> HashSet<String> {
-    let panes: HashSet<_> = agents.into_iter().flatten().map(|p| &p.pane_id).collect();
+    let panes: HashSet<_> = agents
+        .into_iter()
+        .flat_map(|a| &a.rows)
+        .map(|p| &p.pane_id)
+        .collect();
     let mut seen = HashSet::new();
     let mut ids: HashSet<_> = open.iter().map(|row| row.id.clone()).collect();
     for (pane, row) in questions.into_iter().flatten() {
