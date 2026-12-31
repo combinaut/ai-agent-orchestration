@@ -4,6 +4,7 @@ import { Live } from "#app/live/Live.ts";
 import { lookOf } from "#app/platform.ts";
 import { type Phase, Session } from "#app/session/Session.ts";
 import SignIn from "#app/session/SignIn.vue";
+import { useActivity } from "#app/session/useActivity.ts";
 import { usePageVisits } from "#app/session/usePageVisits.ts";
 import { kApp } from "konsta/vue";
 import { watch } from "vue";
@@ -20,6 +21,7 @@ function follow(now: Phase) {
 }
 
 watch(phase, follow);
+useActivity(() => session.used());
 usePageVisits({
   async come() {
     await session.arrive();

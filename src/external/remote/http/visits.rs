@@ -3,11 +3,11 @@ pub(super) mod api;
 use super::App;
 use crate::{
     domain::remote::DeviceId,
-    external::remote::{clock, devices::Listed, login, sessions::Look, sessions::Sessions},
+    external::remote::{clock, devices::Listed, login, sessions::Sessions},
 };
 use axum::http::StatusCode;
 use std::time::Duration;
-use tower_sessions::Session;
+use tower_sessions::{Session, session::Id};
 
 /// A signed-in browser of a paired device.
 struct Visitor {
@@ -18,7 +18,11 @@ struct Visitor {
 }
 
 /// Ends a session that is over or whose device left.
-async fn visitor(app: &App, session: &Session, look: Look) -> Result<Option<Visitor>, StatusCode> {
+async fn visitor(
+    app: &App,
+    session: &Session,
+    look: impl FnOnce(&mut Sessions, Id, Duration) -> Option<Duration>,
+) -> Result<Option<Visitor>, StatusCode> {
     let Ok(device) = login::device(session).await else {
         return Ok(None);
     };

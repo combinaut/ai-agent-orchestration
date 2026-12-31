@@ -4,7 +4,7 @@ import { ref } from "vue";
 
 const CHECK_LIMIT_MS = 4_000;
 const POST_LIMIT_MS = 10_000;
-const ACTIVITY_PAUSE_MS = 30_000;
+const REPORT_PAUSE_MS = 60_000;
 const TOKEN_IS_OLD = 410;
 
 export type Phase = "checking" | "out" | "in";
@@ -28,7 +28,9 @@ export class Session {
   /** The latest wall time that is known to be in the past. */
   private seenAt = -Infinity;
   private visit = 0;
-  private lastActivity = -Infinity;
+  private usedAt = -Infinity;
+  private reportedAt = -Infinity;
+  private reportTimer?: ReturnType<typeof setTimeout>;
   private generation = 0;
 
   constructor(clearData: () => void) {
@@ -73,11 +75,12 @@ export class Session {
     this.isConfirmed.value = false;
     this.seenAt = Math.max(this.seenAt, Date.now());
     this.stopCheck();
+    this.stopReport();
     clearTimeout(this.timer);
   }
 
   /** The page is in view again. Timers stand still while a phone sleeps, so wall time decides. */
-  arrive(): Promise<Answer> | undefined {
+  async arrive(): Promise<Answer | undefined> {
     this.away = false;
 
     if (this.isOver()) {
@@ -86,7 +89,17 @@ export class Session {
 
     this.startTimer();
 
-    return this.asking ? undefined : this.check();
+    if (this.asking) {
+      return undefined;
+    }
+
+    const answer = await this.check();
+
+    if (answer !== "dropped") {
+      this.used();
+    }
+
+    return answer;
   }
 
   /** A check beside a sign-in could replace its new cookie, and a passkey prompt can hide the page. */
@@ -114,22 +127,35 @@ export class Session {
     return (await this.check()) === before ? this.send(path, body) : response;
   }
 
-  /** Tells the Mac about a tap of a person on a button or link. */
-  async tapped(event: Event) {
-    const target = event.target instanceof Element && event.target.closest("button, a");
-    const due = Date.now() - this.lastActivity >= ACTIVITY_PAUSE_MS;
+  /** A person uses the page. The Mac hears of it now, or when the pause since the last report is over. */
+  used() {
+    if (this.phase.value === "in" && !this.away) {
+      this.usedAt = Date.now();
+      this.planReport();
+    }
+  }
 
-    if (!event.isTrusted || !target || !due || this.phase.value !== "in") {
+  private planReport() {
+    if (this.reportTimer !== undefined) {
       return;
     }
 
-    this.lastActivity = Date.now();
-    await this.sendActivity();
+    const wait = this.reportedAt + REPORT_PAUSE_MS - Date.now();
+
+    if (wait > 0) {
+      this.reportTimer = setTimeout(() => void this.report(), Math.min(wait, REPORT_PAUSE_MS));
+    } else {
+      void this.report();
+    }
   }
 
-  private async sendActivity() {
+  /** A report that got lost waits for the next pause to end, so one at most is under way. */
+  private async report() {
+    this.stopReport();
+    this.reportedAt = Date.now();
     const { generation, visit } = this;
-    const response = await this.post("/api/activity", null).catch(() => undefined);
+    const ago = Math.max(0, Math.floor((this.reportedAt - this.usedAt) / 1_000));
+    const response = await this.post("/api/activity", ago).catch(() => undefined);
 
     if (generation !== this.generation) {
       return;
@@ -137,9 +163,18 @@ export class Session {
 
     if (response?.status === 401) {
       this.lock();
-    } else if (response?.status === 200 && visit === this.visit) {
+    } else if (visit !== this.visit) {
+      return;
+    } else if (response?.status === 200) {
       this.keepFor(Number(await response.text()));
+    } else {
+      this.planReport();
     }
+  }
+
+  private stopReport() {
+    clearTimeout(this.reportTimer);
+    this.reportTimer = undefined;
   }
 
   private send(path: string, body: unknown) {
@@ -201,11 +236,13 @@ export class Session {
   private clear() {
     this.generation += 1;
     this.stopCheck();
+    this.stopReport();
     clearTimeout(this.timer);
     this.endsAt = Infinity;
     this.seenAt = -Infinity;
     this.isConfirmed.value = false;
-    this.lastActivity = -Infinity;
+    this.usedAt = -Infinity;
+    this.reportedAt = -Infinity;
     this.csrf = "";
     this.phase.value = "out";
     this.clearData();

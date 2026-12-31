@@ -5,7 +5,7 @@ import type { Safety } from "#app/types/Safety.ts";
 
 export const LOCK_OUT = "orch remote lock-out NAME";
 export const SWITCH_OFF = "orch remote off";
-export const SESSION_POLICY = "5 min idle · 15 min max";
+export const SESSION_POLICY = "5 min without use";
 export const NEW_LOG = "On the Mac, run orch remote off, move the log away and start again.";
 export const DEVICE_CAP = 8;
 

@@ -207,8 +207,6 @@ function tap(event: MouseEvent) {
   if (event.target instanceof Element) {
     event.target.closest("button")?.focus({ preventScroll: true });
   }
-
-  void session.tapped(event);
 }
 
 function closeDetail() {

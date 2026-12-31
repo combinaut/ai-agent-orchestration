@@ -1,5 +1,5 @@
 import { cutOff, drawnContrast, hiddenTabs, underInset } from "#browser/looks.ts";
-import { LOOKS, onPhone, type Setting } from "#browser/phone.ts";
+import { LOOKS, onPhone, type Setting, skip } from "#browser/phone.ts";
 import { LONG_OWNER, LONG_TITLE } from "#browser/server.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -32,6 +32,14 @@ function countActivity(page: Page) {
   return () => count;
 }
 
+/** Opening the page is use, so the pause after that report has to pass first. */
+async function afterOpening(page: Page, posts: () => number) {
+  await page.getByText("Merges to approve").waitFor();
+  await skip(page, 61_000);
+
+  return posts();
+}
+
 const TOUCHES = [
   { part: "a tab", before: [], name: "Agents", shows: "Architects and their workers" },
   { part: "a row", before: [], name: /date picker/, shows: "First free day" },
@@ -41,7 +49,7 @@ const TOUCHES = [
 
 async function touchOnce(page: Page, { before: steps, name, shows }: (typeof TOUCHES)[number]) {
   const posts = countActivity(page);
-  await page.getByText("Merges to approve").waitFor();
+  const opening = await afterOpening(page, posts);
 
   for (const step of steps) {
     // oxlint-disable-next-line no-await-in-loop
@@ -49,26 +57,43 @@ async function touchOnce(page: Page, { before: steps, name, shows }: (typeof TOU
   }
 
   await button(page, name).waitFor();
-  assert.equal(posts(), 0);
+  assert.equal(posts(), opening);
   const sent = page.waitForRequest(`**${ACTIVITY}`);
   await button(page, name).tap();
   await sent;
   await page.getByText(shows).first().waitFor({ state: "attached" });
-  assert.equal(posts(), 1);
+  assert.equal(posts(), opening + 1);
+}
+
+const INPUTS = [
+  { name: "a wheel", act: (page: Page) => page.mouse.wheel(0, 40) },
+  { name: "a key", act: (page: Page) => page.keyboard.press("ArrowDown") },
+];
+
+async function readOn(page: Page, act: (page: Page) => Promise<void>) {
+  const posts = countActivity(page);
+  const opening = await afterOpening(page, posts);
+  await page.evaluate(() => document.querySelector("main .k-page")?.scrollBy(0, 80));
+  await page.mouse.move(195, 400);
+  assert.equal(posts(), opening);
+  const sent = page.waitForRequest(`**${ACTIVITY}`);
+  await act(page);
+  await sent;
+  assert.equal(posts(), opening + 1);
 }
 
 async function touchTwice(page: Page) {
   const posts = countActivity(page);
-  await page.getByText("Merges to approve").waitFor();
+  const opening = await afterOpening(page, posts);
   await scripted(page, "PRs");
   await page.getByText("Open pull requests").waitFor();
-  assert.equal(posts(), 0);
+  assert.equal(posts(), opening);
 
   await button(page, "Agents").tap();
   await page.getByText("Architects and their workers").waitFor();
   await page.locator("nav button").last().tap();
   await page.getByText("Devices, session, activity log").first().waitFor();
-  assert.equal(posts(), 1);
+  assert.equal(posts(), opening + 1);
 }
 
 const large = (page: Page) =>
@@ -185,6 +210,13 @@ function testTouches(look: Setting["look"], browser: () => Browser) {
   for (const touch of TOUCHES) {
     test(`one touch of ${touch.part} tells the Mac once`, async () => {
       const faults = await onPhone(browser(), setting, (page) => touchOnce(page, touch));
+      assert.deepEqual(faults, []);
+    });
+  }
+
+  for (const { name, act } of INPUTS) {
+    test(`${name} tells the Mac, a scripted scroll does not`, async () => {
+      const faults = await onPhone(browser(), setting, (page) => readOn(page, act));
       assert.deepEqual(faults, []);
     });
   }

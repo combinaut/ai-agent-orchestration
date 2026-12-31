@@ -15,9 +15,6 @@ struct Row {
     deadline: Deadline,
 }
 
-/// Finds the time left of a session.
-pub(super) type Look = fn(&mut Sessions, Id, Duration) -> Option<Duration>;
-
 /// All sessions, oldest first.
 #[derive(Debug, Default)]
 pub(super) struct Sessions(Vec<Row>);
@@ -80,9 +77,9 @@ impl Sessions {
         self.live(id, now).map(|row| &row.record)
     }
 
-    /// Counts as activity. Returns the time left, or `None` when the session is over.
-    pub(super) fn touch(&mut self, id: Id, now: Duration) -> Option<Duration> {
-        self.live(id, now)?.deadline.touch(now);
+    /// Counts as activity `ago` before now. Returns the time left, or `None` when the session is over.
+    pub(super) fn touch(&mut self, id: Id, now: Duration, ago: Duration) -> Option<Duration> {
+        self.live(id, now)?.deadline.touch(now.saturating_sub(ago));
         self.remaining(id, now)
     }
 

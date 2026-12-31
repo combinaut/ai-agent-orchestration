@@ -7,10 +7,10 @@ import {
   pickedRowGap,
   rootFilled,
 } from "#browser/looks.ts";
-import { LOOKS, onPhone, type Setting } from "#browser/phone.ts";
+import { leaveAndReturn, LOOKS, onPhone, type Setting, topOf } from "#browser/phone.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import type { Browser, Locator, Page, Route } from "playwright-core";
+import type { Browser, Page, Route } from "playwright-core";
 
 const WIDTHS = [390, 820];
 const SCHEMES = ["light", "dark"] as const;
@@ -219,21 +219,6 @@ const RETURNS: Return[] = [
     rows: false,
   },
 ];
-
-/** Sends the events of the back cache by script, with the wall clock moved in between. */
-function leaveAndReturn(page: Page, awayMs: number) {
-  return page.evaluate(async (ms) => {
-    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
-    const now = Date.now() + ms;
-    Date.now = () => now;
-    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-    await Promise.resolve();
-
-    return document.body.innerText;
-  }, awayMs);
-}
-
-const topOf = async (row: Locator) => (await row.boundingBox())?.y ?? NaN;
 
 async function returnsTo(page: Page, { answer, awayMs = 0, stays }: Return) {
   await page.getByText(ROW).first().waitFor();
