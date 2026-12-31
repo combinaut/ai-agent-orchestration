@@ -150,10 +150,13 @@ pub(crate) fn mark_stale(prev: &PrsSnapshot, now_utc: u64) -> PrsSnapshot {
         PrsStatus::Live => prev.captured_utc,
         PrsStatus::Stale { last_ok_utc } => last_ok_utc,
         PrsStatus::Unavailable { since_utc } => return unavailable(since_utc),
-        PrsStatus::Unconfigured => return unconfigured(now_utc),
+        PrsStatus::Unconfigured => return unavailable(now_utc),
     };
     let mut copy = prev.clone();
     copy.captured_utc = now_utc;
+    for item in &mut copy.items {
+        item.gate = PrGate::default();
+    }
     copy.status = PrsStatus::Stale { last_ok_utc };
     copy
 }

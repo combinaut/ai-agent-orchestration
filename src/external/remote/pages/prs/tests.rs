@@ -110,3 +110,14 @@ fn stale_approval_has_no_green_dot() {
         assert!(!html.contains("class=\"g\""));
     }
 }
+
+#[test]
+fn source_outage_removes_gate_proof_in_both_columns() {
+    let live = project(&[sample_raw(1, "Ship")], 1, None).unwrap();
+    let mut stale = crate::domain::remote::prs::mark_stale(&live, 2);
+    stale.failures = vec![("Settings", 2)];
+    for html in [fragment(&stale), detail_html(&stale).into_string()] {
+        assert!(html.contains("Settings unavailable since"));
+        assert!(!html.contains('✓'));
+    }
+}

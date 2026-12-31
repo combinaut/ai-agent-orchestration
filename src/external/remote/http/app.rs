@@ -33,8 +33,8 @@ fn collect_all(readings: &mut Readings, now_utc: u64, include_medium: bool) -> C
         return Collected {
             agents: Err("missing HOME".into()),
             todo: Err("missing HOME".into()),
-            prs: include_medium.then(|| Err("missing HOME".into())),
-            machine: include_medium.then(|| Err("missing HOME".into())),
+            prs: include_medium.then_some(Err(("Home folder", now_utc))),
+            machine: include_medium.then_some(Err(("Home folder", now_utc))),
         };
     };
     let values = settings::values().unwrap_or_else(|_| Values::default());

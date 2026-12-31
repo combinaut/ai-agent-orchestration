@@ -1,3 +1,4 @@
+use super::types::Medium;
 use super::{Clock, Collected, MEDIUM_FACTOR, MultiSource, Published, Renderers, Shared};
 use crate::domain::remote::{agents, machine, prs, todo};
 use std::{sync::Arc, time::Instant};
@@ -83,14 +84,18 @@ fn pause_between_ticks(shared: &Shared) {
 
 fn medium(
     view: &mut Published,
-    prs: Option<Result<prs::PrsSnapshot, String>>,
-    machine: Option<Result<machine::MachineSnapshot, String>>,
+    prs: Medium<prs::PrsSnapshot>,
+    machine: Medium<machine::MachineSnapshot>,
     render: &Renderers,
     now: u64,
 ) -> bool {
     let mut changed = false;
     if let Some(read) = prs {
-        let mut next = read.unwrap_or_else(|_| prs::mark_stale(&view.prs, now));
+        let mut next = read.unwrap_or_else(|failure| {
+            let mut snap = prs::mark_stale(&view.prs, now);
+            snap.failures = vec![failure];
+            snap
+        });
         if view.prs.rev == 0 || !view.prs.same_view(&next) {
             next.rev = view.prs.rev + 1;
             view.prs_fragment = (render.prs)(&next);
@@ -99,7 +104,11 @@ fn medium(
         }
     }
     if let Some(read) = machine {
-        let mut next = read.unwrap_or_else(|_| machine::mark_stale(&view.machine, now));
+        let mut next = read.unwrap_or_else(|failure| {
+            let mut snap = machine::mark_stale(&view.machine, now);
+            snap.failures = vec![failure];
+            snap
+        });
         if view.machine.rev == 0 || !view.machine.same_view(&next) {
             next.rev = view.machine.rev + 1;
             view.machine_fragment = (render.machine)(&next);

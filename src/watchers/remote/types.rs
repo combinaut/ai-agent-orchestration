@@ -19,11 +19,12 @@ pub(crate) struct Renderers {
     pub(crate) machine: MachineRender,
 }
 
+pub(crate) type Medium<T> = Option<Result<T, (&'static str, u64)>>;
 pub(crate) struct Collected {
     pub(crate) agents: Result<AgentsSnapshot, String>,
     pub(crate) todo: Result<TodoSnapshot, String>,
-    pub(crate) prs: Option<Result<PrsSnapshot, String>>,
-    pub(crate) machine: Option<Result<MachineSnapshot, String>>,
+    pub(crate) prs: Medium<PrsSnapshot>,
+    pub(crate) machine: Medium<MachineSnapshot>,
 }
 
 #[derive(Clone, Debug)]
