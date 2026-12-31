@@ -4,12 +4,13 @@ import { fakeStreams } from "#test/fakeStream.ts";
 import { full } from "#test/todo/sample.ts";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import assert from "node:assert/strict";
-import { afterEach, test } from "vitest";
+import { afterEach, test, vi } from "vitest";
 
 const CHECK = "/api/session";
 const START = { publicKey: {} };
 
 enableAutoUnmount(afterEach);
+afterEach(() => vi.restoreAllMocks());
 
 async function open(replies: Parameters<typeof fakeMac>[0], answer = true) {
   const newest = fakeStreams();
@@ -55,6 +56,26 @@ test("a cancelled passkey says so and lets the person try again", async () => {
   await page.press("Sign in");
   assert.match(page.app.text(), /Could not sign in\. Try again\./);
   assert.equal(page.app.find("button").attributes("disabled"), undefined);
+});
+
+test("a sign-in that ends while the page is hidden waits for the check of the return", async () => {
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const page = await open({
+    [CHECK]: [signedOut(), signedIn(), "silent"],
+    "/auth": [json(START), promise],
+  });
+  const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+
+  await page.press("Sign in");
+  document.dispatchEvent(new Event("visibilitychange"));
+  resolve(json(null));
+  await flushPromises();
+  assert.equal(page.app.find("nav").exists(), true);
+
+  state.mockReturnValue("visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+  await flushPromises();
+  assert.equal(page.app.text(), "Connecting…");
 });
 
 test("a button is off while its request runs", async () => {
