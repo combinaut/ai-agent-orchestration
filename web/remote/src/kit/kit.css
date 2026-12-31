@@ -257,7 +257,11 @@
   }
 
   .kit-fact {
-    @apply relative grid grid-cols-1 items-center gap-x-4 gap-y-0.5 px-4 py-3 text-[0.95rem] @xs:grid-cols-[6.5rem_minmax(0,1fr)];
+    @apply relative grid min-h-11 grid-cols-1 items-center gap-x-4 gap-y-0.5 px-4 py-[0.65rem] @xs:grid-cols-[auto_minmax(0,1fr)];
+
+    & dd {
+      @apply @xs:text-end;
+    }
   }
 
   .kit-fact + .kit-fact::before {

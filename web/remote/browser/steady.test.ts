@@ -85,6 +85,10 @@ const DOUBLE_TAPS = [
 ];
 
 async function focusReturns(page: Page) {
+  const tab = page.getByRole("button", { name: "Agents" });
+  await tab.tap();
+  assert.equal(await tab.evaluate((one) => one.matches(":focus:not(:focus-visible)")), true);
+  await page.getByRole("button", { name: /^To do/ }).tap();
   const row = page.locator(".kit-row button").nth(1);
   await row.tap();
   await page.locator(SHEET_OPEN).waitFor({ state: "attached" });

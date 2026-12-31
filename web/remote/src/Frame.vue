@@ -263,10 +263,11 @@ const pushName = computed(
 const pushSubtitle = computed(() => (pushedAgent.value ? roleText(pushedAgent.value) : undefined));
 const pushBand = computed(() => (pushedAgent.value ? agentBandOf(pushedAgent.value) : undefined));
 
-/** Safari leaves the focus where it is when a button is tapped. */
+/** Safari leaves the focus where it is when a button is tapped. A click by key has no detail. */
 function tap(event: MouseEvent) {
   if (event.target instanceof Element) {
-    event.target.closest("button")?.focus({ preventScroll: true });
+    const ring = event.detail === 0 ? undefined : { focusVisible: false };
+    event.target.closest("button")?.focus({ preventScroll: true, ...ring });
   }
 }
 
