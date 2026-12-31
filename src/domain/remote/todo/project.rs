@@ -56,13 +56,14 @@ fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
     let age = age_tag(&row.display).map(|tag| clean_text(tag, MAX_AGE));
     let body = strip_target(&row.text);
     let raw_title = body.strip_prefix(PANE).unwrap_or(body);
-    let kind = wait_kind(row, inputs);
+    let key = super::wait_key(row);
+    let kind = wait_kind(row, inputs.queued_item_ids.contains(&key));
     let title_src = match &kind {
         TodoKind::Question { choices, .. } if !choices.is_empty() => strip_choices(raw_title),
         _ => raw_title.to_owned(),
     };
     TodoItem {
-        id: stable_id("w", &super::wait_key(row)),
+        id: stable_id("w", &key),
         owner: clean_owner,
         title: safe_name(&title_src, "Question", MAX_TITLE),
         age,
@@ -83,8 +84,8 @@ fn strip_choices(text: &str) -> String {
         .join(" ")
 }
 
-fn wait_kind(row: &Row, inputs: &TodoInputs<'_>) -> TodoKind {
-    if !inputs.queued_item_ids.contains(&super::wait_key(row))
+fn wait_kind(row: &Row, queued: bool) -> TodoKind {
+    if !queued
         && let Some(link) = target::parse(&row.text)
         && let Some((repo, num)) = link
             .endpoint
@@ -106,7 +107,7 @@ fn wait_kind(row: &Row, inputs: &TodoInputs<'_>) -> TodoKind {
     TodoKind::Question {
         choices: options,
         in_pane: row.in_pane(),
-        queued: inputs.queued_item_ids.contains(&super::wait_key(row)),
+        queued,
     }
 }
 

@@ -128,18 +128,6 @@ fn dropped_quiet_stream_releases_lease_promptly() {
     });
 }
 
-fn open_screen_stream(addr: SocketAddr, cookie: &str, screen: &str) -> Client {
-    let mut stream = connect(addr);
-    stream
-        .set_read_timeout(Some(Duration::from_secs(4)))
-        .unwrap();
-    let req = format!(
-        "GET /stream?screen={screen} HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\n\r\n"
-    );
-    stream.write_all(req.as_bytes()).unwrap();
-    stream
-}
-
 #[test]
 fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
     let count = Arc::new(std::sync::atomic::AtomicUsize::new(3));
@@ -149,7 +137,7 @@ fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
         assert_eq!(status(&browser.get("stream?screen=bogus")), "400");
         assert_eq!(status(&browser.get("stream")), "400");
 
-        let mut todo_stream = open_screen_stream(addr, &browser.cookie, "todo");
+        let mut todo_stream = stream_request(addr, &browser.cookie, "/stream?screen=todo");
         let first = read_until(&mut todo_stream, "event: badge\ndata: 3\n");
         assert!(first.contains("event: badge\ndata: 3\n"));
         count.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -165,8 +153,8 @@ fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
                 .agents
                 .wait_active_streams(0, Duration::from_secs(2))
         );
-        let mut safety_stream = open_screen_stream(addr, &browser.cookie, "safety");
-        let safety_ev = read_until(&mut safety_stream, "event: badge");
+        let mut safety_stream = stream_request(addr, &browser.cookie, "/stream?screen=safety");
+        let safety_ev = read_until(&mut safety_stream, "event: badge\n");
         assert!(safety_ev.contains("event: badge\n") && !safety_ev.contains("event: agents\n"));
     });
 }

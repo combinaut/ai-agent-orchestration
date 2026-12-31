@@ -217,7 +217,6 @@ if (activeRoot && screenName) {
         const next = new DOMParser().parseFromString(html, "text/html").getElementById(id);
         if (!next) return;
         connected();
-        if (todoRoot) root.dataset.count = next.dataset.count;
         root.replaceChildren(...next.childNodes);
         formatTimes(root);
         const match = (selectedId && root.querySelector(`[data-id="${CSS.escape(selectedId)}"]`))

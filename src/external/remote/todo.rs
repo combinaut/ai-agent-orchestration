@@ -25,6 +25,7 @@ use reading::Reading;
 
 #[derive(Default)]
 pub(super) struct Readings {
+    pub(super) next_pane: usize,
     settings: Reading<NameFormat>,
     waits: Reading<ReadRows>,
     todo: Reading<bool>,

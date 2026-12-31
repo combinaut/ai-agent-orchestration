@@ -140,7 +140,7 @@ fn render_fragment(snap: &TodoSnapshot) -> Html {
     let stale = snap.is_stale();
     let first = snap.all_items().next().map(|item| item.id.as_str());
     html! {
-        div id="todo-root" data-count=(snap.total_count()) {
+        div id="todo-root" {
             (header_html(snap))
             (section_html("Merges to approve", &snap.merges, first, stale))
             (section_html("Questions", &snap.questions, first, stale))

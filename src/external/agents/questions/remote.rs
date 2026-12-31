@@ -32,10 +32,10 @@ impl Context {
     }
 
     #[cfg(test)]
-    pub(crate) fn for_test(paths: &Paths, bin: String) -> Self {
+    pub(crate) fn for_test(paths: &Paths, bin: String, budget: Duration) -> Self {
         Self {
             status: Some(status_file::directory(paths.claude.root(), "")),
-            budget: Duration::from_secs(5),
+            budget,
             probe: Some((bin, paths.claude.home().join("fake.sock"))),
         }
     }
@@ -70,6 +70,10 @@ impl Checks<'_> {
         Ok(Source::waits(raw).is_none())
     }
 
+    pub(crate) fn remaining(&self) -> u8 {
+        self.remaining
+    }
+
     fn cancelled(&mut self, paths: &Paths, agent: &Value) -> io::Result<bool> {
         let Some((bin, socket)) = &self.context.probe else {
             return Ok(false);
@@ -88,7 +92,7 @@ impl Checks<'_> {
         }
         let timeout = self.end.saturating_duration_since(Instant::now());
         if timeout.is_zero() || self.remaining == 0 {
-            return Err(io::ErrorKind::TimedOut.into());
+            return Ok(false);
         }
         self.remaining -= 1;
         let command = subprocess::Exec::cmd(bin)
@@ -122,7 +126,10 @@ impl Checks<'_> {
         if !id.is_empty() && id != record.session {
             return Ok(vec![]);
         }
-        if !record.is_current(paths)? || self.parked(agent)? || self.cancelled(paths, agent)? {
+        if !record.is_current(paths)?
+            || self.parked(agent)?
+            || self.cancelled(paths, agent).unwrap_or(false)
+        {
             return Ok(vec![]);
         }
         Ok(record.questions)

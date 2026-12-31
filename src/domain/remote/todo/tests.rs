@@ -76,7 +76,7 @@ fn classifies_merges_questions_choices_and_rejects_unsafe_links() {
     let fmt = NameFormat::default();
     let (due, queued) = (
         HashSet::from([rows[1].id.clone()]),
-        HashSet::from([wait_key(&rows[2])]),
+        HashSet::from([wait_key(&rows[1])]),
     );
     let snap = project(&TodoInputs {
         open_rows: &rows,
@@ -101,8 +101,8 @@ fn classifies_merges_questions_choices_and_rejects_unsafe_links() {
     );
     assert!(snap.questions[0].reminder_due);
     assert_eq!(snap.questions[0].title, "Pick day?");
-    assert_question(&snap.questions[0], &["First free", "Today"], false);
-    assert_question(&snap.questions[1], &[], true);
+    assert_question(&snap.questions[0], &["First free", "Today"], true);
+    assert_question(&snap.questions[1], &[], false);
 }
 
 fn assert_question(item: &TodoItem, expected: &[&str], queued: bool) {

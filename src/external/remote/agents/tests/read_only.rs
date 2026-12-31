@@ -134,9 +134,10 @@ fn collect_is_read_only_with_aged_pending_question() {
 fn stuck_roster() -> serde_json::Value {
     json!({
         "panes":[],
-        "workspaces":[{"workspace_id":"w1","label":"Harbor"},{"workspace_id":"w2","label":"dock-tests"}],
+        "workspaces":[{"workspace_id":"w1","label":"Harbor"},{"workspace_id":"w2","label":"dock-tests"},{"workspace_id":"w3","label":"Library"}],
         "agents":[
             {"workspace_id":"w1","pane_id":"a","agent_status":"working","tokens":{"role":"architect"}},
+            {"workspace_id":"w3","pane_id":"d","agent_status":"blocked","name":"Docs"},
             {"workspace_id":"w2","pane_id":"b","agent_status":"blocked","tokens":{"role":"worker","owner":"w1"}},
             {"workspace_id":"w2","pane_id":"c","agent_status":"idle","name":"Lint"}
         ]
@@ -157,7 +158,7 @@ fn stuck_workers_use_roster_names_and_owner_labels() {
     .unwrap();
     let (socket, server) = fake_herdr(tmp.path(), stuck_roster(), None, 1);
     let (_, live) = Collector::new(temp_paths(tmp.path()), socket)
-        .collect_with_raw(10)
+        .collect_with_raw(10, &mut 0)
         .unwrap();
     server.join().unwrap();
     let mut cache = crate::external::remote::todo::Readings::default();
@@ -170,7 +171,8 @@ fn stuck_workers_use_roster_names_and_owner_labels() {
         Some(live),
         10,
     );
-    assert_eq!(snap.stuck[0].title, "dock-tests");
-    assert_eq!(snap.stuck[1].title, "Lint");
-    assert!(snap.stuck.iter().all(|row| row.owner == "Harbor"));
+    assert_eq!(snap.stuck[1].title, "dock-tests");
+    assert_eq!(snap.stuck[2].title, "Lint");
+    assert_eq!(snap.stuck[0].owner, "Library");
+    assert!(snap.stuck[1..].iter().all(|row| row.owner == "Harbor"));
 }

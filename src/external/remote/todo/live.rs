@@ -30,21 +30,44 @@ impl Live {
         paths: &Paths,
         agents: &mut [Value],
     ) -> Result<Self, String> {
-        Self::poll(paths, agents, &questions::remote::Context::default())
+        Self::poll(
+            paths,
+            agents,
+            &questions::remote::Context::default(),
+            &mut 0,
+        )
     }
 
     pub(in crate::external::remote) fn poll(
         paths: &Paths,
         agents: &mut [Value],
         context: &questions::remote::Context,
+        next: &mut usize,
     ) -> Result<Self, String> {
-        let mut check = context.checks();
+        let mut checks = context.checks();
+        let start = (*next).min(agents.len());
+        let mut answers = Vec::with_capacity(agents.len());
+        for i in (start..agents.len()).chain(0..start) {
+            let before = checks.remaining();
+            answers.push(checks.read(paths, &agents[i]));
+            if checks.remaining() < before {
+                *next = i + 1;
+            }
+        }
+        answers.rotate_right(start);
+        Self::assemble(agents, answers)
+    }
+
+    fn assemble(
+        agents: &mut [Value],
+        answers: Vec<std::io::Result<Vec<String>>>,
+    ) -> Result<Self, String> {
         let mut rows = Vec::new();
         let mut complete = true;
         let mut panes = Vec::new();
-        for agent in agents {
+        for (agent, answer) in agents.iter_mut().zip(answers) {
             let pane = AgentRow::deserialize(&*agent).map_err(|e| e.to_string())?;
-            match check.read(paths, agent) {
+            match answer {
                 Ok(list) if !list.is_empty() => {
                     agent["agent_status"] = "blocked".into();
                     let workspace = text(agent, "workspace_id");
@@ -58,7 +81,7 @@ impl Live {
         Ok(Self {
             panes: super::stuck::Panes {
                 rows: panes,
-                owners: std::collections::HashMap::new(),
+                owners: crate::domain::remote::agents::Owners::default(),
             },
             questions: complete.then_some(rows),
         })

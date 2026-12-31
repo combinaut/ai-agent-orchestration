@@ -150,3 +150,19 @@ fn only_canonical_pulls_get_links() {
     assert_eq!(snap.merges[0].title, "PR");
     assert_eq!(snap.questions.len(), 2);
 }
+
+#[test]
+fn missing_roster_hides_worker_owner_ids() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();
+    let dir = paths.orch.state("watchers");
+    fs::create_dir_all(&dir).unwrap();
+    let wait = json!({"row":{"pane_id":"a"},"since":1,"stage":1,"owner":"private-workspace"});
+    fs::write(
+        dir.join("workers.json"),
+        json!({"before":{"waiting":{"a":wait}}}).to_string(),
+    )
+    .unwrap();
+    let snap = poll(&mut Readings::default(), &paths, None, 1);
+    assert_eq!(snap.stuck[0].owner, "Owner unavailable");
+}

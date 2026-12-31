@@ -50,16 +50,20 @@ impl Collector {
 
     #[cfg(test)]
     pub(crate) fn collect(&self, now_utc: u64) -> Result<AgentsSnapshot, String> {
-        self.collect_with_raw(now_utc).map(|(snap, _)| snap)
+        self.collect_with_raw(now_utc, &mut 0).map(|(snap, _)| snap)
     }
 
-    pub(super) fn collect_with_raw(&self, now_utc: u64) -> Result<(AgentsSnapshot, Live), String> {
+    pub(super) fn collect_with_raw(
+        &self,
+        now_utc: u64,
+        next_pane: &mut usize,
+    ) -> Result<(AgentsSnapshot, Live), String> {
         let session = Session::read_only(&self.paths, self.socket.clone());
         let (mut data, groups, degraded) = session.load_read_only().map_err(|e| e.to_string())?;
         if needs_session_enrichment(&data.agents) {
             enrich_sessions(&session, &mut data.agents);
         }
-        let mut live = Live::poll(&self.paths, &mut data.agents, &self.questions)?;
+        let mut live = Live::poll(&self.paths, &mut data.agents, &self.questions, next_pane)?;
 
         let models = read_models(&self.paths, &data.agents);
         let signals_dir = self.paths.claude.root().join("coordinator/worker-signals");

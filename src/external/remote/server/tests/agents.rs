@@ -99,12 +99,15 @@ fn run_multi(
 }
 
 fn open_stream(addr: SocketAddr, cookie: &str) -> Client {
+    stream_request(addr, cookie, "/agents/stream")
+}
+
+fn stream_request(addr: SocketAddr, cookie: &str, path: &str) -> Client {
     let mut stream = connect(addr);
     stream
         .set_read_timeout(Some(Duration::from_secs(4)))
         .unwrap();
-    let req =
-        format!("GET /agents/stream HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\n\r\n");
+    let req = format!("GET {path} HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\n\r\n");
     stream.write_all(req.as_bytes()).unwrap();
     stream
 }

@@ -5,7 +5,19 @@ use std::collections::HashMap;
 #[derive(Default)]
 pub(crate) struct Names {
     pub panes: HashMap<String, (String, String)>,
-    pub owners: HashMap<String, String>,
+    pub owners: Owners,
+}
+
+#[derive(Default)]
+pub(crate) struct Owners {
+    leads: HashMap<String, String>,
+    pub workspaces: HashMap<String, String>,
+}
+
+impl Owners {
+    pub(crate) fn get(&self, id: &str) -> Option<&String> {
+        self.leads.get(id).or_else(|| self.workspaces.get(id))
+    }
 }
 
 impl Names {
@@ -15,10 +27,10 @@ impl Names {
             if let Some(label) = space.label.as_ref().filter(|s| *s != &space.workspace_id) {
                 names
                     .owners
+                    .workspaces
                     .insert(space.workspace_id.clone(), safe_name(label, "", MAX_NAME));
             }
         }
-        let mut leads = HashMap::new();
         for agent in &data.agents {
             let ws = text(agent, "workspace_id");
             let group = groups.owner(ws);
@@ -27,13 +39,16 @@ impl Names {
             let tagged = text(&agent["tokens"], "owner");
             let owner = if group == ws { tagged } else { group };
             if role == Role::Architect && !ws.is_empty() {
-                leads.entry(ws.to_owned()).or_insert_with(|| name.clone());
+                names
+                    .owners
+                    .leads
+                    .entry(ws.to_owned())
+                    .or_insert_with(|| name.clone());
             }
             names
                 .panes
                 .insert(text(agent, "pane_id").into(), (name, owner.into()));
         }
-        names.owners.extend(leads);
         names
     }
 }
