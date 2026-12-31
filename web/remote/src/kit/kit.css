@@ -73,7 +73,7 @@
 
   .kit-shape-page {
     @apply h-full overflow-hidden min-[700px]:w-[clamp(280px,45%,390px)];
-    padding-top: calc(var(--k-safe-area-top) + 3.3rem);
+    padding-top: calc(var(--bar) - 0.1rem);
 
     .kit-signin & {
       @apply min-[700px]:hidden;
@@ -302,6 +302,15 @@
       @apply rounded-full px-2 py-0.5;
       background: light-dark(#f7f7fa, #1c1c1f);
     }
+
+    /* Its middle is level with Close. */
+    @container kit-pane (width < 18rem) {
+      @apply static mr-13 ml-2 h-[2.4rem] flex-none justify-end;
+
+      & .kit-bar-word svg {
+        @apply hidden;
+      }
+    }
   }
 
   .kit-sheet-title {
@@ -421,10 +430,15 @@
   }
 
   .kit-screen,
-  .kit-push {
+  .kit-push,
+  .kit-signin {
     --bar: calc(var(--k-safe-area-top) + 3.4rem);
     --foot: 0rem;
     background: var(--kit-ground);
+
+    @container kit-pane (width < 18rem) {
+      --bar: calc(var(--k-safe-area-top) + 4.8rem);
+    }
   }
 
   .kit-screen {
@@ -479,6 +493,12 @@
 
   .kit-bar-state {
     @apply mr-1 ml-auto flex flex-none items-center gap-[0.4rem] text-[0.86rem] text-(--kit-soft);
+
+    .kit-bar-in > & {
+      @container kit-pane (width < 18rem) {
+        @apply absolute top-full right-0 h-[1.4rem];
+      }
+    }
   }
 
   .kit-bar-word {
@@ -525,7 +545,7 @@
     );
 
     .kit-screen-tab & {
-      padding-top: calc(var(--k-safe-area-top) + 3.3rem);
+      padding-top: calc(var(--bar) - 0.1rem);
       mask-image: linear-gradient(#000 var(--end), transparent calc(var(--end) + 1.1rem));
     }
   }
@@ -673,6 +693,11 @@
 
 .kit-split {
   background: var(--kit-ground);
+}
+
+#app,
+.kit-split-left {
+  container: kit-pane / inline-size;
 }
 
 .kit-split-left {

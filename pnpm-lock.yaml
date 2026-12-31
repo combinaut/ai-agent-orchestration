@@ -249,6 +249,9 @@ catalogs:
       specifier: 3.3.13
       version: 3.3.13
 
+patchedDependencies:
+  konsta@5.6.0: 0c0df2e42e4dc80d37e557f891cc5d5e42ede19630da8933eeaa1b5f73fb23cf
+
 importers:
 
   .:
@@ -352,7 +355,7 @@ importers:
     dependencies:
       konsta:
         specifier: 'catalog:'
-        version: 5.6.0
+        version: 5.6.0(patch_hash=0c0df2e42e4dc80d37e557f891cc5d5e42ede19630da8933eeaa1b5f73fb23cf)
       vue:
         specifier: 'catalog:'
         version: 3.5.44(typescript@6.0.3)
@@ -2175,7 +2178,7 @@ snapshots:
 
   js-tokens@10.0.0: {}
 
-  konsta@5.6.0:
+  konsta@5.6.0(patch_hash=0c0df2e42e4dc80d37e557f891cc5d5e42ede19630da8933eeaa1b5f73fb23cf):
     dependencies:
       tailwind-merge: 3.7.3
 

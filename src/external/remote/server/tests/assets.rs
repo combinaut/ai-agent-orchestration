@@ -1,13 +1,14 @@
 use super::*;
 use sha2::Digest;
 
-const FILES: [(&str, &str); 6] = [
+const FILES: [(&str, &str); 7] = [
     ("app.js", "text/javascript; charset=utf-8"),
     ("app.css", "text/css; charset=utf-8"),
     ("app.webmanifest", "application/manifest+json"),
     ("h180.png", "image/png"),
     ("h192.png", "image/png"),
     ("h512.png", "image/png"),
+    ("licenses.txt", "text/plain; charset=utf-8"),
 ];
 
 const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; manifest-src 'self'; img-src 'self'";

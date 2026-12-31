@@ -54,6 +54,7 @@ fn damaged_device_file_stops_every_page() {
             "h180.png",
             "h192.png",
             "h512.png",
+            "licenses.txt",
             "todo",
             "safety",
             "pair",

@@ -24,6 +24,7 @@ const FILES = {
   "h180.png": "image/png",
   "h192.png": "image/png",
   "h512.png": "image/png",
+  "licenses.txt": "text/plain; charset=utf-8",
 };
 
 type Files = Map<string, { bytes: Buffer; tag: string | null; type: string }>;

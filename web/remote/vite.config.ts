@@ -19,6 +19,7 @@ export default defineConfig({
   build: {
     outDir: path("dist"),
     emptyOutDir: true,
+    license: { fileName: "licenses.txt" },
     modulePreload: { polyfill: false },
     reportCompressedSize: false,
     rolldownOptions: {

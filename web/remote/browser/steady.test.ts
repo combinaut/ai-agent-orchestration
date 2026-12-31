@@ -129,6 +129,82 @@ async function keepsPlace(page: Page, tab: string, textSize: number) {
   assert.ok(Math.abs(movedBack) <= 1, `the page moved back by ${movedBack}`);
 }
 
+/** The box of the visible words of a part. */
+const wordsOf = (part: Locator) =>
+  part.evaluate((one) => {
+    const range = document.createRange();
+    range.selectNodeContents(one);
+    const { left, right, top, bottom } = range.getBoundingClientRect();
+    const box = one.getBoundingClientRect();
+    const isWhole = one.scrollWidth <= one.clientWidth && right <= box.right + 1;
+
+    return { left, right, top, bottom, isWhole };
+  });
+
+type Box = Record<"left" | "right" | "top" | "bottom", number>;
+
+const areApart = (one: Box, other: Box) =>
+  one.left >= other.right ||
+  one.right <= other.left ||
+  one.top >= other.bottom ||
+  one.bottom <= other.top;
+
+/** The name stays whole, uncovered and in place while a slow check shows its word. */
+async function keepsName(page: Page, open: string, name: Locator) {
+  const place = await wordsOf(name);
+  assert.ok(place.isWhole, "the name is cut");
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route("**/api/session", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await leaveAndReturn(page, 0);
+  const word = page.locator(`${open} .kit-bar-state`).getByText("Connecting…");
+  await word.waitFor();
+  await settled(page);
+  assert.deepEqual(await wordsOf(name), place);
+  const label = await wordsOf(word);
+  assert.ok(areApart(label, place), "the word covers the name");
+  const card = await wordsOf(page.locator(`${open} .kit-row, ${open} dl`).first());
+  assert.ok(areApart(label, card), "the word covers the first card");
+  assert.ok(label.right <= 390 && label.left >= 0, "the word leaves the window");
+
+  release();
+  await word.waitFor({ state: "detached" });
+  assert.deepEqual(await wordsOf(name), place);
+}
+
+const largeText = (page: Page) =>
+  page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+
+async function keepsAgentName(page: Page) {
+  await largeText(page);
+  await openPage(page, "Agents");
+  await keepsName(page, PUSH_OPEN, page.locator(PAGE_NAME));
+}
+
+async function keepsTabName(page: Page) {
+  await largeText(page);
+  await page.getByRole("button", { name: "Agents", exact: true }).tap();
+  await keepsName(page, "main .kit-screen", page.locator("h1"));
+}
+
+async function keepsOwner(page: Page) {
+  await largeText(page);
+  await page.locator(".kit-row button").first().tap();
+  await page.locator(SHEET_OPEN).waitFor({ state: "attached" });
+  await settled(page);
+  await keepsName(page, SHEET_OPEN, page.locator(`${SHEET_OPEN} .todo-from .wrap-anywhere`));
+}
+
+const NAMES = [
+  { name: "a slow return at 200 % text keeps the name of an open agent", visit: keepsAgentName },
+  { name: "a slow return at 200 % text keeps the name of a tab", visit: keepsTabName },
+  { name: "a slow return at 200 % text keeps the owner on a To do sheet", visit: keepsOwner },
+];
+
 const RETURNS = ["Agents", "PRs"].flatMap((tab) =>
   [185, 200].map((size) => ({
     name: `a return keeps the place on an open page of ${tab}, text at ${size} %`,
@@ -212,9 +288,7 @@ async function swipeToMore(page: Page) {
 
 async function openLongSheet(page: Page) {
   await page.setViewportSize({ width: 390, height: 420 });
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = "200%";
-  });
+  await largeText(page);
   await page.locator(".kit-row button").first().tap();
   await page.locator(SHEET_OPEN).waitFor({ state: "attached" });
   await settled(page);
@@ -371,7 +445,7 @@ for (const look of ["ios", "android"] as const) {
 
     check("the focus goes back to the tapped row", focusReturns);
 
-    for (const { name, visit } of RETURNS) {
+    for (const { name, visit } of [...RETURNS, ...NAMES]) {
       check(name, visit);
     }
 
