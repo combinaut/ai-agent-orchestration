@@ -118,7 +118,7 @@ fn clear(path: &std::path::Path, id: &str, event: &str, input: &Value) -> Result
     Ok(())
 }
 
-fn pending(paths: &Paths, agent: &Value, deadline: Instant) -> Option<Value> {
+fn pending_read_only(paths: &Paths, agent: &Value) -> Option<Value> {
     let pane = text(agent, "pane_id");
     if !valid_pane(pane) || agent["agent"] != "claude" {
         return None;
@@ -134,23 +134,35 @@ fn pending(paths: &Paths, agent: &Value, deadline: Instant) -> Option<Value> {
     if live["sessionId"] != record["session"] || process_mark(&live)? != &record["mark"] {
         return None;
     }
-    if matches!(agent["agent_status"].as_str(), Some("idle" | "done"))
-        && cancelled(&path, pane, deadline)
-    {
-        return None;
-    }
     Some(record)
+}
+
+fn pending(paths: &Paths, agent: &Value, deadline: Instant) -> Option<Value> {
+    let record = pending_read_only(paths, agent)?;
+    let pane = text(agent, "pane_id");
+    let stale = matches!(agent["agent_status"].as_str(), Some("idle" | "done"))
+        && cancelled(&state(paths, pane), pane, deadline);
+    (!stale).then_some(record)
+}
+
+fn apply_pending(agents: &mut [Value], mut check: impl FnMut(&Value) -> Option<Value>) {
+    for agent in agents {
+        if let Some(record) = check(agent) {
+            agent["agent_status"] = json!("blocked");
+            agent["orch_questions"] = record["questions"].clone();
+        }
+    }
+}
+
+#[cfg(feature = "remote")]
+pub(crate) fn overlay_read_only(paths: &Paths, agents: &mut [Value]) {
+    apply_pending(agents, |agent| pending_read_only(paths, agent));
 }
 
 pub(crate) fn overlay(agents: &mut [Value]) {
     let Ok(paths) = Paths::from_env() else { return };
     let deadline = Instant::now() + Duration::from_millis(200);
-    for agent in agents {
-        if let Some(record) = pending(&paths, agent, deadline) {
-            agent["agent_status"] = json!("blocked");
-            agent["orch_questions"] = record["questions"].clone();
-        }
-    }
+    apply_pending(agents, |agent| pending(&paths, agent, deadline));
 }
 
 fn cancelled(path: &std::path::Path, pane: &str, deadline: Instant) -> bool {

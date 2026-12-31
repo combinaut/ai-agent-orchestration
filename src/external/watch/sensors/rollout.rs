@@ -21,16 +21,20 @@ pub(super) fn locate(root: &Path, id: &str) -> Option<PathBuf> {
     }
     None
 }
+fn pick_model(head: &[u8], chunk: &[u8], fallback: Option<String>) -> Option<String> {
+    turn(chunk).or(fallback).or_else(|| turn(head))
+}
+
 #[cfg(feature = "remote")]
 pub(super) fn model(path: &Path, id: &str, fallback: Option<String>) -> Option<String> {
     let (head, chunk) = read_edges(path, id)?;
-    turn(&chunk).or(fallback).or_else(|| turn(&head))
+    pick_model(&head, &chunk, fallback)
 }
 
 pub(super) fn usage(path: &Path, id: &str, model: Option<String>) -> Option<Value> {
     let (head, chunk) = read_edges(path, id)?;
     let mut data = chunk.split(|b| *b == b'\n').rev().find_map(token_count)?;
-    data["model"] = turn(&chunk).or(model).or_else(|| turn(&head)).into();
+    data["model"] = pick_model(&head, &chunk, model).into();
     Some(data)
 }
 
