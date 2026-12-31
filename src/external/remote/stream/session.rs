@@ -51,14 +51,23 @@ impl SessionStream {
         }
     }
 
-    async fn wait_initial(&self) -> Option<Arc<Published>> {
-        tokio::select! {
-            () = self.tx.closed() => None,
-            () = tokio::time::sleep_until(self.deadline) => {
-                let _ = self.on_deadline().await;
-                None
+    async fn wait_initial(&mut self) -> Option<Arc<Published>> {
+        let refresh = self.app.agents.latest();
+        tokio::pin!(refresh);
+        loop {
+            tokio::select! {
+                () = self.tx.closed() => return None,
+                () = tokio::time::sleep_until(self.deadline) => {
+                    let _ = self.on_deadline().await;
+                    return None;
+                }
+                changed = self.lease.lockout.changed() => {
+                    if !self.on_lockout(changed.is_ok()).await {
+                        return None;
+                    }
+                }
+                snap = &mut refresh => return Some(snap),
             }
-            snap = self.app.agents.latest() => Some(snap),
         }
     }
 

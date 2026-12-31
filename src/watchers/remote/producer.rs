@@ -5,17 +5,16 @@ use std::{sync::Arc, time::Instant};
 struct Producer {
     rev: u64,
     last: Option<AgentsSnapshot>,
-    first_err: Option<u64>,
 }
 
 impl Producer {
     fn step(&mut self, shared: &Shared, source: &Source, render: &Render, now: u64) {
         let mut snap = match source(now) {
-            Ok(snap) => {
-                self.first_err = None;
-                snap
-            }
-            Err(_) => self.failure_snapshot(now),
+            Ok(snap) => snap,
+            Err(_) => match &self.last {
+                Some(prev) => mark_stale(prev, now),
+                None => unavailable(now),
+            },
         };
         if self.last.as_ref().is_some_and(|p| p.same_view(&snap)) {
             mark_published(shared);
@@ -32,13 +31,6 @@ impl Producer {
         shared.tx.send_replace(published);
         mark_published(shared);
     }
-
-    fn failure_snapshot(&mut self, now: u64) -> AgentsSnapshot {
-        match &self.last {
-            Some(prev) => mark_stale(prev, now),
-            None => unavailable(*self.first_err.get_or_insert(now)),
-        }
-    }
 }
 
 fn mark_published(shared: &Shared) {
@@ -50,11 +42,7 @@ fn mark_published(shared: &Shared) {
 }
 
 pub(super) fn run(shared: &Shared, source: &Source, render: &Render, clock: &Clock) {
-    let mut producer = Producer {
-        rev: 0,
-        last: None,
-        first_err: None,
-    };
+    let mut producer = Producer { rev: 0, last: None };
     while wait_for_work(shared) {
         producer.step(shared, source, render, clock());
         pause_between_ticks(shared);
@@ -66,6 +54,11 @@ fn wait_for_work(shared: &Shared) -> bool {
         return false;
     };
     while !state.shutdown && state.active.is_empty() && !state.refresh_requested {
+        #[cfg(test)]
+        {
+            state.idle_waits += 1;
+            shared.test_wake.notify_all();
+        }
         let Ok(next) = shared.wake.wait(state) else {
             return false;
         };

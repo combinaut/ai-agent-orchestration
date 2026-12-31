@@ -33,11 +33,15 @@ pub(super) struct State {
     pub(super) in_flight: bool,
     pub(super) last_published: Option<Instant>,
     pub(super) shutdown: bool,
+    #[cfg(test)]
+    pub(super) idle_waits: usize,
 }
 
 pub(super) struct Shared {
     pub(super) state: Mutex<State>,
     pub(super) wake: Condvar,
+    #[cfg(test)]
+    pub(super) test_wake: Condvar,
     pub(super) tx: watch::Sender<Arc<Published>>,
     pub(super) completed: watch::Sender<u64>,
     pub(super) lockout: watch::Sender<(u64, Option<Arc<[DeviceId]>>)>,
@@ -60,6 +64,8 @@ impl Drop for StreamLease {
     fn drop(&mut self) {
         if let Ok(mut state) = self.shared.state.lock() {
             state.active.remove(&self.device);
+            #[cfg(test)]
+            self.shared.test_wake.notify_all();
         }
     }
 }
@@ -81,6 +87,8 @@ impl AgentsHub {
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
             wake: Condvar::new(),
+            #[cfg(test)]
+            test_wake: Condvar::new(),
             tx,
             completed,
             lockout,
@@ -156,6 +164,34 @@ impl AgentsHub {
             self.shared.wake.notify_one();
         }
         false
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_idle(&self, limit: Duration) -> bool {
+        self.wait_state(limit, |s| s.idle_waits > 0)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_active_streams(&self, expected: usize, limit: Duration) -> bool {
+        self.wait_state(limit, |s| s.active.len() == expected)
+    }
+
+    #[cfg(test)]
+    fn wait_state(&self, limit: Duration, ready: impl Fn(&State) -> bool) -> bool {
+        let Ok(mut state) = self.shared.state.lock() else {
+            return false;
+        };
+        let deadline = Instant::now() + limit;
+        while !ready(&state) {
+            let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                return false;
+            };
+            let Ok((next, _)) = self.shared.test_wake.wait_timeout(state, rem) else {
+                return false;
+            };
+            state = next;
+        }
+        true
     }
 }
 

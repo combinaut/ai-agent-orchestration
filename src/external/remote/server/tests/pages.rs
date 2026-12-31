@@ -51,11 +51,11 @@ fn signed_out_browsers_see_only_sign_in_and_pairing() {
 fn only_the_start_redirect_leaves_the_idle_time_running() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
-        make_idle(own, 100);
+        make_idle(own, 15);
         assert_eq!(status(&browser.get("")), "303");
-        assert!(refresh(&browser.get_from("same-site", "agents")) <= 201);
+        assert!(refresh(&browser.get_from("same-site", "agents")) <= 286);
         for path in ["agents", "devices", "log"] {
-            make_idle(own, 100);
+            make_idle(own, 15);
             assert!(refresh(&browser.get(path)) > 295, "{path}");
         }
     });
@@ -73,7 +73,7 @@ fn only_visits_from_the_own_pages_or_the_owner_count_as_activity() {
             ("none", "log", true),
             ("cross-site", "devices", false),
         ] {
-            make_idle(own, 50);
+            make_idle(own, 15);
             let left = refresh(&browser.get_from(site, path));
             assert_eq!(left > 295, counts, "{path} {site}: {left}");
         }
