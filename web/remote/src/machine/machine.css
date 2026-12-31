@@ -2,63 +2,43 @@
   progress.machine-bar {
     display: block;
     width: 100%;
-    height: 7px;
-    margin-block: 6px;
+    height: 0.4rem;
+    margin-block: 0.4rem;
     border: 0;
-    border-radius: 4px;
-    background: light-dark(#e5e5ea, #2c2c2e);
+    border-radius: 1rem;
+    background: var(--kit-fill);
     appearance: none;
     overflow: hidden;
   }
 
   progress.machine-bar::-webkit-progress-bar {
-    background: light-dark(#e5e5ea, #2c2c2e);
-    border-radius: 4px;
+    background: var(--kit-fill);
+    border-radius: 1rem;
   }
 
   progress.machine-bar::-webkit-progress-value {
-    background: light-dark(#0065d4, #409cff);
-    border-radius: 4px;
+    background: var(--kit-tint);
+    border-radius: 1rem;
   }
 
   progress.machine-bar::-moz-progress-bar {
-    background: light-dark(#0065d4, #409cff);
-    border-radius: 4px;
+    background: var(--kit-tint);
+    border-radius: 1rem;
   }
 
   progress.machine-bar.bar-warn::-webkit-progress-value {
-    background: light-dark(#ff9500, #ff9f0a);
+    background: var(--kit-warn-mark);
   }
 
   progress.machine-bar.bar-warn::-moz-progress-bar {
-    background: light-dark(#ff9500, #ff9f0a);
+    background: var(--kit-warn-mark);
   }
 
   progress.machine-bar.bar-over::-webkit-progress-value {
-    background: light-dark(#d70015, #ff6961);
+    background: var(--kit-bad);
   }
 
   progress.machine-bar.bar-over::-moz-progress-bar {
-    background: light-dark(#d70015, #ff6961);
-  }
-
-  .machine-dot {
-    @apply inline-block size-2.5 flex-none rounded-full;
-  }
-
-  .machine-dot-ok {
-    background: light-dark(#34c759, #30d158);
-  }
-
-  .machine-dot-warn {
-    background: light-dark(#ff9500, #ff9f0a);
-  }
-
-  .machine-dot-idle {
-    background: light-dark(#c6c6c8, #636366);
-  }
-
-  .kit-stale .machine-dot {
-    opacity: 0.45;
+    background: var(--kit-bad);
   }
 }

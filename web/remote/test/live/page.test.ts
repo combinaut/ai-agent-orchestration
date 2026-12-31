@@ -88,7 +88,7 @@ test("an open detail and its focus stay across a normal reconnect, marked as pau
 
   await reconnect(newest);
   assert.match(sheet.text(), /Connecting….*First free day/s);
-  assert.equal(sheet.find(".band-0").exists(), false);
+  assert.equal(sheet.find(".kit-mark-asks").exists(), false);
   assert.equal(sheet.attributes("inert"), undefined);
   assert.ok(document.activeElement === focused);
 

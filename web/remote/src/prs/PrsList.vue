@@ -5,11 +5,11 @@ import KitRow from "#app/kit/KitRow.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import KitTime from "#app/kit/KitTime.vue";
 import {
-  bandFor,
   emptyText,
   emptyTitle,
   gateText,
   isFresh,
+  signFor,
   stateOf,
   subtitleOf,
   totalCount,
@@ -51,7 +51,7 @@ const partial = computed(() => list.unreadable > 0 || list.failures.length > 0);
       :key="item.id"
       :title="item.title"
       :text="subtitleOf(item)"
-      :band="bandFor(item, fresh)"
+      :sign="signFor(item, fresh)"
       :selected="item.id === selected"
       :stale="stale"
       @pick="emit('pick', item.id)"

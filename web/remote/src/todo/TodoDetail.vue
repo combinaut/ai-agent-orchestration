@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import KitFact from "#app/kit/KitFact.vue";
+import KitMark from "#app/kit/KitMark.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { updatedOf } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
-import { bandOf, isStale, labelOf, stuckBand, stuckText } from "#app/todo/words.ts";
+import { isStale, labelOf, signOf, stuckSign, stuckText } from "#app/todo/words.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 import { computed } from "vue";
@@ -17,8 +18,8 @@ const updated = computed(() => updatedOf(list));
 <template>
   <kit-source name="To-do data" :status="list.status" :failures="list.failures" />
   <div class="px-safe-4 pb-2">
-    <p v-if="item" class="mt-0.5 flex items-center gap-2 px-1 text-[15px]">
-      <span class="kit-dot" :class="`band-${stale ? 14 : bandOf(item)}`" />
+    <p v-if="item" class="mt-0.5 flex items-center gap-2 px-1 text-[0.95rem]">
+      <kit-mark :sign="stale ? 'calm' : signOf(item)" />
       {{ labelOf(item) }}
     </p>
     <dl v-if="item" class="kit-facts @container" :class="{ 'kit-stale': stale }">
@@ -46,11 +47,7 @@ const updated = computed(() => updatedOf(list));
       </template>
       <kit-fact v-else label="State">
         <span class="inline-flex items-center gap-2">
-          <span
-            class="kit-dot"
-            :class="`band-${stale ? 14 : stuckBand(item.kind.data.reason)}`"
-            aria-hidden="true"
-          />
+          <kit-mark :sign="stale ? 'calm' : stuckSign(item.kind.data.reason)" />
           <span>{{ stuckText(item.kind.data.reason, item.kind.data.minutes) }}</span>
         </span>
       </kit-fact>

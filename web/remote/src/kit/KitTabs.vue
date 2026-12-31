@@ -14,7 +14,7 @@ export interface Tab<Of extends string> {
 defineProps<{ tabs: readonly Tab<Name>[]; active: Name }>();
 const emit = defineEmits<{ pick: [name: Name] }>();
 
-const COLORS = { textActiveIos: "text-[#0065d4] dark:text-[#409cff]" };
+const COLORS = { textActiveIos: "text-(--kit-tint)" };
 
 const countText = (count: number) => (count > 99 ? "99+" : String(count));
 </script>

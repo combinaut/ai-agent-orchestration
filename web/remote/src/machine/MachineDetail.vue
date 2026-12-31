@@ -2,9 +2,16 @@
 import KitFact from "#app/kit/KitFact.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { isStale, updatedOf } from "#app/kit/source.ts";
+import KitMark from "#app/kit/KitMark.vue";
 import KitTime from "#app/kit/KitTime.vue";
 import MachineBar from "#app/machine/MachineBar.vue";
-import { type MachineItem, activeRunsText, watcherDot, watcherText } from "#app/machine/words.ts";
+import {
+  type MachineItem,
+  activeRunsText,
+  WATCHER_SIGNS,
+  watcherDot,
+  watcherText,
+} from "#app/machine/words.ts";
 import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
 import { computed } from "vue";
 
@@ -52,7 +59,7 @@ const dot = computed(() => watcherDot(list.watchers, stale.value));
       <template v-else>
         <kit-fact label="Watchers">
           <span class="inline-flex items-center gap-2">
-            <span v-if="dot" class="machine-dot" :class="`machine-dot-${dot}`" aria-hidden="true" />
+            <kit-mark v-if="dot" :sign="WATCHER_SIGNS[dot]" />
             <span>{{ watcherText(item.watchers, stale) }}</span>
           </span>
         </kit-fact>

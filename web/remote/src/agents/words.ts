@@ -1,4 +1,5 @@
 import { atLastUpdate } from "#app/kit/time.ts";
+import type { Sign } from "#app/kit/marks.ts";
 import type { AgentGroup } from "#app/types/AgentGroup.ts";
 import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
@@ -23,6 +24,13 @@ const STATES = {
   Idle: { label: "Idle", dot: "idle" },
   Unknown: { label: "Status unknown", dot: "idle" },
 } as const satisfies Record<AgentState["kind"], { label: string; dot: StateDot }>;
+
+export const SIGNS: Record<StateDot, Sign> = {
+  ok: "work",
+  warn: "asks",
+  err: "fail",
+  idle: "calm",
+};
 
 const FAMILIES = {
   Claude: { label: "Claude", tone: "ai-claude", shape: "claude" },

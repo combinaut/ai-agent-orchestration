@@ -4,7 +4,7 @@ import KitList from "#app/kit/KitList.vue";
 import KitRow from "#app/kit/KitRow.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import KitTime from "#app/kit/KitTime.vue";
-import { bandOf, emptyTitle, hintsOf, isStale, openCount, sectionsOf } from "#app/todo/words.ts";
+import { emptyTitle, hintsOf, isStale, openCount, sectionsOf, signOf } from "#app/todo/words.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 import { computed } from "vue";
 
@@ -48,7 +48,7 @@ const summary = computed(() => {
       :title="item.title"
       :text="item.owner"
       :after="item.age ?? undefined"
-      :band="bandOf(item)"
+      :sign="signOf(item)"
       :selected="item.id === selected"
       :stale="stale"
       @pick="emit('pick', item.id)"

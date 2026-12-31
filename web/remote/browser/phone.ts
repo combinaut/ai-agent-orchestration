@@ -81,3 +81,14 @@ export function skip(page: Page, ms: number) {
     Date.now = () => now() + by;
   }, ms);
 }
+
+/** Waits for every movement that has an end. */
+export const settled = (page: Page) =>
+  page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((one) => one.effect?.getComputedTiming().endTime !== Infinity)
+        .map(({ finished }) => finished),
+    ),
+  );

@@ -1,3 +1,4 @@
+import type { Sign } from "#app/kit/marks.ts";
 import { atLastUpdate } from "#app/kit/time.ts";
 import type { StuckReason } from "#app/types/StuckReason.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
@@ -5,10 +6,10 @@ import type { TodoKind } from "#app/types/TodoKind.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 
 const KINDS = {
-  Merge: { label: "Merge to approve", band: 3 },
-  Question: { label: "Question", band: 0 },
+  Merge: { label: "Merge to approve", sign: "okay" },
+  Question: { label: "Question", sign: "asks" },
   Stuck: { label: "Stuck agent" },
-} as const satisfies Record<TodoKind["kind"], { label: string; band?: number }>;
+} as const satisfies Record<TodoKind["kind"], { label: string; sign?: Sign }>;
 
 const REASONS = {
   Waiting: "Waiting",
@@ -18,13 +19,13 @@ const REASONS = {
   Unreadable: "Status unreadable",
 } as const satisfies Record<StuckReason["kind"], string>;
 
-const STUCK_BANDS = {
-  Waiting: 8,
-  Blocked: 8,
-  Error: 15,
-  ArchitectIdle: 8,
-  Unreadable: 8,
-} as const satisfies Record<StuckReason["kind"], number>;
+const STUCK_SIGNS = {
+  Waiting: "stuck",
+  Blocked: "stuck",
+  Error: "fail",
+  ArchitectIdle: "stuck",
+  Unreadable: "stuck",
+} as const satisfies Record<StuckReason["kind"], Sign>;
 
 const TIMED = new Set<StuckReason["kind"]>(["Waiting", "ArchitectIdle"]);
 const HOUR = 60;
@@ -32,10 +33,10 @@ const DAY = 24 * HOUR;
 
 export const labelOf = (item: TodoItem) => KINDS[item.kind.kind].label;
 
-export const stuckBand = (reason: StuckReason) => STUCK_BANDS[reason.kind];
+export const stuckSign = (reason: StuckReason) => STUCK_SIGNS[reason.kind];
 
-export const bandOf = (item: TodoItem) =>
-  item.kind.kind === "Stuck" ? stuckBand(item.kind.data.reason) : KINDS[item.kind.kind].band;
+export const signOf = (item: TodoItem) =>
+  item.kind.kind === "Stuck" ? stuckSign(item.kind.data.reason) : KINDS[item.kind.kind].sign;
 
 function age(minutes: number): string {
   if (minutes < 1) {

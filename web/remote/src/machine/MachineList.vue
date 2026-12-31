@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitList from "#app/kit/KitList.vue";
+import KitMark from "#app/kit/KitMark.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { isStale } from "#app/kit/source.ts";
 import { atLastUpdate } from "#app/kit/time.ts";
 import KitTime from "#app/kit/KitTime.vue";
 import MachineBar from "#app/machine/MachineBar.vue";
-import { activeRunsText, watcherDot, watcherText } from "#app/machine/words.ts";
+import { activeRunsText, WATCHER_SIGNS, watcherDot, watcherText } from "#app/machine/words.ts";
 import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
 import { kBlock, kBlockTitle, kListItem } from "konsta/vue";
 import { computed } from "vue";
@@ -127,7 +128,7 @@ const summaryPrefix = computed(() => (list.failures.length > 0 ? "Partial data Â
         @click="emit('pick', 'watchers')"
       >
         <template v-if="dot" #media>
-          <span class="machine-dot" :class="`machine-dot-${dot}`" aria-hidden="true" />
+          <kit-mark :sign="WATCHER_SIGNS[dot]" />
         </template>
       </k-list-item>
     </kit-list>

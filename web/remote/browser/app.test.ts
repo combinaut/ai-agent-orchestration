@@ -7,7 +7,7 @@ import {
   pickedRowGap,
   rootFilled,
 } from "#browser/looks.ts";
-import { leaveAndReturn, LOOKS, onPhone, type Setting, topOf } from "#browser/phone.ts";
+import { leaveAndReturn, LOOKS, onPhone, settled, type Setting, topOf } from "#browser/phone.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page, Route } from "playwright-core";
@@ -41,9 +41,7 @@ async function openRow(page: Page, { width, colorScheme }: Setting, screen: Scre
   if (screen.push) {
     const push = page.locator(".kit-push");
     await push.getByText(screen.detail, { exact: true }).waitFor();
-    await page.evaluate(() =>
-      Promise.all(document.getAnimations().map(({ finished }) => finished)),
-    );
+    await settled(page);
     await checkLook(page, colorScheme === "dark");
     await push.locator("button.kit-push-back").click();
     await page.locator(".kit-push[inert]").waitFor({ state: "attached" });

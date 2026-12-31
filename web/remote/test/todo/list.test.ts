@@ -1,6 +1,6 @@
 import TodoDetail from "#app/todo/TodoDetail.vue";
 import TodoList from "#app/todo/TodoList.vue";
-import { stuckBand, stuckText } from "#app/todo/words.ts";
+import { stuckSign, stuckText } from "#app/todo/words.ts";
 import type { StuckReason } from "#app/types/StuckReason.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
@@ -106,10 +106,10 @@ const STUCK: [StuckReason["kind"], number | null, string][] = [
 
 test.each(STUCK)("%s for %s minutes reads %s", (kind, minutes, text) => {
   assert.equal(stuckText({ kind }, minutes), text);
-  assert.equal(stuckBand({ kind }), kind === "Error" ? 15 : 8);
+  assert.equal(stuckSign({ kind }), kind === "Error" ? "fail" : "stuck");
 });
 
-test("a stuck agent row and detail show why it is stuck with the matching severity dot", () => {
+test("a stuck agent row and detail show why it is stuck with the matching severity mark", () => {
   const errored: TodoItem = {
     ...stuck,
     id: "s-4",
@@ -119,9 +119,9 @@ test("a stuck agent row and detail show why it is stuck with the matching severi
   const rows = list.findAll(".kit-row");
 
   assert.match(rows[0]?.text() ?? "", /Waiting 22m/);
-  assert.equal(rows[0]?.find(".band-8").exists(), true);
+  assert.equal(rows[0]?.find(".kit-mark-stuck").exists(), true);
   assert.match(rows[1]?.text() ?? "", /Error/);
-  assert.equal(rows[1]?.find(".band-15").exists(), true);
-  assert.equal(detailOf(stuck).find(".band-8").exists(), true);
-  assert.equal(detailOf(errored).find(".band-15").exists(), true);
+  assert.equal(rows[1]?.find(".kit-mark-fail").exists(), true);
+  assert.equal(detailOf(stuck).find(".kit-mark-stuck").exists(), true);
+  assert.equal(detailOf(errored).find(".kit-mark-fail").exists(), true);
 });

@@ -1,4 +1,5 @@
 import { atLastUpdate } from "#app/kit/time.ts";
+import type { Sign } from "#app/kit/marks.ts";
 import type { PrGate } from "#app/types/PrGate.ts";
 import type { PrItem } from "#app/types/PrItem.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
@@ -15,21 +16,21 @@ const LIVE_STATUS = {
 } as const satisfies Record<PrsStatus["kind"], boolean>;
 
 const STATES = {
-  ChecksFailing: { label: "Checks failing", band: 15 },
-  ChangesRequested: { label: "Changes requested", band: 15 },
-  UnresolvedThreads: { label: "Unresolved threads", band: 8 },
-  ApprovedOldHead: { label: "Approved (old head)", band: 8 },
-  Approved: { label: "Approved", band: 11 },
-  InReview: { label: "In review", band: 14 },
-} as const satisfies Record<PrState["kind"], { label: string; band: number }>;
+  ChecksFailing: { label: "Checks failing", sign: "fail" },
+  ChangesRequested: { label: "Changes requested", sign: "fail" },
+  UnresolvedThreads: { label: "Unresolved threads", sign: "asks" },
+  ApprovedOldHead: { label: "Approved (old head)", sign: "asks" },
+  Approved: { label: "Approved", sign: "okay" },
+  InReview: { label: "In review", sign: "calm" },
+} as const satisfies Record<PrState["kind"], { label: string; sign: Sign }>;
 
 export const stateOf = (state: PrState) => STATES[state.kind];
 
 export const isFresh = (list: PrsSnapshot, paused = false): boolean =>
   !paused && LIVE_STATUS[list.status.kind] && list.unreadable === 0 && list.failures.length === 0;
 
-export const bandFor = (item: PrItem, fresh: boolean): number =>
-  fresh ? stateOf(item.state).band : 14;
+export const signFor = (item: PrItem, fresh: boolean): Sign =>
+  fresh ? stateOf(item.state).sign : "calm";
 
 export function gateText(gate: PrGate, fresh: boolean): string {
   if (!fresh) {

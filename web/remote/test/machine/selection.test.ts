@@ -50,11 +50,11 @@ test("opening Machine while the stream is down pauses and drops the green watche
   assert.doesNotMatch(page.app.text(), /All fresh/);
 
   await page.send(full);
-  assert.equal(page.app.find(".machine-dot-ok").exists(), true);
+  assert.equal(page.app.find(".kit-mark-okay").exists(), true);
 
   page.newest().fail(FakeStream.CLOSED);
   await flushPromises();
   assert.match(page.app.text(), /Showing data from/);
-  assert.equal(page.app.find(".machine-dot-ok").exists(), false);
+  assert.equal(page.app.find(".kit-mark-okay").exists(), false);
   assert.match(page.app.text(), /Last known fresh/);
 });

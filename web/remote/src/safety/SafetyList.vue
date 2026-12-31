@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitList from "#app/kit/KitList.vue";
+import KitMark from "#app/kit/KitMark.vue";
 import KitTime from "#app/kit/KitTime.vue";
 import {
   DEVICE_CAP,
@@ -65,11 +66,7 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
       >
         <template #footer>
           <span class="inline-flex items-center gap-1.5 text-sm">
-            <span
-              v-if="device.current && !paused"
-              class="safety-dot safety-dot-ok"
-              aria-hidden="true"
-            />
+            <kit-mark v-if="device.current && !paused" sign="okay" />
             <span>{{ device.current ? "This device" : "Paired" }}</span>
           </span>
         </template>
@@ -99,7 +96,7 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
       >
         <template #footer>
           <span class="inline-flex items-center gap-1.5 text-sm">
-            <span v-if="!paused" class="safety-dot safety-dot-ok" aria-hidden="true" />
+            <kit-mark v-if="!paused" sign="okay" />
             <span>Running</span>
           </span>
         </template>

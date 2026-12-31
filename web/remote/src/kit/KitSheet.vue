@@ -4,7 +4,7 @@ import { kSheet } from "konsta/vue";
 import { nextTick, onScopeDispose, ref, useId, useTemplateRef, watch } from "vue";
 
 const CLOSE_AFTER_PX = 80;
-const LIGHT_SURFACE = "#f2f2f7";
+const LIGHT_SURFACE = "#f2f3f7";
 const LIGHT_DIMMED = "#79797c";
 
 const props = defineProps<{ opened: boolean; title: string }>();
@@ -95,7 +95,7 @@ function release(event: PointerEvent) {
         @pointerup="release"
         @pointercancel="grabbedAt = undefined"
       >
-        <div class="mx-auto h-[5px] w-9 rounded-full bg-black/20 dark:bg-white/30" />
+        <div class="mx-auto h-[5px] w-9 rounded-full bg-(--kit-soft) opacity-40" />
       </div>
       <div class="flex flex-none items-start justify-between gap-3 pt-1 px-safe-4 pb-2.5">
         <h2

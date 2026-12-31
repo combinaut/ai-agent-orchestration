@@ -61,8 +61,8 @@ test("sidebar swatches and family colours match the values from Rust", () => {
     assert.match(agentsCss, new RegExp(`\\.ai-${match[1]}\\s*\\{\\s*color:\\s*${match[2]};`));
   }
 
-  assert.match(agentsCss, /width:\s*7px/);
-  assert.match(agentsCss, /\.agent-sub\s*\{\s*width:\s*3px/);
+  assert.match(agentsCss, /width:\s*0\.3rem/);
+  assert.match(agentsCss, /\.agent-sub\s*\{\s*width:\s*0\.15rem/);
   assert.doesNotMatch(agentsCss, /white-space:\s*nowrap/);
 });
 

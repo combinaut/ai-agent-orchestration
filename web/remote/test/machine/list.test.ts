@@ -27,7 +27,7 @@ test("renders progress bars only when a limit exists and always shows warning li
   assert.match(list.text(), /18,400 · warns above 150,000/);
   assert.match(list.text(), /Running: tooling-vue2, orch-tests/);
   assert.match(list.text(), /All fresh/);
-  assert.equal(list.find(".machine-dot-ok").exists(), true);
+  assert.equal(list.find(".kit-mark-okay").exists(), true);
   assert.doesNotMatch(list.text(), /Run orch doctor/);
 
   const noBars = listOf({ ...empty, host: [unbarredMetric], watchers: { kind: "Disabled" } });
@@ -77,7 +77,7 @@ test("stale and paused fresh watchers never show a green dot", () => {
     const detail = detailOf(watcherItem, snap, paused);
 
     for (const view of [list, detail]) {
-      assert.equal(view.find(".machine-dot-ok").exists(), false);
+      assert.equal(view.find(".kit-mark-okay").exists(), false);
       assert.match(view.text(), /Last known fresh/);
     }
   }
@@ -94,7 +94,7 @@ test("stale watcher labels match in list and detail and mention orch doctor", ()
     for (const view of [listOf(snap), detailOf(watcherItem, snap)]) {
       assert.match(view.text(), new RegExp(label));
       assert.match(view.text(), /Run orch doctor on the Mac\./);
-      assert.equal(view.find(".machine-dot-warn").exists(), true);
+      assert.equal(view.find(".kit-mark-stuck").exists(), true);
     }
   }
 });

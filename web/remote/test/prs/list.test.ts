@@ -26,7 +26,7 @@ test("the list shows gate words, quiet merge note, and live green mark on approv
   assert.match(shown, /CI and the sweep are checked again at the merge\./);
   assert.doesNotMatch(shown, /sweep on Mac/);
   assert.doesNotMatch(shown, /Failing/);
-  assert.equal(list.findAll(".band-11").length, 1);
+  assert.equal(list.findAll(".kit-mark-okay").length, 1);
   assert.equal(list.findAll(".kit-stale").length, 0);
 });
 
@@ -54,7 +54,7 @@ test.each(UNTRUSTED)("no green mark or gate tick appears on %s data", (_, snap, 
   const detail = detailOf(approved, snap, paused);
 
   for (const view of [list, detail]) {
-    assert.equal(view.find(".band-11").exists(), false);
+    assert.equal(view.find(".kit-mark-okay").exists(), false);
     assert.doesNotMatch(view.text(), /✓/);
   }
   assert.equal(list.findAll(".kit-stale").length, 3);
@@ -155,17 +155,17 @@ test("hostile text in every field stays text", () => {
   }
 });
 
-const STATES: [PrState["kind"], string, number][] = [
-  ["ChecksFailing", "Checks failing", 15],
-  ["ChangesRequested", "Changes requested", 15],
-  ["UnresolvedThreads", "Unresolved threads", 8],
-  ["ApprovedOldHead", "Approved (old head)", 8],
-  ["Approved", "Approved", 11],
-  ["InReview", "In review", 14],
+const STATES: [PrState["kind"], string, string][] = [
+  ["ChecksFailing", "Checks failing", "fail"],
+  ["ChangesRequested", "Changes requested", "fail"],
+  ["UnresolvedThreads", "Unresolved threads", "asks"],
+  ["ApprovedOldHead", "Approved (old head)", "asks"],
+  ["Approved", "Approved", "okay"],
+  ["InReview", "In review", "calm"],
 ];
 
-test.each(STATES)("state %s reads %s with band %d", (kind, label, band) => {
-  assert.deepEqual(stateOf({ kind }), { label, band });
+test.each(STATES)("state %s reads %s with sign %s", (kind, label, sign) => {
+  assert.deepEqual(stateOf({ kind }), { label, sign });
 });
 
 const GATES: [PrGate, boolean, string][] = [

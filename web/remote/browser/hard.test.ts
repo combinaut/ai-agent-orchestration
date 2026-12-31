@@ -1,5 +1,5 @@
 import { cutOff, drawnContrast, hiddenTabs, underInset } from "#browser/looks.ts";
-import { LOOKS, onPhone, type Setting, skip } from "#browser/phone.ts";
+import { LOOKS, onPhone, settled, type Setting, skip } from "#browser/phone.ts";
 import { LONG_OWNER, LONG_TITLE } from "#browser/server.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
@@ -125,9 +125,7 @@ async function findsNoCut(page: Page, tab: string) {
 
   if (PUSH_SCREENS.has(tab)) {
     const push = page.locator(".kit-push");
-    await page.evaluate(() =>
-      Promise.all(document.getAnimations().map(({ finished }) => finished)),
-    );
+    await settled(page);
     if (tab === "Agents") {
       assert.ok((await push.innerText()).includes(LONG_OWNER), "long owner");
     }

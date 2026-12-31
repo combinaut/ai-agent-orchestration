@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import AiIcon from "#app/agents/AiIcon.vue";
-import { aiText, bandOf, roleText, stateOf, taskOf } from "#app/agents/words.ts";
+import { aiText, bandOf, roleText, SIGNS, stateOf, taskOf } from "#app/agents/words.ts";
 import KitFact from "#app/kit/KitFact.vue";
+import KitMark from "#app/kit/KitMark.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { isStale, updatedOf } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
@@ -38,7 +39,7 @@ const task = computed(() => (item ? taskOf(item) : undefined));
     <dl v-if="item && state" class="kit-facts @container" :class="{ 'kit-stale': stale }">
       <kit-fact label="State">
         <span class="inline-flex items-center gap-2">
-          <span class="agent-state-dot" :class="`state-${state.dot}`" aria-hidden="true" />
+          <kit-mark :sign="SIGNS[state.dot]" />
           <span>{{ state.label }}</span>
         </span>
       </kit-fact>

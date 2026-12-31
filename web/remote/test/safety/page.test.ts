@@ -127,7 +127,7 @@ test("a return to Safety keeps its rows without green dots until it is read agai
     "/api/session": [signedIn(), promise, signedIn()],
     "/api/safety": [json(full), safety, json(null, 500)],
   });
-  const dots = () => page.app.findAll(".safety-dot-ok").length;
+  const dots = () => page.app.findAll(".kit-mark-okay").length;
   await page.goTab(4);
   await page.pick(1);
   assert.equal(dots(), 2);

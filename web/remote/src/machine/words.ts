@@ -1,3 +1,4 @@
+import type { Sign } from "#app/kit/marks.ts";
 import type { BarLevel } from "#app/types/BarLevel.ts";
 import type { HostMetric } from "#app/types/HostMetric.ts";
 import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
@@ -5,6 +6,12 @@ import type { UsageRow } from "#app/types/UsageRow.ts";
 import type { WatcherHealth } from "#app/types/WatcherHealth.ts";
 
 export type WatcherDot = "ok" | "warn" | "idle";
+
+export const WATCHER_SIGNS: Record<WatcherDot, Sign> = {
+  ok: "okay",
+  warn: "stuck",
+  idle: "calm",
+};
 
 export type MachineItem =
   | { kind: "usage"; id: string; title: string; row: UsageRow }

@@ -24,7 +24,6 @@ const items = computed(
         title: "Machine",
         subtitle: machineSummary(machine, machinePaused),
         icon: "machine" as const,
-        badgeClass: "kit-more-badge-machine",
         alert: machineAlert.value,
       },
       {
@@ -32,7 +31,6 @@ const items = computed(
         title: "Safety",
         subtitle: safetySummary(safety, safetyPaused),
         icon: "safety" as const,
-        badgeClass: "kit-more-badge-safety",
         alert: safetyAlert.value,
       },
     ] as const,
@@ -56,7 +54,7 @@ const items = computed(
       @click="emit('pick', item.name)"
     >
       <template #media>
-        <span class="kit-more-badge" :class="item.badgeClass" aria-hidden="true">
+        <span class="kit-more-badge" aria-hidden="true">
           <kit-icon :name="item.icon" />
         </span>
       </template>

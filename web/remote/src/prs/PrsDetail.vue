@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import KitFact from "#app/kit/KitFact.vue";
+import KitMark from "#app/kit/KitMark.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { updatedOf } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
-import { bandFor, gateText, isFresh, refOf, stateOf, subtitleOf } from "#app/prs/words.ts";
+import { gateText, isFresh, refOf, signFor, stateOf, subtitleOf } from "#app/prs/words.ts";
 import type { PrItem } from "#app/types/PrItem.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import { computed } from "vue";
 
-const { list, paused, inPush } = defineProps<{
+const { list, item, paused, inPush } = defineProps<{
   list: PrsSnapshot;
   item?: PrItem;
   paused?: boolean;
@@ -16,6 +17,12 @@ const { list, paused, inPush } = defineProps<{
 }>();
 
 const fresh = computed(() => isFresh(list, paused));
+/** Old data takes the same lines as fresh data, so the page keeps its place. */
+const gate = computed(() => {
+  const text = item ? gateText(item.gate, true) : "";
+
+  return fresh.value ? text : text.replaceAll("✓", "—");
+});
 const updated = computed(() => updatedOf(list));
 </script>
 
@@ -32,21 +39,21 @@ const updated = computed(() => updatedOf(list));
       {{ item.title }}
     </h3>
     <p v-if="item && !inPush" class="mt-1 flex items-center gap-2 wrap-anywhere">
-      <span class="kit-dot" :class="`band-${bandFor(item, fresh)}`" aria-hidden="true" />
+      <kit-mark :sign="signFor(item, fresh)" />
       {{ subtitleOf(item) }}
     </p>
     <dl v-if="item" class="kit-facts @container" :class="{ 'kit-stale': !fresh }">
       <kit-fact label="Pull request">{{ refOf(item) }}</kit-fact>
       <kit-fact label="Status">
         <span class="inline-flex items-center gap-2">
-          <span class="kit-dot" :class="`band-${bandFor(item, fresh)}`" aria-hidden="true" />
+          <kit-mark :sign="signFor(item, fresh)" />
           <span>{{ stateOf(item.state).label }}</span>
         </span>
       </kit-fact>
       <kit-fact v-if="item.owner" label="Owner">{{ item.owner }}</kit-fact>
       <kit-fact v-if="item.base" label="Base">{{ item.base }}</kit-fact>
       <kit-fact v-if="item.head_short" label="Head">{{ item.head_short }}</kit-fact>
-      <kit-fact label="Gate">{{ gateText(item.gate, fresh) }}</kit-fact>
+      <kit-fact label="Gate">{{ gate }}</kit-fact>
       <kit-fact v-if="item.failures.length > 0" label="Failing">
         {{ item.failures.join(", ") }}
       </kit-fact>

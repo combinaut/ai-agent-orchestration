@@ -70,15 +70,15 @@ const busy = computed(() => signingIn.value || creating.value || isChecking.valu
           <kit-icon name="safety" />
         </div>
         <form v-if="pairing" class="flex flex-col gap-4" @submit.prevent="runPair">
-          <p class="kit-soft text-center text-[15px]">Type the code that the Mac shows.</p>
+          <p class="kit-soft text-center text-[0.95rem]">Type the code that the Mac shows.</p>
           <kit-field v-model="code" label="Pairing code" :maxlength="16" />
           <kit-action label="Create passkey" submit :busy="busy" :error="pairError" />
         </form>
         <template v-else>
-          <p v-if="paired" class="text-center text-[15px] font-medium" role="status">
+          <p v-if="paired" class="text-center text-[0.95rem] font-medium" role="status">
             This device is paired. Now sign in.
           </p>
-          <p v-else class="kit-soft text-center text-[15px]">
+          <p v-else class="kit-soft text-center text-[0.95rem]">
             Sign in with the passkey of this device.
           </p>
           <kit-action label="Sign in" :busy="busy" :error="signInError" @run="runSignIn" />
@@ -86,7 +86,7 @@ const busy = computed(() => signingIn.value || creating.value || isChecking.valu
       </div>
       <button
         type="button"
-        class="kit-link min-h-11 self-center px-3 text-[15px]"
+        class="kit-link min-h-11 self-center px-3 text-[0.95rem]"
         :disabled="busy"
         @click="switchForm"
       >

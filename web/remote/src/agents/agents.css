@@ -10,38 +10,33 @@
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
-    width: 7px;
+    width: 0.3rem;
     background: var(--band);
   }
 
   .agent-stripe.agent-sub {
-    width: 3px;
+    width: 0.15rem;
   }
 
-  .kit-stale .agent-stripe,
-  .kit-stale .agent-state-dot {
+  .kit-stale .agent-stripe {
     opacity: 0.45;
   }
 
   .agent-task {
-    @apply block truncate text-[15px] text-black/75 dark:text-white/80;
+    @apply block truncate text-[0.89rem] text-(--kit-soft);
   }
 
   .agent-task-card {
-    @apply mt-3 rounded-2xl bg-white px-4 py-3 text-[15px] leading-snug wrap-anywhere dark:bg-[#1c1c1e];
-
-    .k-material & {
-      @apply rounded-xl bg-md-light-surface-1 dark:bg-md-dark-surface-1;
-    }
+    @apply mt-3 rounded-(--kit-radius) bg-(--kit-card) px-4 py-3 text-[0.95rem] leading-snug wrap-anywhere;
   }
 
   .agent-ai-icon {
-    width: 13px;
-    height: 13px;
+    width: 1.05rem;
+    height: 1.05rem;
     flex: none;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.7;
+    stroke-width: 1.6;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
@@ -59,30 +54,10 @@
   }
 
   .ai-codex {
-    @apply text-black dark:text-white;
+    color: var(--kit-ink);
   }
 
   .ai-other {
-    @apply text-black/60 dark:text-white/65;
-  }
-
-  .agent-state-dot {
-    @apply inline-block size-2.5 flex-none rounded-full;
-  }
-
-  .state-ok {
-    background: light-dark(#34c759, #30d158);
-  }
-
-  .state-warn {
-    background: light-dark(#ff9500, #ff9f0a);
-  }
-
-  .state-err {
-    background: light-dark(#d70015, #ff6961);
-  }
-
-  .state-idle {
-    background: light-dark(#c6c6c8, #636366);
+    color: var(--kit-soft);
   }
 }

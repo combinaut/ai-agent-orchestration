@@ -1,4 +1,4 @@
-import { leaveAndReturn, LOOKS, onPhone, type Setting, topOf } from "#browser/phone.ts";
+import { leaveAndReturn, LOOKS, onPhone, settled, type Setting, topOf } from "#browser/phone.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Locator, Page } from "playwright-core";
@@ -8,9 +8,6 @@ const SHEET_OPEN = "[role=dialog]:not([inert])";
 
 /** The pause of a quick finger. */
 const BETWEEN_TAPS_MS = 120;
-
-const settled = (page: Page) =>
-  page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
 
 async function middleOf(part: Locator) {
   const box = await part.boundingBox();

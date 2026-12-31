@@ -53,12 +53,12 @@ test("opening PRs while the stream is down shows the pause banner and drops gree
   assert.doesNotMatch(page.app.text(), /No open pull requests/);
 
   await page.send(full);
-  assert.equal(page.app.find(".band-11").exists(), true);
+  assert.equal(page.app.find(".kit-mark-okay").exists(), true);
 
   page.newest().fail(FakeStream.CLOSED);
   await flushPromises();
   assert.match(page.app.text(), /Showing data from/);
-  assert.equal(page.app.find(".band-11").exists(), false);
+  assert.equal(page.app.find(".kit-mark-okay").exists(), false);
   assert.doesNotMatch(page.app.text(), /✓/);
 });
 

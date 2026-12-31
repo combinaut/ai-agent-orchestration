@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AiIcon from "#app/agents/AiIcon.vue";
-import { aiText, bandOf, stateOf, taskOf } from "#app/agents/words.ts";
+import { aiText, bandOf, SIGNS, stateOf, taskOf } from "#app/agents/words.ts";
+import KitMark from "#app/kit/KitMark.vue";
 import type { AgentRow } from "#app/types/AgentRow.ts";
 import { kListItem } from "konsta/vue";
 import { computed } from "vue";
@@ -41,7 +42,7 @@ const task = computed(() => taskOf(row));
     </template>
     <template #footer>
       <span class="mt-0.5 inline-flex items-center gap-1.5 text-sm">
-        <span class="agent-state-dot" :class="`state-${state.dot}`" aria-hidden="true" />
+        <kit-mark :sign="SIGNS[state.dot]" />
         <span>{{ state.label }}</span>
       </span>
     </template>

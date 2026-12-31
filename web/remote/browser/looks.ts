@@ -1,3 +1,4 @@
+import { settled } from "#browser/phone.ts";
 import type { Locator, Page } from "playwright-core";
 
 /** Names each tab that is cut off, covered or outside of the window. */
@@ -122,7 +123,7 @@ export const brightness = (page: Page) =>
     };
     const open = document.documentElement.classList.contains("kit-sheet-open");
     const shown = [...document.querySelectorAll("#app *")].filter(
-      (part) => part.checkVisibility() && !part.closest("[inert]"),
+      (part) => part.checkVisibility() && !part.closest("[inert], .k-button"),
     );
     const large = shown.filter(
       (p) => p.clientWidth * p.clientHeight > 20_000 && !(open && p.matches(".kit-app")),
@@ -160,7 +161,7 @@ const linear = (part: number) =>
 
 /** Returns the red, green, blue and alpha values of every drawn pixel of the element. */
 async function pixelsOf(page: Page, element: Locator) {
-  await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
+  await settled(page);
   const picture = await element.screenshot();
   const reader = await page.context().newPage();
 

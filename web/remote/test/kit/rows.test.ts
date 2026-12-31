@@ -43,14 +43,14 @@ test("a tab with alert shows a problem dot", () => {
 
 test("a row is a button, shows hostile text as text and says when it is selected", async () => {
   const title = "<img src=x onerror=alert(1)>";
-  const props = { title, text: "Coordinator", band: 3, selected: true };
+  const props = { title, text: "Coordinator", sign: "okay", selected: true } as const;
   const row = mountInApp(() => h(KitRow, props));
   const button = row.find("button");
 
   assert.equal(button.attributes("aria-current"), "true");
   assert.equal(row.find("img").exists(), false);
   assert.ok(row.text().includes(title));
-  assert.ok(row.find(".band-3").exists());
+  assert.ok(row.find(".kit-mark-okay").exists());
 
   await button.trigger("click");
   assert.equal(row.findComponent(KitRow).emitted("pick")?.length, 1);
