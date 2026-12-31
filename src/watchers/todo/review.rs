@@ -14,13 +14,7 @@ pub(super) fn observe(state: &mut State, labels: &Labels, base: &Path, now: i64)
         .review
         .observe(&live, now)
         .into_iter()
-        .filter(|owner| {
-            if bound(base, owner) {
-                return true;
-            }
-            state.review.unbound(owner);
-            false
-        })
+        .filter(|owner| bound(state, base, owner, now))
         .map(|owner| {
             let mut alert = Alert::start("TODO CHECK");
             alert.owner = Some(owner);
@@ -29,8 +23,17 @@ pub(super) fn observe(state: &mut State, labels: &Labels, base: &Path, now: i64)
         .collect()
 }
 
-fn bound(base: &Path, owner: &str) -> bool {
-    watch::native::architect_binding(base, owner).is_ok_and(|path| path.is_file())
+fn bound(state: &mut State, base: &Path, owner: &str, now: i64) -> bool {
+    if watch::native::architect_binding(base, owner).is_ok_and(|path| path.is_file()) {
+        if state.review.rebound(owner) {
+            eprintln!("todo check for {owner}: binding restored");
+        }
+        return true;
+    }
+    if state.review.unbound(owner, now) {
+        eprintln!("todo check for {owner}: missing binding");
+    }
+    false
 }
 
 pub(in crate::watchers) fn deliver(
@@ -92,8 +95,7 @@ fn reserve(
 ) -> Result<Option<(Vec<Question>, String)>> {
     let _guard = lock(&files.state)?;
     let mut state = load(&files.state)?;
-    if !bound(&files.base, owner) {
-        state.review.unbound(owner);
+    if !bound(&mut state, &files.base, owner, now) {
         watch::atomic(&files.state, &serde_json::to_vec(&state)?)?;
         return Ok(None);
     }

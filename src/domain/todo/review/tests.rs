@@ -64,3 +64,18 @@ fn failed_reservation_allows_retry_after_backoff() {
     review.failed("w1");
     assert_eq!(review.observe(&live, now + RETRY), ["w1"]);
 }
+
+#[test]
+fn missing_binding_retries_grow_to_one_per_day_across_restarts() {
+    let mut review = Review::default();
+    let live = [wait("first", 0)];
+    let mut now = 2 * DAY;
+    for delay in [900, 1800, 3600, 7200, 14400, 28800, 57600, DAY, DAY] {
+        assert_eq!(review.observe(&live, now), ["w1"]);
+        review.unbound("w1", now);
+        review = serde_json::from_value(serde_json::to_value(review).unwrap()).unwrap();
+        assert_eq!(review.observe(&live, now + delay - 1), Vec::<String>::new());
+        now += delay;
+    }
+    assert_eq!(review.observe(&live, now), ["w1"]);
+}

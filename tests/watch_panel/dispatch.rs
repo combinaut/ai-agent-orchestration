@@ -3,7 +3,7 @@ use super::{
     review::{due, read},
     run,
 };
-use std::fs;
+use std::{fs, path::Path, process::Command};
 
 #[test]
 fn missing_binding_defers_checks_until_bound() {
@@ -13,13 +13,41 @@ fn missing_binding_defers_checks_until_bound() {
     let binding = root.join(".claude/coordinator/watchers/bindings/architect-w1.json");
     let saved = root.join("saved");
     fs::rename(&binding, &saved).unwrap();
-    run(root, "inbox");
-    run(root, "todo");
-    assert!(read(root)["review"]["attempts"]["w1"].is_null());
+    assert!(stderr(root, "inbox").contains("todo check for w1: missing binding"));
+    assert!(!stderr(root, "todo").contains("missing binding"));
+    let mut data = read(root);
+    let pause = &mut data["review"]["missing"]["w1"];
+    assert_eq!(pause["delay"], 900);
+    pause["next"] = jiff::Timestamp::now().as_second().into();
+    let state = root.join(".claude/coordinator/user-todo.state.json");
+    fs::write(&state, data.to_string()).unwrap();
+    assert!(!stderr(root, "todo").contains("missing binding"));
+    let mut data = read(root);
+    assert_eq!(data["review"]["missing"]["w1"]["delay"], 1800);
     fs::rename(saved, binding).unwrap();
     run(root, "todo");
     run(root, "inbox");
+    assert!(!root.join("messages").exists());
+    data["review"]["missing"]["w1"]["next"] = jiff::Timestamp::now().as_second().into();
+    fs::write(state, data.to_string()).unwrap();
+    assert!(stderr(root, "todo").contains("todo check for w1: binding restored"));
+    run(root, "todo");
+    run(root, "inbox");
     assert!(root.join("messages").exists());
+    assert!(read(root)["review"]["missing"]["w1"].is_null());
+}
+
+fn stderr(root: &Path, mode: &str) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_orch"))
+        .env_clear()
+        .env("HOME", root)
+        .env("PATH", root)
+        .args(["watch", mode, "--once", "--state-dir"])
+        .arg(root)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stderr).unwrap()
 }
 
 #[test]
@@ -91,4 +119,20 @@ echo '{"result":{"agents":[{"name":"Worker","workspace_id":"w1","tokens":{"role"
             .unwrap()
             .contains("Proceed?")
     );
+}
+
+#[test]
+fn removed_wait_during_send_gets_no_clock() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    due(root);
+    let script = format!(
+        "#!/bin/sh\necho '## Waits on the user' > \"$HOME/.claude/coordinator/status/workspace-w1.md\"\n'{}' watch todo --once --state-dir \"$HOME\"",
+        env!("CARGO_BIN_EXE_orch")
+    );
+    fs::write(root.join("codex"), script).unwrap();
+    run(root, "inbox");
+    let data = read(root);
+    assert!(data["items"]["workspace-w1.md\0Deploy?"].is_null());
+    assert!(data["review"]["entries"]["workspace-w1.md\0Deploy?"].is_null());
 }

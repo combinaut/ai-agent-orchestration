@@ -12,6 +12,14 @@ pub(crate) struct Review {
     entries: BTreeMap<String, Entry>,
     attempts: BTreeMap<String, i64>,
     sent: BTreeMap<String, i64>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    missing: BTreeMap<String, Pause>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Pause {
+    delay: i64,
+    next: i64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -66,7 +74,10 @@ impl Entry {
 
 impl Review {
     pub(crate) fn empty(&self) -> bool {
-        self.entries.is_empty() && self.sent.is_empty() && self.attempts.is_empty()
+        self.entries.is_empty()
+            && self.sent.is_empty()
+            && self.attempts.is_empty()
+            && self.missing.is_empty()
     }
 
     pub(crate) fn retain(&mut self, current: impl Fn(&str) -> bool) {
@@ -81,12 +92,20 @@ impl Review {
         self.sent.retain(|_, at| now.saturating_sub(*at) < DAY);
         self.attempts
             .retain(|_, at| now.saturating_sub(*at) < RETRY);
+        self.missing
+            .retain(|_, pause| now.saturating_sub(pause.next) < DAY);
         let mut seen = std::collections::BTreeSet::new();
         let mut owners = Vec::new();
         for q in live {
             seen.insert(&q.id);
             self.update(q, now);
-            if self.due(q, now) && !self.attempts.contains_key(&q.owner) {
+            if self.due(q, now)
+                && !self.attempts.contains_key(&q.owner)
+                && self
+                    .missing
+                    .get(&q.owner)
+                    .is_none_or(|pause| now >= pause.next)
+            {
                 self.attempts.insert(q.owner.clone(), now);
                 owners.push(q.owner.clone());
             }
@@ -139,8 +158,20 @@ impl Review {
         self.sent.insert(owner.into(), now);
     }
 
-    pub(crate) fn unbound(&mut self, owner: &str) {
+    pub(crate) fn unbound(&mut self, owner: &str, now: i64) -> bool {
         self.attempts.remove(owner);
+        let delay = self.missing.get(owner).map_or(RETRY, |pause| {
+            pause.delay.saturating_mul(2).clamp(RETRY, DAY)
+        });
+        let pause = Pause {
+            delay,
+            next: now.saturating_add(delay),
+        };
+        self.missing.insert(owner.into(), pause).is_none()
+    }
+
+    pub(crate) fn rebound(&mut self, owner: &str) -> bool {
+        self.missing.remove(owner).is_some()
     }
 
     pub(crate) fn failed(&mut self, owner: &str) {
