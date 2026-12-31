@@ -35,6 +35,5 @@ const emit = defineEmits<{ pick: [] }>();
       <span class="line-clamp-2">{{ title }}</span>
     </template>
     <template v-if="$slots.text" #text><slot name="text" /></template>
-    <template v-if="$slots.default" #footer><slot /></template>
   </k-list-item>
 </template>
