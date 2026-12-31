@@ -1,12 +1,13 @@
 import App from "#app/App.vue";
 import { fakeMac, signedIn, signedOut } from "#test/fakeMac.ts";
 import { FakeStream, fakeStreams } from "#test/fakeStream.ts";
+import { full } from "#test/todo/sample.ts";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
 const CHECK = "/api/session";
-const list = { captured_utc: 0, merges: [{}], questions: [{}], stuck: [], omitted: 99 };
+const list = { ...full, omitted: 99 };
 
 enableAutoUnmount(afterEach);
 afterEach(() => vi.restoreAllMocks());
