@@ -172,5 +172,6 @@ fn failing_checks_appear_in_the_selected_detail() {
 fn empty_list_with_failed_sources_is_unavailable() {
     let mut snap = empty(1);
     snap.failures = vec![("PR owners", 1)];
+    assert!(fragment(&snap).contains("Partial data"));
     assert!(fragment(&snap).contains("Pull requests unavailable"));
 }
