@@ -85,7 +85,7 @@ export const githubLineGap = (page: Page) =>
     return Math.abs(label.top + label.height / 2 - (link.top + link.height / 2));
   });
 
-/** The brightness from 0 to 1 of the painted background behind each large part, and of its text. */
+/** The brightness from 0 to 1 of each large part's background color, and of each h2's text color. */
 export const brightness = (page: Page) =>
   page.evaluate(() => {
     const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
@@ -155,7 +155,7 @@ async function pixelsOf(page: Page, element: Locator) {
   }, picture.toString("base64"));
 }
 
-/** Returns the contrast in the drawn pixels of the element between its text and its background. */
+/** Returns the highest contrast of any drawn pixel against the element's most frequent luminance. */
 export async function drawnContrast(page: Page, element: Locator) {
   const parts = await pixelsOf(page, element);
   const counts = new Map<number, number>();

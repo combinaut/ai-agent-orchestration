@@ -1,45 +1,15 @@
-import App from "#app/App.vue";
-import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
-import { fakeMac, signedIn } from "#test/fakeMac.ts";
-import { FakeStream, fakeStreams } from "#test/fakeStream.ts";
+import { FakeStream } from "#test/fakeStream.ts";
 import { approved, failing, full, threads } from "#test/prs/sample.ts";
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { openFeed } from "#test/selection.ts";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
 enableAutoUnmount(afterEach);
 afterEach(() => vi.unstubAllGlobals());
 
-async function open(wide: boolean, sendInitial = true) {
-  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: wide }));
-  fakeMac({ "/api/session": [signedIn(), signedIn()] });
-  const newest = fakeStreams();
-  const app = mount(App);
-  await flushPromises();
-
-  const prsTab = app.findAll("nav button")[2];
-  await prsTab?.trigger("click");
-  await flushPromises();
-
-  async function send(list: PrsSnapshot) {
-    newest().send("prs", list);
-    await flushPromises();
-  }
-
-  if (sendInitial) {
-    await send(full);
-  }
-
-  return {
-    app,
-    newest,
-    send,
-    pick: (row: number) => app.findAll(".kit-row button")[row]?.trigger("click"),
-    marked: () => app.findAll('.kit-row [aria-current="true"]').map((row) => row.text()),
-    detail: () => app.find("section h2").text(),
-    sheet: () => app.find("[role=dialog]"),
-  };
-}
+const open = (wide: boolean, sendInitial = true) =>
+  openFeed("prs", wide, sendInitial ? full : undefined);
 
 test("a wide page shows the first PR, keeps the picked one and falls back when it is gone", async () => {
   const page = await open(true);

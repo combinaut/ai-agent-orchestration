@@ -10,6 +10,7 @@ export type DataMode = "full" | "failed" | "long";
 
 export const LONG_TITLE = "Keep every word of this title ".repeat(6).slice(0, 160);
 const long = (letters: number) => "w".repeat(letters);
+export const LONG_OWNER = long(48);
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFile(new URL(path, root), "utf8");
@@ -52,7 +53,8 @@ function longSnapshots(now: number) {
     owner: long(48),
   }));
   const [architect, ...others] = fullAgents.others;
-  const named = { ...architect, ...fullAgents.groups[0]?.workers[0], owner_name: long(48) };
+  const worker = fullAgents.groups[0]?.workers[0];
+  const named = { ...architect, ...worker, id: architect?.id, owner_name: LONG_OWNER };
 
   return {
     todo: {

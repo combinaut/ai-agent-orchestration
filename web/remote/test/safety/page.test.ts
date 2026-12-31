@@ -26,6 +26,11 @@ async function open(wide: boolean, replies: Parameters<typeof fakeMac>[0]) {
     newest,
     goTab,
     pick: (row: number) => app.findAll(".kit-row button")[row]?.trigger("click"),
+    rows: () =>
+      app
+        .findAll(".kit-row")
+        .map((row) => row.text())
+        .join(),
     detail: () => app.find("section h2").text(),
     sheet: () => app.find("[role=dialog]"),
   };
@@ -69,7 +74,7 @@ test("Safety still loads independently when the live stream is down", async () =
   assert.doesNotMatch(page.app.text(), /Reconnecting…/);
 });
 
-test("a disappearing device closes the sheet on narrow and falls back to overview on wide", async () => {
+test("a gone device leaves the list, and a tab return resets the selection", async () => {
   const onlyPhone = { ...full, devices: [phone] };
   const narrow = await open(false, { "/api/safety": [json(full), json(onlyPhone)] });
   await narrow.goTab(4);
@@ -79,6 +84,7 @@ test("a disappearing device closes the sheet on narrow and falls back to overvie
 
   await narrow.goTab(0);
   await narrow.goTab(4);
+  assert.doesNotMatch(narrow.rows(), /Studio iPad/);
   assert.notEqual(narrow.sheet().attributes("inert"), undefined);
 
   const wide = await open(true, {
@@ -93,5 +99,6 @@ test("a disappearing device closes the sheet on narrow and falls back to overvie
 
   await wide.goTab(0);
   await wide.goTab(4);
+  assert.doesNotMatch(wide.rows(), /Studio iPad/);
   assert.equal(wide.detail(), "Safety overview");
 });

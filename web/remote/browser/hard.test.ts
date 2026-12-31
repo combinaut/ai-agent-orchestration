@@ -1,6 +1,6 @@
 import { cutOff, drawnContrast, hiddenTabs, underInset } from "#browser/looks.ts";
 import { LOOKS, onPhone, type Setting } from "#browser/phone.ts";
-import { LONG_TITLE } from "#browser/server.ts";
+import { LONG_OWNER, LONG_TITLE } from "#browser/server.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
@@ -83,6 +83,11 @@ async function readLongDetails(page: Page) {
 async function findsNoCut(page: Page, tab: string) {
   await button(page, tab).click();
   await page.locator(".kit-row button").last().click();
+  if (tab === "Agents") {
+    const detail = await page.getByRole("dialog").innerText();
+    assert.ok(detail.includes(LONG_OWNER), "long owner");
+  }
+
   assert.deepEqual(await cutOff(page), [], tab);
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
   await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
