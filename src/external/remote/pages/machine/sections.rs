@@ -70,7 +70,13 @@ pub(super) fn watcher_section(health: &WatcherHealth, stale: bool) -> Html {
         h3 { "Background watchers" }
         article class=(class) {
             @match health {
-                WatcherHealth::Unavailable => {p class="tag" {span{"No watcher readings yet."}}}WatcherHealth::Fresh if stale => {p class="tag"{span{"Last known fresh"}}} WatcherHealth::Fresh => {
+                WatcherHealth::Unavailable => {
+                    p class="tag" { span { "No watcher readings yet." } }
+                }
+                WatcherHealth::Fresh if stale => {
+                    p class="tag" { span { "Last known fresh" } }
+                }
+                WatcherHealth::Fresh => {
                     p class="tag" { i class="g" aria-hidden="true" {} span { "All fresh" } }
                 }
                 WatcherHealth::Disabled => {

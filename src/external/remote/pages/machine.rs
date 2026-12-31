@@ -13,23 +13,26 @@ pub(crate) const MAX_MACHINE_FRAGMENT_BYTES: usize = 6_144;
 
 fn header_html(snap: &MachineSnapshot) -> Html {
     html! {
-            header {
-                h1 { "Machine" }
-                p aria-live="polite" {
-                    @match snap.status {
-                        MachineStatus::Live if !snap.failures.is_empty()=>{"Partial data · " (time_tag(snap.captured_utc))}
-    MachineStatus::Live => { "Updated " (time_tag(snap.captured_utc)) }
-                        MachineStatus::Stale { last_ok_utc } => {
-                            "Last updated " (time_tag(last_ok_utc))
-                        }
-                        MachineStatus::Unavailable { since_utc } => {
-                            "Unavailable since " (time_tag(since_utc))
-                        }
+        header {
+            h1 { "Machine" }
+            p aria-live="polite" {
+                @match snap.status {
+                    MachineStatus::Live if !snap.failures.is_empty() => {
+                        "Partial data · " (time_tag(snap.captured_utc))
+                    }
+                    MachineStatus::Live => { "Updated " (time_tag(snap.captured_utc)) }
+                    MachineStatus::Stale { last_ok_utc } => {
+                        "Last updated " (time_tag(last_ok_utc))
+                    }
+                    MachineStatus::Unavailable { since_utc } => {
+                        "Unavailable since " (time_tag(since_utc))
                     }
                 }
             }
-            (banner_html(snap.status)) (super::failures(&snap.failures))
         }
+        (banner_html(snap.status))
+        (super::failures(&snap.failures))
+    }
 }
 
 fn banner_html(status: MachineStatus) -> Html {

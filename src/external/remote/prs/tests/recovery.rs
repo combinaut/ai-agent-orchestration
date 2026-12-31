@@ -28,15 +28,7 @@ fn mismatched_gate_head_never_earns_a_check() {
     let (root, paths) = setup_home();
     let head = "b".repeat(40);
     write_gate(root.path(), "example/shop", 2, &head, "other", true);
-    let dir = records::dir_in(
-        root.path(),
-        &Pr {
-            repo: "example/shop".into(),
-            number: 2,
-        },
-        &head,
-    )
-    .unwrap();
+    let dir = gate_dir(root.path(), &head);
     write_json(
         &dir.join("defend.json"),
         &json!({"kind":"codex","session":"a","head":"a".repeat(40)}),
@@ -62,15 +54,7 @@ fn mismatched_gate_head_never_earns_a_check() {
 fn review_and_defense_fail_independently_on_the_same_head() {
     let (root, paths) = setup_home();
     let head = "c".repeat(40);
-    let dir = records::dir_in(
-        root.path(),
-        &Pr {
-            repo: "example/shop".into(),
-            number: 2,
-        },
-        &head,
-    )
-    .unwrap();
+    let dir = gate_dir(root.path(), &head);
     write_pulls(
         &paths,
         &json!({"before":{"prs":{"example/shop#2":{"title":"Ship","head":head,"base":"main","lines":{}}}}}),
@@ -84,7 +68,7 @@ fn review_and_defense_fail_independently_on_the_same_head() {
             crate::external::remote::clock::since_1970(),
         )
     };
-    assert!(poll().failures.is_empty());
+    assert_eq!(poll().failures, vec![]);
     for file in ["reviews/PRR_1.json", "author.json", "defend.json"] {
         write_gate(root.path(), "example/shop", 2, &head, "other", true);
         let snap = poll();
@@ -101,15 +85,7 @@ fn review_and_defense_fail_independently_on_the_same_head() {
 fn review_head_and_author_head_match_the_pull() {
     let (root, paths) = setup_home();
     let head = "d".repeat(40);
-    let dir = records::dir_in(
-        root.path(),
-        &Pr {
-            repo: "example/shop".into(),
-            number: 2,
-        },
-        &head,
-    )
-    .unwrap();
+    let dir = gate_dir(root.path(), &head);
     write_pulls(
         &paths,
         &json!({"before":{"prs":{"example/shop#2":{"title":"Ship","head":head,"base":"main","lines":{}}}}}),
@@ -129,4 +105,16 @@ fn review_head_and_author_head_match_the_pull() {
         );
         assert_eq!(snap.items[0].gate.label(), "Defense ✓");
     }
+}
+
+fn gate_dir(home: &Path, head: &str) -> std::path::PathBuf {
+    records::dir_in(
+        home,
+        &Pr {
+            repo: "example/shop".into(),
+            number: 2,
+        },
+        head,
+    )
+    .unwrap()
 }

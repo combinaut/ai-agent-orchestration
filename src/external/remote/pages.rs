@@ -149,9 +149,9 @@ mod tests;
 
 fn failures(rows: &[(&str, u64)]) -> Html {
     html! {
-    @for (name,since) in rows{
-    p class="banner" role="status"{(name) " unavailable since " (agents::time_tag(*since))}
-    }
+        @for (name, since) in rows {
+            p class="banner" role="alert" { (name) " unavailable since " (agents::time_tag(*since)) }
+        }
     }
 }
 
