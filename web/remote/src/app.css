@@ -3,4 +3,5 @@
 @import "./kit/kit.css";
 @import "./agents/agents.css";
 @import "./machine/machine.css";
+@import "./safety/safety.css";
 @custom-variant dark (@media (prefers-color-scheme: dark));

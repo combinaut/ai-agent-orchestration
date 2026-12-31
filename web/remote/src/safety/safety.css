@@ -1,0 +1,17 @@
+@layer components {
+  .safety-err {
+    @apply bg-[#fdecec] text-[#9f121f] dark:bg-[#2f1517] dark:text-[#ff8a84];
+  }
+
+  .safety-code {
+    @apply inline-block rounded-md bg-black/10 px-1.5 py-0.5 font-mono text-[13px] wrap-anywhere text-black dark:bg-white/15 dark:text-white;
+  }
+
+  .safety-dot {
+    @apply inline-block size-2.5 flex-none rounded-full;
+  }
+
+  .safety-dot-ok {
+    background: light-dark(#34c759, #30d158);
+  }
+}

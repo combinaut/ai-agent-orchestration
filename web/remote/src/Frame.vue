@@ -3,7 +3,6 @@ import AgentsDetail from "#app/agents/AgentsDetail.vue";
 import AgentsList from "#app/agents/AgentsList.vue";
 import { emptyTitle as agentsEmptyTitle, rowsOf as agentRowsOf } from "#app/agents/words.ts";
 import KitDetail from "#app/kit/KitDetail.vue";
-import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitScreen from "#app/kit/KitScreen.vue";
 import KitSheet from "#app/kit/KitSheet.vue";
 import KitSplit from "#app/kit/KitSplit.vue";
@@ -18,12 +17,15 @@ import { emptyTitle as machineEmptyTitle, itemsOf as machineItemsOf } from "#app
 import PrsDetail from "#app/prs/PrsDetail.vue";
 import PrsList from "#app/prs/PrsList.vue";
 import { emptyTitle as prsEmptyTitle } from "#app/prs/words.ts";
+import SafetyDetail from "#app/safety/SafetyDetail.vue";
+import SafetyList from "#app/safety/SafetyList.vue";
+import { useSafety } from "#app/safety/useSafety.ts";
+import { detailTitle as safetyDetailTitle, itemsOf as safetyItemsOf } from "#app/safety/words.ts";
 import type { Session } from "#app/session/Session.ts";
-import SignOut from "#app/session/SignOut.vue";
 import TodoDetail from "#app/todo/TodoDetail.vue";
 import TodoList from "#app/todo/TodoList.vue";
 import { emptyTitle as todoEmptyTitle, itemsOf, openCount } from "#app/todo/words.ts";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 
 const { session, live } = defineProps<{ session: Session; live: Live }>();
 const { pause } = live;
@@ -50,6 +52,16 @@ const dataFrom = computed(() =>
 const label = computed(() => TABS.find((tab) => tab.name === active.value)?.label ?? "");
 
 const wide = useWide();
+const safety = useSafety(session);
+
+watch(active, (next) => {
+  if (next === "safety") {
+    void safety.load();
+  } else {
+    safety.stop();
+  }
+});
+
 const todoPick = useSelection(() =>
   active.value === "todo" && todo.value ? itemsOf(todo.value) : [],
 );
@@ -60,6 +72,9 @@ const prPick = useSelection(() => (active.value === "prs" && prs.value ? prs.val
 const machinePick = useSelection(() =>
   active.value === "machine" && machine.value ? machineItemsOf(machine.value) : [],
 );
+const safetyPick = useSelection(() =>
+  active.value === "safety" ? safetyItemsOf(safety.state.value) : [],
+);
 
 const sheetTitle = computed(() => {
   const titles = {
@@ -67,7 +82,7 @@ const sheetTitle = computed(() => {
     agents: agentPick.picked.value?.name,
     prs: prPick.picked.value?.title,
     machine: machinePick.picked.value?.title,
-    safety: undefined,
+    safety: safetyPick.picked.value?.title,
   };
 
   return titles[active.value];
@@ -78,6 +93,7 @@ function closeSheet() {
   agentPick.pick();
   prPick.pick();
   machinePick.pick();
+  safetyPick.pick();
 }
 </script>
 
@@ -92,8 +108,19 @@ function closeSheet() {
         <kit-split :label="label" detail-label="Selected item">
           <template #list>
             <kit-screen :key="active" :title="label">
-              <live-pause v-if="pause" :pause="pause" :data-from="dataFrom" />
-              <sign-out v-if="active === 'safety'" :session="session" />
+              <live-pause
+                v-if="pause && active !== 'safety'"
+                :pause="pause"
+                :data-from="dataFrom"
+              />
+              <safety-list
+                v-if="active === 'safety'"
+                :state="safety.state.value"
+                :session="session"
+                :selected="wide ? safetyPick.picked.value?.id : undefined"
+                @pick="safetyPick.pick"
+                @reload="safety.load"
+              />
               <template v-else-if="active === 'todo'">
                 <todo-list
                   v-if="todo"
@@ -121,7 +148,7 @@ function closeSheet() {
                   @pick="prPick.pick"
                 />
               </template>
-              <template v-else-if="active === 'machine'">
+              <template v-else>
                 <machine-list
                   v-if="machine"
                   :list="machine"
@@ -130,7 +157,6 @@ function closeSheet() {
                   @pick="machinePick.pick"
                 />
               </template>
-              <kit-empty v-else title="This screen is not here yet" />
             </kit-screen>
           </template>
           <template #tabs>
@@ -181,10 +207,20 @@ function closeSheet() {
                 :paused="pause !== undefined"
               />
             </kit-detail>
+            <kit-detail
+              v-else-if="active === 'safety'"
+              :title="safetyDetailTitle(safety.state.value, safetyPick.picked.value)"
+            >
+              <safety-detail :state="safety.state.value" :item="safetyPick.picked.value" />
+            </kit-detail>
           </template>
         </kit-split>
       </template>
-      <live-pause v-if="pause && sheetTitle !== undefined" :pause="pause" :data-from="dataFrom" />
+      <live-pause
+        v-if="pause && active !== 'safety' && sheetTitle !== undefined"
+        :pause="pause"
+        :data-from="dataFrom"
+      />
       <todo-detail
         v-if="active === 'todo' && todo && todoPick.picked.value"
         :list="todo"
@@ -207,6 +243,11 @@ function closeSheet() {
         :list="machine"
         :item="machinePick.picked.value"
         :paused="pause !== undefined"
+      />
+      <safety-detail
+        v-else-if="active === 'safety' && safetyPick.picked.value"
+        :state="safety.state.value"
+        :item="safetyPick.picked.value"
       />
     </kit-sheet>
   </div>
