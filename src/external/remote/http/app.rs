@@ -41,8 +41,8 @@ fn collect_all(readings: &mut Readings, now_utc: u64, include_medium: bool) -> C
     let config = values
         .as_ref()
         .and_then(|v| Some((v, NameFormat::settings(v).ok()?)));
-    let (agents, raw) = collect_agents(config.as_ref().map(|(v, _)| *v), now_utc);
     let settings = config.as_ref().map(|(v, _)| *v);
+    let (agents, raw) = collect_agents(settings, now_utc);
     let todo = readings.todo.collect(&paths, config, raw, now_utc);
     let settings = settings.ok_or_else(|| readings.todo.settings_error(now_utc));
     let prs = include_medium.then(|| {

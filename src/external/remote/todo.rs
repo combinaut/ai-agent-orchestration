@@ -49,10 +49,17 @@ impl Readings {
     }
 
     pub(super) fn resolve_owners(&self, snap: &mut crate::domain::remote::prs::PrsSnapshot) {
-        let roster = self.roster.agents.last();
-        for item in &mut snap.items {
-            let label = roster.and_then(|panes| panes.owners.get(&item.owner));
-            item.owner = label.cloned().unwrap_or_default();
+        let roster = &self.roster.agents;
+        if snap.items.iter().any(|item| !item.owner.is_empty())
+            && let Reading::Stale { since, .. } | Reading::Unavailable(since) = roster
+        {
+            snap.failures.push(("PR owners", *since));
+        }
+        for item in snap.items.iter_mut().filter(|item| !item.owner.is_empty()) {
+            let label = roster
+                .last()
+                .and_then(|panes| panes.owners.get(&item.owner));
+            item.owner = label.cloned().unwrap_or_else(|| "Owner unavailable".into());
         }
     }
 }

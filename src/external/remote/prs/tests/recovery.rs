@@ -118,3 +118,38 @@ fn gate_dir(home: &Path, head: &str) -> std::path::PathBuf {
     )
     .unwrap()
 }
+
+#[test]
+fn owners_follow_the_same_roster_through_herdr_outages() {
+    use crate::{
+        domain::{agents::name_format::NameFormat, remote::agents::Names},
+        external::remote::todo,
+    };
+    let (_root, paths) = setup_home();
+    write_pulls(
+        &paths,
+        &json!({"before":{"prs":{"example/shop#2":{"title":"Ship","owner":"w1","head":"a".repeat(40),"base":"main","lines":{}}}}}),
+        true,
+    );
+    let values = Values::default();
+    let mut roster = todo::Readings::default();
+    let mut live = todo::Live::read(&paths, &mut []).unwrap();
+    let mut names = Names::default();
+    names.owners.insert("w1".into(), "fix/reader".into());
+    live.resolve(names);
+    let mut poll = |input, now| {
+        roster.collect(&paths, Some((&values, NameFormat::default())), input, now);
+        let mut snap = Readings::default().collect(
+            &paths,
+            &values,
+            crate::external::remote::clock::since_1970(),
+        );
+        roster.resolve_owners(&mut snap);
+        snap
+    };
+    assert_eq!(poll(None, 1).items[0].owner, "Owner unavailable");
+    assert_eq!(poll(Some(live), 2).items[0].owner, "fix/reader");
+    let stale = poll(None, 3);
+    assert_eq!(stale.items[0].owner, "fix/reader");
+    assert!(stale.failures.contains(&("PR owners", 3)));
+}
