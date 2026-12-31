@@ -2,6 +2,7 @@
 import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitList from "#app/kit/KitList.vue";
 import KitSource from "#app/kit/KitSource.vue";
+import { atLastUpdate } from "#app/kit/time.ts";
 import KitTime from "#app/kit/KitTime.vue";
 import MachineBar from "#app/machine/MachineBar.vue";
 import { activeRunsText, isStale, watcherDot, watcherText } from "#app/machine/words.ts";
@@ -18,6 +19,9 @@ const emit = defineEmits<{ pick: [id: string] }>();
 
 const stale = computed(() => paused || isStale(list));
 const unavailable = computed(() => list.status.kind === "Unavailable");
+const noUsage = computed(() =>
+  paused ? atLastUpdate("No providers enabled", list.captured_utc) : "No providers enabled.",
+);
 const runs = computed(() => activeRunsText(list));
 const dot = computed(() => watcherDot(list.watchers, stale.value));
 const summaryPrefix = computed(() => (list.failures.length > 0 ? "Partial data Â· " : "Updated "));
@@ -73,7 +77,7 @@ const summaryPrefix = computed(() => (list.failures.length > 0 ? "Partial data Â
     <template v-else>
       <k-block-title component="h2">AI usage</k-block-title>
       <k-block strong inset>
-        <p class="kit-soft">No providers enabled.</p>
+        <p class="kit-soft">{{ noUsage }}</p>
       </k-block>
     </template>
 

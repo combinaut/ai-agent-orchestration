@@ -1,3 +1,4 @@
+import { atLastUpdate } from "#app/kit/time.ts";
 import type { AgentGroup } from "#app/types/AgentGroup.ts";
 import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
@@ -98,14 +99,14 @@ export function updatedOf(list: AgentsSnapshot): number | undefined {
   }
 }
 
-export function emptyTitle(list: AgentsSnapshot): string | undefined {
+export function emptyTitle(list: AgentsSnapshot, paused = false): string | undefined {
   if (rowsOf(list).length > 0 || list.omitted > 0) {
     return undefined;
   }
 
   switch (list.status.kind) {
     case "Live": {
-      return "No agents running";
+      return paused ? atLastUpdate("No agents running", list.captured_utc) : "No agents running";
     }
     case "Stale":
     case "Unavailable": {

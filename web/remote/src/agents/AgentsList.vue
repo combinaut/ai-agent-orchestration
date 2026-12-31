@@ -16,7 +16,7 @@ const { list, paused } = defineProps<{
 const emit = defineEmits<{ pick: [id: string] }>();
 
 const stale = computed(() => paused || isStale(list));
-const empty = computed(() => emptyTitle(list));
+const empty = computed(() => emptyTitle(list, paused));
 const groups = computed(() => list.groups.map(groupRows).filter((rows) => rows.length > 0));
 </script>
 

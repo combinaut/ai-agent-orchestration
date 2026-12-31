@@ -16,6 +16,11 @@ const forgetCode = () => {
   code.value = "";
 };
 
+function switchForm() {
+  forgetCode();
+  pairing.value = !pairing.value;
+}
+
 const {
   busy: signingIn,
   error: signInError,
@@ -56,7 +61,7 @@ const {
         type="button"
         class="kit-link min-h-11 self-center px-3"
         :disabled="creating || signingIn"
-        @click="pairing = !pairing"
+        @click="switchForm"
       >
         {{ pairing ? "Back to sign in" : "Pair this device" }}
       </button>

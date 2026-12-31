@@ -1,3 +1,4 @@
+import { atLastUpdate } from "#app/kit/time.ts";
 import type { PrGate } from "#app/types/PrGate.ts";
 import type { PrItem } from "#app/types/PrItem.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
@@ -62,7 +63,7 @@ export function updatedOf(list: PrsSnapshot): number | undefined {
   }
 }
 
-export function emptyTitle(list: PrsSnapshot): string | undefined {
+export function emptyTitle(list: PrsSnapshot, paused = false): string | undefined {
   switch (list.status.kind) {
     case "Unconfigured": {
       return "Pull requests not set up";
@@ -74,19 +75,23 @@ export function emptyTitle(list: PrsSnapshot): string | undefined {
       return list.items.length === 0 ? "Pull requests unavailable" : undefined;
     }
     case "Live": {
-      return liveEmptyTitle(list);
+      return liveEmptyTitle(list, paused);
     }
   }
 }
 
-function liveEmptyTitle(list: PrsSnapshot): string | undefined {
+function liveEmptyTitle(list: PrsSnapshot, paused: boolean): string | undefined {
   if (list.items.length > 0 || list.omitted > 0) {
     return undefined;
   }
 
-  return list.unreadable === 0 && list.failures.length === 0
-    ? "No open pull requests"
-    : "Pull requests unavailable";
+  if (list.unreadable > 0 || list.failures.length > 0) {
+    return "Pull requests unavailable";
+  }
+
+  return paused
+    ? atLastUpdate("No open pull requests", list.captured_utc)
+    : "No open pull requests";
 }
 
 export function emptyText(list: PrsSnapshot): string {

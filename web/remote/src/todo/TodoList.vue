@@ -12,7 +12,7 @@ const { list, paused } = defineProps<{ list: TodoSnapshot; selected?: string; pa
 const emit = defineEmits<{ pick: [id: string] }>();
 
 const stale = computed(() => paused || isStale(list));
-const empty = computed(() => emptyTitle(list));
+const empty = computed(() => emptyTitle(list, paused));
 const summary = computed(() => {
   if (list.failures.length > 0) {
     return "Partial data · ";

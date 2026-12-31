@@ -82,7 +82,9 @@ test("connecting ends after 8 seconds, also while the browser tries again by its
   first.fail(FakeStream.CONNECTING);
   assert.equal(live.pause.value?.text, "Reconnecting…");
 
-  await wait(3_000);
+  await wait(2_999);
+  assert.equal(live.pause.value?.text, "Reconnecting…");
+  await wait(1);
   assert.equal(first.readyState, FakeStream.CLOSED);
   assert.match(live.pause.value?.text ?? "", /^Live updates timed out while connecting\./);
 });

@@ -75,6 +75,16 @@ test("pairing makes a passkey, forgets the code and goes to the sign-in", async 
   assert.equal(page.app.find("nav").exists(), false);
 });
 
+test("going back to the sign-in forgets the code", async () => {
+  const page = await open({ [CHECK]: [signedOut()] });
+
+  await page.press("Pair this device");
+  await page.app.find("input").setValue("ABCD1234");
+  await page.press("Back to sign in");
+  await page.press("Pair this device");
+  assert.equal(page.app.find("input").element.value, "");
+});
+
 test("a wrong code stays in the field, a used one does not", async () => {
   const wrong = await open({ [CHECK]: [signedOut()], "/auth": [json(null, 403)] });
   await typeCode(wrong);

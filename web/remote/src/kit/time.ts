@@ -14,3 +14,7 @@ export function timeText(utc: number, now = new Date()): string {
 
   return format.format(date);
 }
+
+/** What an empty screen says while live updates are paused. */
+export const atLastUpdate = (title: string, utc: number) =>
+  `${title} · last update ${timeText(utc)}`;

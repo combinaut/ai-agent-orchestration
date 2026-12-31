@@ -166,7 +166,9 @@ function closeSheet() {
             <kit-detail
               v-if="active === 'todo' && todo"
               :title="
-                todoPick.pickedOrFirst.value?.title ?? todoEmptyTitle(todo) ?? 'Select an item'
+                todoPick.pickedOrFirst.value?.title ??
+                todoEmptyTitle(todo, pause !== undefined) ??
+                'Select an item'
               "
             >
               <todo-detail :list="todo" :item="todoPick.pickedOrFirst.value" />
@@ -174,7 +176,9 @@ function closeSheet() {
             <kit-detail
               v-else-if="active === 'agents' && agents"
               :title="
-                agentPick.pickedOrFirst.value?.name ?? agentsEmptyTitle(agents) ?? 'Select an agent'
+                agentPick.pickedOrFirst.value?.name ??
+                agentsEmptyTitle(agents, pause !== undefined) ??
+                'Select an agent'
               "
             >
               <agents-detail
@@ -186,7 +190,9 @@ function closeSheet() {
             <kit-detail
               v-else-if="active === 'prs' && prs"
               :title="
-                prPick.pickedOrFirst.value?.title ?? prsEmptyTitle(prs) ?? 'Select a pull request'
+                prPick.pickedOrFirst.value?.title ??
+                prsEmptyTitle(prs, pause !== undefined) ??
+                'Select a pull request'
               "
             >
               <prs-detail

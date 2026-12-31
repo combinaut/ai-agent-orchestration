@@ -23,7 +23,7 @@ const emit = defineEmits<{ pick: [id: string] }>();
 
 const fresh = computed(() => isFresh(list, paused));
 const stale = computed(() => !fresh.value);
-const empty = computed(() => emptyTitle(list));
+const empty = computed(() => emptyTitle(list, paused));
 const count = computed(() => totalCount(list));
 const showNote = computed(() => list.status.kind === "Live" || list.status.kind === "Stale");
 const livePrefix = computed(() => {

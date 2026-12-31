@@ -1,3 +1,4 @@
+import { atLastUpdate } from "#app/kit/time.ts";
 import type { StuckReason } from "#app/types/StuckReason.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoKind } from "#app/types/TodoKind.ts";
@@ -100,10 +101,16 @@ export const openCount = (list: TodoSnapshot) => itemsOf(list).length + list.omi
 export const isStale = ({ status, failures }: TodoSnapshot) =>
   status.kind !== "Live" || failures.length > 0;
 
-export function emptyTitle(list: TodoSnapshot): string | undefined {
+export function emptyTitle(list: TodoSnapshot, paused = false): string | undefined {
   if (openCount(list) > 0) {
     return undefined;
   }
 
-  return isStale(list) ? "To-do list unavailable" : "Nothing needs you right now";
+  if (isStale(list)) {
+    return "To-do list unavailable";
+  }
+
+  return paused
+    ? atLastUpdate("Nothing needed you", list.captured_utc)
+    : "Nothing needs you right now";
 }
