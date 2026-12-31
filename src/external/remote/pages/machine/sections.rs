@@ -17,13 +17,7 @@ pub(super) fn usage_section(rows: &[UsageRow], stale: bool) -> Html {
                         }
                         (bar_html(row.bar))
                         p class="s" {
-                            (row.pace_text)
-                            @if let Some(ts) = row.reset_utc {
-                                " · Resets " (time_tag(ts))
-                            }
-                        }
-                        @if let Some(ts) = row.avoided_until_utc {
-                            p class="s" { "Avoiding until " (time_tag(ts)) }
+                            (usage_text(row))
                         }
                     }
                 }
@@ -69,30 +63,37 @@ pub(super) fn watcher_section(health: &WatcherHealth, stale: bool) -> Html {
     html! {
         h3 { "Background watchers" }
         article class=(class) {
-            @match health {
-                WatcherHealth::Unavailable => {
-                    p class="tag" { span { "No watcher readings yet." } }
+            p class="tag" {
+                @match health {
+                    WatcherHealth::Fresh if !stale => { i class="g" aria-hidden="true" {} }
+                    WatcherHealth::Disabled => { i aria-hidden="true" {} }
+                    WatcherHealth::Stale(_) => { i class="o" aria-hidden="true" {} }
+                    WatcherHealth::Fresh | WatcherHealth::Unavailable => {}
                 }
-                WatcherHealth::Fresh if stale => {
-                    p class="tag" { span { "Last known fresh" } }
-                }
-                WatcherHealth::Fresh => {
-                    p class="tag" { i class="g" aria-hidden="true" {} span { "All fresh" } }
-                }
-                WatcherHealth::Disabled => {
-                    p class="tag" { i aria-hidden="true" {} span { "Watchers disabled" } }
-                }
-                WatcherHealth::Stale(names) => {
-                    p class="tag" {
-                        i class="o" aria-hidden="true" {}
-                        span {
-                            @if names.is_empty() { "Some watchers stale" }
-                            @else { "Stale: " (names.join(", ")) }
-                        }
-                    }
-                    p class="s" { "Run orch doctor on the Mac." }
-                }
+                span { (watcher_text(health, stale)) }
+            }
+            @if matches!(health, WatcherHealth::Stale(_)) {
+                p class="s" { "Run orch doctor on the Mac." }
             }
         }
+    }
+}
+
+pub(super) fn usage_text(row: &UsageRow) -> Html {
+    html! {
+        (row.pace_text)
+        @if let Some(ts) = row.reset_utc { " · Resets " (time_tag(ts)) }
+        @if let Some(ts) = row.avoided_until_utc { " · Avoiding until " (time_tag(ts)) }
+    }
+}
+
+pub(super) fn watcher_text(health: &WatcherHealth, stale: bool) -> String {
+    match health {
+        WatcherHealth::Unavailable => "No watcher readings yet.".into(),
+        WatcherHealth::Fresh if stale => "Last known fresh".into(),
+        WatcherHealth::Fresh => "All fresh".into(),
+        WatcherHealth::Disabled => "Watchers disabled".into(),
+        WatcherHealth::Stale(names) if names.is_empty() => "Some watchers stale".into(),
+        WatcherHealth::Stale(names) => format!("Stale: {}", names.join(", ")),
     }
 }

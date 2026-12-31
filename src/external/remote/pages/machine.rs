@@ -91,7 +91,7 @@ pub(crate) fn fragment(snap: &MachineSnapshot) -> String {
         if rendered.len() <= MAX_MACHINE_FRAGMENT_BYTES || max_slots == 0 {
             return rendered;
         }
-        max_slots = (max_slots / 2).min(max_slots.saturating_sub(1));
+        max_slots /= 2;
     }
 }
 

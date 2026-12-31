@@ -23,6 +23,7 @@ fn each_configured_watcher_contributes_to_freshness() {
     for name in names {
         fs::write(dir.join(format!("{name}.heartbeat")), "").unwrap();
     }
+    check_clock(&paths, &cfg);
     for name in names {
         let path = dir.join(format!("{name}.heartbeat"));
         assert_eq!(poll(), WatcherHealth::Fresh);
@@ -34,7 +35,7 @@ fn each_configured_watcher_contributes_to_freshness() {
 }
 
 #[test]
-fn missing_usage_and_slots_are_quiet_only_before_first_read() {
+fn missing_slots_are_empty_and_missing_usage_retains_the_last_reading() {
     let (_root, paths) = setup_home();
     let cfg = test_values();
     let file = paths.claude.usage_dir().join("usage-cache.json");
@@ -61,5 +62,47 @@ fn missing_usage_and_slots_are_quiet_only_before_first_read() {
     let gone = poll(1002);
     assert_eq!(gone.usage, loaded.usage);
     assert!(gone.failures.contains(&("AI usage", 1002)));
-    assert!(gone.failures.contains(&("Heavy test runs", 1002)));
+    assert!(!gone.failures.contains(&("Heavy test runs", 1002)));
+}
+
+#[test]
+fn slots_skip_directories() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("folder")).unwrap();
+    assert_eq!(sources::slots(dir.path()), Some(vec![]));
+}
+
+#[test]
+fn slots_skip_dead_processes() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("gone"), i32::MAX.to_string()).unwrap();
+    assert_eq!(sources::slots(dir.path()), Some(vec![]));
+}
+
+fn check_clock(paths: &Paths, cfg: &Values) {
+    let dir = paths.orch.state("watchers");
+    let stamp = crate::external::remote::reading::heartbeat(&dir.join("inbox.heartbeat")).unwrap();
+    assert_ne!(
+        sources::watchers(paths, cfg, stamp - 3600),
+        WatcherHealth::Fresh
+    );
+    assert_eq!(
+        sources::watchers(paths, cfg, stamp - 1),
+        WatcherHealth::Fresh
+    );
+}
+
+#[test]
+fn unreadable_slots_are_unavailable() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("slots");
+    fs::write(&file, "bad").unwrap();
+    assert_eq!(sources::slots(&file), None);
+}
+
+#[test]
+fn hidden_slots_do_not_count() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join(".lock"), std::process::id().to_string()).unwrap();
+    assert_eq!(sources::slots(dir.path()), Some(vec![]));
 }

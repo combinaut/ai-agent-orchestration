@@ -78,3 +78,11 @@ fn stale_transition_preserves_last_ok_and_differs_from_live() {
     assert!(!live.same_view(&stale));
     assert!(stale.is_stale());
 }
+
+#[test]
+fn old_head_approval_is_distinct_even_with_an_approval_line() {
+    assert_eq!(
+        classify(&["APPROVED-OLDHEAD".into(), "APPROVED".into()]),
+        PrState::ApprovedOldHead
+    );
+}

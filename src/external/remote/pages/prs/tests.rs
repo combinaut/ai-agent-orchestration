@@ -31,10 +31,13 @@ fn renders_gate_without_sweep_on_mac_and_includes_quiet_merge_note() {
     .unwrap();
     let html = fragment(&snap);
     assert!(html.contains("id=\"prs-root\""));
-    assert!(html.contains("Gate: Review ✓ · Defense ✓"));
+    assert!(html.contains("Review ✓ · Defense ✓"));
     assert!(!html.contains("sweep on Mac"));
     assert!(html.contains("CI and the sweep are checked again at the merge."));
-    assert!(html.contains("example/shop#214 · Harbor"));
+    assert!(html.contains("example/shop#214"));
+    assert!(html.contains("Harbor"));
+    assert!(!html.contains("Failing: "));
+    assert!(detail_html(&snap).into_string().contains("<dd>lint</dd>"));
     assert!(html.contains("https://github.com/example/shop/pull/214"));
     assert!(!html.contains("<script>alert(1)</script>"));
     assert!(!html.contains("style="));
@@ -62,14 +65,25 @@ fn empty_unavailable_stale_and_unconfigured_are_distinct() {
 }
 
 #[test]
-fn caps_prs_fragment_within_10_kib() {
-    let rows: Vec<RawPr> = (1..=64)
-        .map(|n| sample_raw(n, &"Very long PR title text ".repeat(6)))
+fn all_projected_rows_fit_with_escaped_fields() {
+    let rows: Vec<RawPr> = (1..=65)
+        .map(|n| {
+            let mut row = sample_raw(u64::MAX - n, &"\"".repeat(160));
+            row.repo = format!("a/{}", "b".repeat(254));
+            row.owner = Some("\"".repeat(64));
+            row.base = "\"".repeat(80);
+            row.failures = vec!["\"".repeat(64); 4];
+            row
+        })
         .collect();
+    let full = project(&rows[..64], 1_767_180_000, None).unwrap();
+    assert!(!fragment(&full).contains("not shown"));
     let snap = project(&rows, 1_767_180_000, None).unwrap();
     let html = fragment(&snap);
     assert!(html.len() <= MAX_PRS_FRAGMENT_BYTES, "len={}", html.len());
-    assert!(html.contains("more PRs not shown"));
+    assert_eq!(html.matches("<article ").count(), 64);
+    assert!(html.contains("+1 more PRs not shown"));
+    assert!(html.contains("data-failures="));
 }
 
 #[test]
@@ -119,5 +133,26 @@ fn source_outage_removes_gate_proof_in_both_columns() {
     for html in [fragment(&stale), detail_html(&stale).into_string()] {
         assert!(html.contains("Settings unavailable since"));
         assert!(!html.contains('✓'));
+    }
+}
+
+#[test]
+fn oversized_fragment_reports_the_limit() {
+    let mut snap = project(&[sample_raw(1, "Title")], 1, None).unwrap();
+    snap.items[0].title = "x".repeat(MAX_PRS_FRAGMENT_BYTES);
+    assert!(fragment(&snap).contains("Pull request list too large"));
+}
+
+#[test]
+fn unreadable_rows_do_not_prove_an_empty_list() {
+    let mut snap = empty(1);
+    let before = snap.clone();
+    snap.unreadable = 1;
+    assert!(!snap.same_view(&before));
+    for html in [fragment(&snap), detail_html(&snap).into_string()] {
+        assert!(html.contains("1 unreadable"));
+        assert!(!html.contains("0 open"));
+        assert!(html.contains("Pull requests unavailable"));
+        assert!(!html.contains("No open pull requests"));
     }
 }

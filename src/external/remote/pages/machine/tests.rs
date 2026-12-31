@@ -43,6 +43,7 @@ fn renders_progress_bars_only_with_limits_and_zero_inline_styles() {
     assert!(html.contains("512 MB · warns above 1 GB"));
     assert!(html.contains("<progress class=\"bar\" value=\"50\" max=\"100\">"));
     assert!(html.contains("All fresh"));
+    assert!(!html.contains("Run orch doctor"));
     assert!(!html.contains("style="));
     assert!(html.len() <= MAX_MACHINE_FRAGMENT_BYTES);
     assert_eq!(html.matches("<progress ").count(), 5);
@@ -82,4 +83,31 @@ fn unavailable_and_full_page_render_distinctly_without_buttons() {
     assert!(full.contains("id=\"d\""));
     assert!(full.contains("512 MB · warns above 1 GB"));
     assert!(!full.contains("<button"));
+}
+
+#[test]
+fn usage_dates_and_avoidance_appear_in_both_columns() {
+    let mut snap = sample_snapshot();
+    snap.usage[0].reset_utc = Some(86_400);
+    snap.usage[0].avoided_until_utc = Some(172_800);
+    for html in [detail_html(&snap).into_string(), fragment(&snap)] {
+        assert!(html.contains("Avoiding until"));
+        assert!(html.contains("1970-01-02 00:00 UTC"));
+        assert!(html.contains("1970-01-03 00:00 UTC"));
+    }
+}
+
+#[test]
+fn stale_watchers_have_matching_detail_and_card_labels() {
+    let mut snap = sample_snapshot();
+    for (names, label) in [
+        (vec![], "Some watchers stale"),
+        (vec!["inbox".into()], "Stale: inbox"),
+    ] {
+        snap.watchers = WatcherHealth::Stale(names);
+        let html = fragment(&snap);
+        assert!(html.contains("Run orch doctor"));
+        assert!(html.contains(label));
+        assert!(detail_html(&snap).into_string().contains(label));
+    }
 }

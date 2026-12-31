@@ -42,16 +42,13 @@ impl Readings {
         let host = self.metrics(metrics, now, &mut failures);
         let watchers = self.health(paths, values, now, &mut failures);
         let fallback = UsageSnapshot::default();
-        let snapshot = optional(
-            &mut self.usage,
-            &file,
-            "AI usage",
+        let snapshot = usage(&mut self.usage, &file, now, &mut failures).unwrap_or(&fallback);
+        let slots = self.slots.update(
+            sources::slots(&slots_dir),
+            "Heavy test runs",
             now,
             &mut failures,
-            sources::usage,
-        )
-        .unwrap_or(&fallback);
-        let slots = read_slots(&mut self.slots, &slots_dir, now, &mut failures);
+        );
         let mut result = project(&MachineInputs {
             snapshot,
             providers: &providers,
@@ -121,18 +118,16 @@ impl Readings {
     }
 }
 
-fn optional<'a, T>(
-    reading: &'a mut Reading<T>,
+fn usage<'a>(
+    reading: &'a mut Reading<UsageSnapshot>,
     path: &std::path::Path,
-    name: &'static str,
     now: u64,
     failures: &mut Failures,
-    load: impl FnOnce(&std::path::Path, u64) -> Option<T>,
-) -> Option<&'a T> {
+) -> Option<&'a UsageSnapshot> {
     if matches!(reading, Reading::Initial) && matches!(path.try_exists(), Ok(false)) {
         return None;
     }
-    reading.update(load(path, now), name, now, failures)
+    reading.update(sources::usage(path, now), "AI usage", now, failures)
 }
 fn enabled_providers(values: &Values) -> Vec<Provider> {
     let names = values
@@ -158,17 +153,6 @@ fn max_slots(values: &Values) -> usize {
                 lim.round().max(0.0) as usize
             }
         })
-}
-
-fn read_slots<'a>(
-    reading: &'a mut Reading<Vec<String>>,
-    dir: &std::path::Path,
-    now: u64,
-    failures: &mut Failures,
-) -> Option<&'a Vec<String>> {
-    optional(reading, dir, "Heavy test runs", now, failures, |dir, _| {
-        sources::slots(dir)
-    })
 }
 
 #[cfg(test)]

@@ -1,10 +1,10 @@
 mod gates;
-use super::reading::{Reading, bytes, heartbeat};
+use super::reading::{Reading, bytes, heartbeat_at};
 use crate::{
     domain::{
         remote::prs::{
-            PrGate, PrItem, PrsSnapshot, PrsStatus, RawPr, parse_pr_key, project, unavailable,
-            unconfigured,
+            PrGate, PrItem, PrsSnapshot, PrsStatus, RawPr, parse_pr_key, project_one, snapshot,
+            unavailable, unconfigured,
         },
         reviews::gate::Pr,
         settings::Values,
@@ -22,9 +22,9 @@ struct PullsFile {
 
 #[derive(Deserialize)]
 struct PullsBefore {
-    prs: BTreeMap<String, PullEntry>,
+    prs: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
-    unreadable: Vec<serde::de::IgnoredAny>,
+    unreadable: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -41,29 +41,45 @@ struct PullEntry {
 
 fn pulls(path: &Path, now: u64) -> Option<PrsSnapshot> {
     let file: PullsFile = serde_json::from_slice(&bytes(path, 8 * 1024 * 1024).ok()?).ok()?;
-    if !file.before.unreadable.is_empty() || file.before.prs.len() > 4096 {
+    let PullsBefore {
+        mut prs,
+        unreadable,
+    } = file.before;
+    if prs.len() > 4096 {
         return None;
     }
-    let mut raw = Vec::new();
-    for (key, entry) in file.before.prs {
-        let pr = parse_pr_key(&key)?;
-
-        if pr.repo.len() > 256 || entry.base.is_empty() {
-            return None;
-        }
-        raw.push(RawPr {
-            repo: pr.repo,
-            number: pr.number,
-            title: entry.title,
-            head: entry.head,
-            base: entry.base,
-            owner: entry.owner,
-            kinds: entry.lines.into_keys().collect(),
-            failures: entry.check_failures,
-            gate: PrGate::default(),
-        });
+    for source in &unreadable {
+        prs.remove(source.strip_prefix("pr:")?);
     }
-    project(&raw, now, None).ok()
+    let total = prs.len() + unreadable.len();
+    let items: Vec<_> = prs
+        .into_iter()
+        .filter_map(|(key, value)| item(&key, value))
+        .collect();
+    let dropped = total - items.len();
+    let mut list = snapshot(items, now, None);
+    list.unreadable = dropped;
+    Some(list)
+}
+
+fn item(key: &str, value: serde_json::Value) -> Option<PrItem> {
+    let entry: PullEntry = serde_json::from_value(value).ok()?;
+    let pr = parse_pr_key(key)?;
+    if pr.repo.len() > 256 || entry.base.is_empty() {
+        return None;
+    }
+    project_one(&RawPr {
+        repo: pr.repo,
+        number: pr.number,
+        title: entry.title,
+        head: entry.head,
+        base: entry.base,
+        owner: entry.owner,
+        kinds: entry.lines.into_keys().collect(),
+        failures: entry.check_failures,
+        gate: PrGate::default(),
+    })
+    .ok()
 }
 
 #[derive(Default)]
@@ -120,7 +136,7 @@ fn check_beat(
     now: u64,
     failures: &mut Vec<(&'static str, u64)>,
 ) -> Option<u64> {
-    let beat = heartbeat(&dir.join("pulls.heartbeat")).filter(|&t| t <= now);
+    let beat = heartbeat_at(&dir.join("pulls.heartbeat"), now);
     let last = reading.update(
         beat.filter(|t| now - t <= 600),
         "PR watcher heartbeat",

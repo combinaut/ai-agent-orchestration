@@ -23,6 +23,7 @@ pub(crate) struct PrsSnapshot {
     pub failures: Vec<(&'static str, u64)>,
     pub items: Vec<PrItem>,
     pub omitted: usize,
+    pub unreadable: usize,
 }
 
 pub(crate) fn parse_pr_key(key: &str) -> Option<Pr> {
@@ -30,6 +31,7 @@ pub(crate) fn parse_pr_key(key: &str) -> Option<Pr> {
     Pr::parse(&format!("https://github.com/{repo}/pull/{num}")).ok()
 }
 
+#[cfg(test)]
 pub(crate) fn project(
     raw: &[RawPr],
     now_utc: u64,
@@ -39,6 +41,14 @@ pub(crate) fn project(
     for entry in raw {
         items.push(project_one(entry)?);
     }
+    Ok(snapshot(items, now_utc, stale_utc))
+}
+
+pub(crate) fn snapshot(
+    mut items: Vec<PrItem>,
+    now_utc: u64,
+    stale_utc: Option<u64>,
+) -> PrsSnapshot {
     items.sort_by(|a, b| {
         a.state
             .cmp(&b.state)
@@ -51,17 +61,18 @@ pub(crate) fn project(
         Some(last_ok_utc) => PrsStatus::Stale { last_ok_utc },
         None => PrsStatus::Live,
     };
-    Ok(PrsSnapshot {
+    PrsSnapshot {
         rev: 0,
         captured_utc: now_utc,
         status,
         failures: vec![],
         items,
         omitted,
-    })
+        unreadable: 0,
+    }
 }
 
-fn project_one(entry: &RawPr) -> Result<PrItem, String> {
+pub(crate) fn project_one(entry: &RawPr) -> Result<PrItem, String> {
     let url = format!("https://github.com/{}/pull/{}", entry.repo, entry.number);
     let pr = Pr::parse(&url).map_err(|_| format!("invalid PR key '{}'", entry.repo))?;
     let canonical_url = format!("https://github.com/{}/pull/{}", pr.repo, pr.number);
@@ -123,17 +134,14 @@ pub(crate) fn unavailable(since_utc: u64) -> PrsSnapshot {
         failures: vec![],
         items: Vec::new(),
         omitted: 0,
+        unreadable: 0,
     }
 }
 
 pub(crate) fn unconfigured(now_utc: u64) -> PrsSnapshot {
     PrsSnapshot {
-        rev: 0,
-        captured_utc: now_utc,
         status: PrsStatus::Unconfigured,
-        failures: vec![],
-        items: Vec::new(),
-        omitted: 0,
+        ..unavailable(now_utc)
     }
 }
 
@@ -176,6 +184,7 @@ impl PrsSnapshot {
             && self.failures == other.failures
             && self.items == other.items
             && self.omitted == other.omitted
+            && self.unreadable == other.unreadable
     }
 }
 

@@ -83,11 +83,16 @@ for (const [id, action, failure] of [
     };
 }
 
-const fmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const clock = { hour: "2-digit", minute: "2-digit" };
+const fmt = new Intl.DateTimeFormat(undefined, clock);
+const dated = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "2-digit", month: "short", ...clock });
 function formatTimes(root) {
+    const today = new Date().toDateString();
     for (const el of root.querySelectorAll("time[datetime]:not([data-utc])")) {
         const parsed = new Date(el.dateTime);
-        if (!Number.isNaN(parsed.getTime())) el.textContent = fmt.format(parsed);
+        if (Number.isNaN(parsed.getTime())) continue;
+        const formatter = parsed.toDateString() === today ? fmt : dated;
+        el.textContent = formatter.format(parsed);
     }
 }
 formatTimes(document);
@@ -199,10 +204,12 @@ if (activeRoot && screenName) {
         }
         dMeta.hidden = false;
         dTop.className = "top " + (card.dataset.band || "b14");
-        dName.textContent = card.dataset.title || "";
-        dRole.textContent = [card.dataset.pr, card.dataset.owner].filter(Boolean).join(" · ");
+        const pr = card.querySelector(".pr").textContent;
+        const owner = card.querySelector(".owner")?.textContent;
+        dName.textContent = card.querySelector("h2").textContent;
+        dRole.textContent = [pr, owner].filter(Boolean).join(" · ");
         dMeta.replaceChildren();
-        appendMeta(dMeta, "Pull request", card.dataset.pr || "");
+        appendMeta(dMeta, "Pull request", pr);
         const tag = card.querySelector("p.tag");
         if (tag) {
             const span = document.createElement("span");
@@ -210,10 +217,10 @@ if (activeRoot && screenName) {
             span.append(...Array.from(tag.childNodes, (n) => n.cloneNode(true)));
             appendMeta(dMeta, "Status", span);
         }
-        if (card.dataset.owner) appendMeta(dMeta, "Owner", card.dataset.owner);
+        if (owner) appendMeta(dMeta, "Owner", owner);
         if (card.dataset.base) appendMeta(dMeta, "Base", card.dataset.base);
         if (card.dataset.head) appendMeta(dMeta, "Head", card.dataset.head);
-        appendMeta(dMeta, "Gate", card.dataset.gate || "—");
+        appendMeta(dMeta, "Gate", card.querySelector(".gate").textContent);
         if (card.dataset.failures) appendMeta(dMeta, "Failing", card.dataset.failures);
         const ext = card.querySelector("a.ext");
         if (ext) appendMeta(dMeta, "GitHub", ext.cloneNode(true));

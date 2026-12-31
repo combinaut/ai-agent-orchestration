@@ -33,7 +33,7 @@ h2{margin:0 0 6px;font-size:17px;font-weight:600;overflow-wrap:anywhere}
 h3{margin:22px 16px 7px;font-size:14px;font-weight:400;color:var(--soft)}
 p{margin:0 0 10px}
 .s{color:var(--soft);font-size:15px;margin:0 0 10px;overflow-wrap:anywhere}
-.ellip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.pr,.owner{display:inline-block;max-width:100%;vertical-align:top}
 .mrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:space-between}
 .mrow b{font-weight:600;overflow-wrap:anywhere}
 .mrow .s{margin:0}

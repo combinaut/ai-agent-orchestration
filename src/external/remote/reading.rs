@@ -88,6 +88,12 @@ pub(super) fn heartbeat(path: &Path) -> Option<u64> {
             .as_secs(),
     )
 }
+pub(super) fn heartbeat_at(path: &Path, now: u64) -> Option<u64> {
+    heartbeat(path)
+        .filter(|&stamp| stamp <= now.saturating_add(2))
+        .map(|stamp| stamp.min(now))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

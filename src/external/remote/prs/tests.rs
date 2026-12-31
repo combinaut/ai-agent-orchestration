@@ -1,6 +1,8 @@
+mod partial;
 mod recovery;
 use super::*;
 use crate::domain::remote::prs::{PrState, PrsStatus};
+use crate::external::remote::reading::heartbeat;
 use serde_json::json;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -74,7 +76,7 @@ fn collects_disk_prs_and_independent_gate_records_read_only() {
     write_gate(root.path(), "example/shop", 42, &head, "reviewer-2", true);
     let watchers_dir = paths.orch.state("watchers");
     fs::set_permissions(&watchers_dir, fs::Permissions::from_mode(0o555)).unwrap();
-    let now = super::heartbeat(&watchers_dir.join("pulls.heartbeat")).unwrap() + 10;
+    let now = heartbeat(&watchers_dir.join("pulls.heartbeat")).unwrap() + 10;
     let snap = Readings::default().collect(&paths, &Values::default(), now);
     fs::set_permissions(&watchers_dir, fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(snap.status, PrsStatus::Live);
@@ -104,7 +106,7 @@ fn self_review_does_not_prove_independent_review_gate() {
         true,
     );
     write_gate(root.path(), "example/shop", 9, &head, "author-1", false);
-    let now = super::heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
+    let now = heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
     let snap = Readings::default().collect(&paths, &Values::default(), now);
     assert_eq!(snap.items[0].gate.label(), "—");
 }
@@ -143,7 +145,7 @@ fn stale_heartbeat_or_unreadable_watcher_marks_snapshot_stale() {
         }),
         true,
     );
-    let hb = super::heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
+    let hb = heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
     let snap = Readings::default().collect(&paths, &Values::default(), hb + 900);
     assert_eq!(snap.status, PrsStatus::Stale { last_ok_utc: hb });
 }

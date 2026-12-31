@@ -5,7 +5,7 @@ use crate::domain::remote::prs::{PrItem, PrsSnapshot, PrsStatus};
 pub(crate) use detail::detail_html;
 use maud::{Html, html};
 
-pub(crate) const MAX_PRS_FRAGMENT_BYTES: usize = 10_240;
+pub(crate) const MAX_PRS_FRAGMENT_BYTES: usize = 288 * 1024;
 
 fn header_html(snap: &PrsSnapshot) -> Html {
     let count = snap.total_count();
@@ -14,6 +14,9 @@ fn header_html(snap: &PrsSnapshot) -> Html {
             h1 { "PRs" }
             p aria-live="polite" {
                 @match snap.status {
+                    PrsStatus::Live if snap.unreadable > 0 => {
+                        (count) " readable · Partial data · " (time_tag(snap.captured_utc))
+                    }
                     PrsStatus::Live if !snap.failures.is_empty() => {
                         (count) " open · Partial data · " (time_tag(snap.captured_utc))
                     }
@@ -29,7 +32,7 @@ fn header_html(snap: &PrsSnapshot) -> Html {
             }
         }
         (banner_html(snap.status))
-        (super::failures(&snap.failures))
+        (warnings(snap))
     }
 }
 
@@ -51,16 +54,27 @@ fn banner_html(status: PrsStatus) -> Html {
     }
 }
 
-fn card_body(stale: bool, item: &PrItem, sub: &str, failures: &str) -> Html {
+fn warnings(snap: &PrsSnapshot) -> Html {
     html! {
-        p class="s ellip" { (sub) }
+        @if snap.unreadable > 0 {
+            p class="banner" role="alert" { (snap.unreadable) " unreadable · excluded from the list" }
+        }
+        (super::failures(&snap.failures))
+    }
+}
+
+fn card_body(stale: bool, item: &PrItem) -> Html {
+    html! {
+        p class="s" {
+            span class="pr" { (item.repo) "#" (item.number) }
+            @if !item.owner.is_empty() { " · " span class="owner" { (item.owner) } }
+        }
         h2 { (item.title) }
         p class="tag" {
             i class=(if stale { "" } else { item.state.dot_class() }) aria-hidden="true" {}
             span { (item.state.label()) }
         }
-        p class="s" { "Gate: " (item.gate.label()) }
-        @if !failures.is_empty() { p class="s" { "Failing: " (failures) } }
+        p class="s" { "Gate: " span class="gate" { (item.gate.label()) } }
         a class="ext" href=(item.url) target="_blank" rel="noopener noreferrer" { "Open on GitHub" }
     }
 }
@@ -72,32 +86,30 @@ fn card_html(item: &PrItem, selected: bool, stale: bool) -> Html {
         (false, true) => "card sel stale-card",
         (false, false) => "card sel",
     };
-    let target = format!("{}#{}", item.repo, item.number);
-    let sub = if item.owner.is_empty() {
-        target.clone()
-    } else {
-        format!("{target} · {}", item.owner)
-    };
-    let failures = item.failures.join(", ");
     html! {
         article class=(class) data-id=(item.id) data-band=(if stale { "b14" } else { item.state.band() })
-            data-title=(item.title) data-pr=(target) data-owner=(item.owner)
-            data-base=(item.base) data-head=(item.head_short) data-gate=(item.gate.label())
-            data-failures=(failures) aria-current=[selected.then_some("true")] {
-            (card_body(stale,item, &sub, &failures))
+            data-base=(item.base) data-head=(item.head_short)
+            data-failures=(item.failures.join(", ")) aria-current=[selected.then_some("true")] {
+            (card_body(stale,item))
         }
     }
 }
 
-fn empty_title(snap: &PrsSnapshot) -> Option<&'static str> {
-    super::empty_title(
-        snap.total_count(),
-        snap.status == PrsStatus::Live && snap.failures.is_empty(),
-        "No open pull requests",
-        "Pull requests unavailable",
-    )
+fn empty_title(snap: &PrsSnapshot) -> &'static str {
+    if snap.total_count() == 0
+        && snap.status == PrsStatus::Live
+        && snap.failures.is_empty()
+        && snap.unreadable == 0
+    {
+        "No open pull requests"
+    } else {
+        "Pull requests unavailable"
+    }
 }
-fn body_html(snap: &PrsSnapshot, shown: &[PrItem], omitted: usize) -> Html {
+
+fn body_html(snap: &PrsSnapshot) -> Html {
+    let shown = &snap.items;
+    let omitted = snap.omitted;
     let first = shown.first().map(|item| item.id.as_str());
     let stale = snap.is_stale();
     match snap.status {
@@ -114,8 +126,8 @@ fn body_html(snap: &PrsSnapshot, shown: &[PrItem], omitted: usize) -> Html {
             }
         },
         PrsStatus::Live | PrsStatus::Stale { .. } => html! {
-            @if let Some(title) = empty_title(snap) {
-                article class="card" { h2 class="empty-title" { (title) } }
+            @if shown.is_empty() {
+                article class="card" { h2 class="empty-title" { (empty_title(snap)) } }
             }
             @for item in shown {
                 (card_html(item, first == Some(item.id.as_str()), stale))
@@ -128,27 +140,23 @@ fn body_html(snap: &PrsSnapshot, shown: &[PrItem], omitted: usize) -> Html {
     }
 }
 
-fn render_limited(snap: &PrsSnapshot, limit: usize) -> Html {
-    let shown = &snap.items[..limit];
-    let omitted = snap.omitted + snap.items.len().saturating_sub(limit);
-    html! {
+pub(crate) fn fragment(snap: &PrsSnapshot) -> String {
+    let html = html! {
         div id="prs-root" data-count=(snap.total_count()) {
             (header_html(snap))
-            (body_html(snap, shown, omitted))
+            (body_html(snap))
         }
     }
-}
-
-/// Renders the PRs HTML fragment capped at 10 KiB for SSE delivery.
-pub(crate) fn fragment(snap: &PrsSnapshot) -> String {
-    let mut limit = snap.items.len();
-    loop {
-        let rendered = render_limited(snap, limit).into_string();
-        if rendered.len() <= MAX_PRS_FRAGMENT_BYTES || limit == 0 {
-            return rendered;
+    .into_string();
+    if html.len() > MAX_PRS_FRAGMENT_BYTES {
+        return html! {
+            div id="prs-root" data-count=(snap.total_count()) {
+                p class="banner" role="alert" { "Pull request list too large" }
+            }
         }
-        limit = (limit / 2).min(limit.saturating_sub(1));
+        .into_string();
     }
+    html
 }
 
 pub(crate) fn page(

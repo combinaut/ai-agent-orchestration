@@ -68,11 +68,7 @@ fn detail_heading(snap: &PrsSnapshot) -> (&'static str, &str, String) {
         (None, PrsStatus::Unavailable { .. }) => {
             ("b14", "Pull requests unavailable", "Check the Mac".into())
         }
-        (None, _) => (
-            "b14",
-            super::empty_title(snap).unwrap_or("Select a pull request"),
-            String::new(),
-        ),
+        (None, _) => ("b14", super::empty_title(snap), String::new()),
     }
 }
 
@@ -90,7 +86,7 @@ pub(crate) fn detail_html(snap: &PrsSnapshot) -> Html {
                 h2 id="d-name" { (title) }
                 p class="role" id="d-role" { (role) }
             }
-            div id="d-banner"{(super::banner_html(snap.status))(super::super::failures(&snap.failures))}
+            div id="d-banner"{(super::banner_html(snap.status))(super::warnings(snap))}
             (detail_meta(first, updated, snap.is_stale()))
             p class="ro" { "CI and the sweep are checked again at the merge." }
         }

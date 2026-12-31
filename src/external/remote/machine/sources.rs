@@ -1,4 +1,4 @@
-use super::super::reading::{bytes, heartbeat};
+use super::super::reading::{bytes, heartbeat_at};
 use super::{Paths, Provider, UsageSnapshot, Values, WatcherHealth};
 use crate::{
     Window,
@@ -52,13 +52,18 @@ pub(super) fn avoided(dir: &Path, providers: &[Provider], now: u64) -> Vec<(Prov
 
 pub(super) fn slots(dir: &Path) -> Option<Vec<String>> {
     let mut names = vec![];
-    for (i, entry) in fs::read_dir(dir).ok()?.enumerate() {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(names),
+        Err(_) => return None,
+    };
+    for (i, entry) in entries.enumerate() {
         if i >= 4096 {
             return None;
         }
         let entry = entry.ok()?;
         let name = entry.file_name().into_string().ok()?;
-        if name.starts_with('.') {
+        if name.starts_with('.') || entry.file_type().ok()?.is_dir() {
             continue;
         }
         let text = String::from_utf8(bytes(&entry.path(), 65536).ok()?).ok()?;
@@ -86,7 +91,7 @@ pub(super) fn watchers(paths: &Paths, values: &Values, now: u64) -> WatcherHealt
         if !matches!(path.try_exists(), Ok(false)) {
             seen.set(true);
         }
-        Some(now.checked_sub(heartbeat(&path)?)? as f64)
+        Some((now - heartbeat_at(&path, now)?) as f64)
     });
     if !seen.get() {
         return WatcherHealth::Unavailable;

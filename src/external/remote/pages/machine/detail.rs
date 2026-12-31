@@ -1,19 +1,8 @@
 use crate::{
-    domain::remote::machine::{MachineSnapshot, MachineStatus, WatcherHealth},
+    domain::remote::machine::{MachineSnapshot, MachineStatus},
     external::remote::pages::agents::time_tag,
 };
 use maud::{Html, html};
-
-fn watcher_text(health: &WatcherHealth, stale: bool) -> String {
-    match health {
-        WatcherHealth::Unavailable => "No watcher readings yet.".into(),
-        WatcherHealth::Fresh if stale => "Last known fresh".into(),
-        WatcherHealth::Fresh => "All fresh".into(),
-        WatcherHealth::Disabled => "Watchers disabled".into(),
-        WatcherHealth::Stale(names) if names.is_empty() => "Some watchers stale".into(),
-        WatcherHealth::Stale(names) => format!("Stale: {}", names.join(", ")),
-    }
-}
 
 fn detail_meta(snap: &MachineSnapshot, updated: Option<u64>) -> Html {
     let class = if snap.is_stale() {
@@ -26,7 +15,7 @@ fn detail_meta(snap: &MachineSnapshot, updated: Option<u64>) -> Html {
         dl class=(class) id="d-meta" hidden[unavailable] {
             @for row in &snap.usage {
                 dt { (row.provider) " (" (row.window_label) ")" }
-                dd { (row.value_text) " · " (row.pace_text) }
+                dd { (row.value_text) " · " (super::sections::usage_text(row)) }
             }
             @for metric in &snap.host {
                 dt { (metric.label) }
@@ -43,7 +32,7 @@ fn detail_meta(snap: &MachineSnapshot, updated: Option<u64>) -> Html {
                 }
             }
             dt { "Watchers" }
-            dd { (watcher_text(&snap.watchers,snap.is_stale())) }
+            dd { (super::sections::watcher_text(&snap.watchers,snap.is_stale())) }
             dt { "Data from" }
             dd id="d-time" { @if let Some(ts) = updated { (time_tag(ts)) } }
         }

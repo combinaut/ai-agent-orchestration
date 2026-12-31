@@ -3,7 +3,7 @@ mod shell;
 use crate::domain::remote::agents::{
     AgentGroup, AgentRow, AgentsSnapshot, AiFamily, Role, SourceStatus,
 };
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::Timestamp;
 use maud::{Html, html};
 pub(crate) use shell::page;
 
@@ -29,11 +29,8 @@ pub(super) fn time_tag(secs: u64) -> Html {
         .and_then(|s| Timestamp::from_second(s).ok())
         .unwrap_or(Timestamp::UNIX_EPOCH);
     let iso = ts.strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
-    let local = ts
-        .to_zoned_datetime(TimeZone::system())
-        .strftime("%H:%M")
-        .to_string();
-    html! { time datetime=(iso) { (local) } }
+    let utc = ts.strftime("%Y-%m-%d %H:%M UTC");
+    html! { time datetime=(iso) { (utc.to_string()) } }
 }
 
 fn row_html(row: &AgentRow, selected: bool) -> Html {
