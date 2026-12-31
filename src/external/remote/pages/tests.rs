@@ -17,15 +17,10 @@ fn device(seed: u8, name: &str) -> Listed {
 #[test]
 fn names_are_shown_as_text() {
     let device = device(1, "<b>\"me\"</b>");
-    for page in [
-        start(&SIGNED, &device.name),
-        devices(&SIGNED, &[device], DeviceId::from_random([2; 16])),
-    ] {
-        let page = page.into_string();
-        assert!(page.contains("&lt;b&gt;&quot;me&quot;&lt;/b&gt;"), "{page}");
-        assert!(!page.contains("<b>"));
-        assert!(!page.contains("this device"));
-    }
+    let page = devices(&SIGNED, &[device], DeviceId::from_random([2; 16])).into_string();
+    assert!(page.contains("&lt;b&gt;&quot;me&quot;&lt;/b&gt;"), "{page}");
+    assert!(!page.contains("<b>"));
+    assert!(!page.contains("this device"));
 }
 
 #[test]
@@ -65,4 +60,22 @@ fn log_entries_name_their_device() {
     ] {
         assert!(page.contains(text), "{text}: {page}");
     }
+}
+
+#[test]
+fn devices_and_log_share_stylesheet_and_tab_bar() {
+    let dev = devices(&SIGNED, &[], DeviceId::from_random([1; 16])).into_string();
+    assert!(dev.contains("href=\"/app.css\""), "{dev}");
+    assert!(dev.contains("aria-label=\"Screens\""), "{dev}");
+    assert!(
+        dev.contains("href=\"/devices\" aria-current=\"page\""),
+        "{dev}"
+    );
+    let log_page = log(&SIGNED, None, &[]).into_string();
+    assert!(log_page.contains("href=\"/app.css\""), "{log_page}");
+    assert!(log_page.contains("aria-label=\"Screens\""), "{log_page}");
+    assert!(
+        log_page.contains("href=\"/log\" aria-current=\"page\""),
+        "{log_page}"
+    );
 }

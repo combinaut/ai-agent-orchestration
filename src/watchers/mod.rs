@@ -7,6 +7,8 @@ mod hog;
 mod inbox;
 mod pressure;
 mod quota;
+#[cfg(feature = "remote")]
+pub(crate) mod remote;
 mod reviews;
 mod runner;
 mod todo;

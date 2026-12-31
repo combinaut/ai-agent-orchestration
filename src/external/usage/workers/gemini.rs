@@ -49,7 +49,7 @@ fn usage(bytes: &[u8]) -> Option<Reading> {
     (name.is_some() || count.is_some()).then_some((name, count))
 }
 
-pub(super) fn read(store: &Path, id: &str) -> Option<Reading> {
+pub(crate) fn read(store: &Path, id: &str) -> Option<Reading> {
     let db = database(&store.join(format!("{id}.db")))?;
     let mut query = db
         .prepare(
@@ -128,7 +128,7 @@ fn latest(store: &Path, folder: &Path, stop: &dyn Fn() -> bool) -> Option<String
     None
 }
 
-pub(super) fn folder(
+pub(crate) fn folder(
     store: &Path,
     row: &Value,
     claimed: &mut HashSet<String>,

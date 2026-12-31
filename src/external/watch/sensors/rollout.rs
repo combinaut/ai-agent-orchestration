@@ -21,7 +21,24 @@ pub(super) fn locate(root: &Path, id: &str) -> Option<PathBuf> {
     }
     None
 }
+fn pick_model(head: &[u8], chunk: &[u8], fallback: Option<String>) -> Option<String> {
+    turn(chunk).or(fallback).or_else(|| turn(head))
+}
+
+#[cfg(feature = "remote")]
+pub(super) fn model(path: &Path, id: &str, fallback: Option<String>) -> Option<String> {
+    let (head, chunk) = read_edges(path, id)?;
+    pick_model(&head, &chunk, fallback)
+}
+
 pub(super) fn usage(path: &Path, id: &str, model: Option<String>) -> Option<Value> {
+    let (head, chunk) = read_edges(path, id)?;
+    let mut data = chunk.split(|b| *b == b'\n').rev().find_map(token_count)?;
+    data["model"] = pick_model(&head, &chunk, model).into();
+    Some(data)
+}
+
+fn read_edges(path: &Path, id: &str) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut f = File::open(path).ok()?;
     let mut head = vec![];
     f.by_ref().take(LIMIT).read_to_end(&mut head).ok()?;
@@ -35,14 +52,10 @@ pub(super) fn usage(path: &Path, id: &str, model: Option<String>) -> Option<Valu
     let mut tail = vec![];
     f.seek(SeekFrom::Start(offset.saturating_sub(1))).ok()?;
     f.take(LIMIT + 1).read_to_end(&mut tail).ok()?;
-    let chunk = if offset == 0 {
-        &tail[..]
-    } else {
-        &tail[tail.iter().position(|b| *b == b'\n')? + 1..]
-    };
-    let mut data = chunk.split(|b| *b == b'\n').rev().find_map(token_count)?;
-    data["model"] = turn(chunk).or(model).or_else(|| turn(&head)).into();
-    Some(data)
+    if offset > 0 {
+        tail.drain(..=tail.iter().position(|b| *b == b'\n')?);
+    }
+    Some((head, tail))
 }
 fn turn(bytes: &[u8]) -> Option<String> {
     bytes.split(|b| *b == b'\n').rev().find_map(|l| {
@@ -56,6 +69,15 @@ fn turn(bytes: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tail_starts_at_the_first_complete_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large.jsonl");
+        let bytes = format!("{}\nfirst\nlast\n", "x".repeat(256 * 1024));
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(read_edges(&path, "a").unwrap().1, b"first\nlast\n");
+    }
+
     #[test]
     fn fallback_checks_session_identity() {
         let d = tempfile::tempdir().unwrap();

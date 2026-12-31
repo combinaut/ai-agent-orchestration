@@ -61,14 +61,30 @@ pub(super) async fn start(
     State(app): State<App>,
     session: Session,
 ) -> Result<Response, StatusCode> {
-    if let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? {
-        let mut devices = visitor.devices.iter();
-        let own = devices.find(|one| one.id == visitor.device);
-        let own = own.ok_or(StatusCode::FORBIDDEN)?;
-        return Ok(answer(pages::start(&visitor.signed(), &own.name)));
+    if visitor(&app, &session, Sessions::remaining)
+        .await?
+        .is_some()
+    {
+        return Ok(Redirect::to("/agents").into_response());
     }
     let csrf = login::open(&session).await?;
     Ok(answer(pages::sign_in(&csrf)))
+}
+
+pub(super) async fn agents(
+    State(app): State<App>,
+    session: Session,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    if visitor(&app, &session, look(&headers)).await?.is_none() {
+        return Ok(to_start());
+    }
+    let published = app.agents.latest().await;
+    let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? else {
+        return Ok(to_start());
+    };
+    let page = pages::agents::page(&visitor.signed(), &published.snapshot);
+    Ok(answer(page))
 }
 
 pub(super) async fn pair(session: Session) -> Result<Response, StatusCode> {

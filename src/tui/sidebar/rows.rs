@@ -40,7 +40,7 @@ pub(super) fn mark(status: &str, now: f64, o: &Options) -> String {
 }
 impl Info<'_> {
     pub(super) fn worker(&self) -> bool {
-        self.owner != text(self.a, "workspace_id") || text(&self.a["tokens"], "role") == "worker"
+        crate::domain::agents::label::is_worker(self.a, self.owner)
     }
     pub(super) fn label(&self, names: &HashMap<&str, &str>, o: &Options) -> String {
         let id = text(self.a, "workspace_id");
