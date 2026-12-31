@@ -15,7 +15,7 @@ fn raw_pr(repo: &str, number: u64, title: &str, kinds: &[&str]) -> RawPr {
 }
 
 #[test]
-fn projects_states_sorting_gate_labels_and_github_urls() {
+fn projects_states_sorting_gates_and_github_urls() {
     let mut failing = raw_pr("Example/Shop", 214, "Fix\u{061C}\u{202E}checkout", &["RED"]);
     failing.failures = vec!["CI/Linux tests".into(), "lint".into()];
     failing.gate = PrGate {

@@ -46,16 +46,17 @@ test("a row is a button, shows hostile text as text and says when it is selected
   assert.equal(row.findComponent(KitRow).emitted("pick")?.length, 1);
 });
 
-const STATES: [PrsStatus, RegExp][] = [
-  [{ kind: "Live" }, /^$/],
-  [{ kind: "Stale", data: { last_ok_utc: 0 } }, /^GitHub unreachable — last updated .*01/],
-  [{ kind: "Unavailable", data: { since_utc: 0 } }, /^GitHub unavailable since .*01/],
+const EPOCH = timeText(0);
+const STATES: [PrsStatus, string][] = [
+  [{ kind: "Live" }, ""],
+  [{ kind: "Stale", data: { last_ok_utc: 0 } }, `GitHub unreachable — last updated ${EPOCH}`],
+  [{ kind: "Unavailable", data: { since_utc: 0 } }, `GitHub unavailable since ${EPOCH}`],
 ];
 
 test.each(STATES)("a source says that it is $kind", (status, text) => {
   const props = { name: "GitHub", status };
 
-  assert.match(mount(KitSource, { props }).text(), text);
+  assert.equal(mount(KitSource, { props }).text(), text);
 });
 
 test("a live source names each part that cannot be read", () => {
@@ -63,7 +64,7 @@ test("a live source names each part that cannot be read", () => {
   const failures: [string, number][] = [["Questions", 0]];
   const source = mount(KitSource, { props: { name: "To do", status, failures } });
 
-  assert.match(source.text(), /^Questions unavailable since .*01/);
+  assert.equal(source.text(), `Questions unavailable since ${EPOCH}`);
 });
 
 test("an action button uses the platform rounded pill form", () => {
