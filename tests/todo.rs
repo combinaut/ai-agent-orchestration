@@ -29,6 +29,8 @@ fn run(home: &Path) -> (String, Value) {
     )
 }
 
+#[path = "todo/presence.rs"]
+mod presence;
 #[path = "todo/rules.rs"]
 mod rules;
 

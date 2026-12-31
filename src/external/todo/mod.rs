@@ -4,6 +4,7 @@ mod labels;
 pub(crate) mod live;
 pub(crate) use labels::Labels;
 mod queue;
+pub(crate) mod review;
 mod terminal;
 pub(crate) use follow::Files;
 mod config;
@@ -78,21 +79,32 @@ pub(crate) fn merge(
 ) -> Result<(), Error> {
     let now = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs_f64();
+        .unwrap_or_default();
     let mut sources = scan(status);
+    let agents = live::agents(herdr);
     if let Some(sources) = &mut sources {
-        live::add(herdr, sources);
+        live::add(agents.as_deref().unwrap_or_default(), sources);
     }
-    let labels = Labels::read(
-        herdr,
-        sources.iter().flat_map(std::collections::BTreeMap::keys),
-    );
+    let labels = Labels::from_agents(agents.as_deref());
     let _lock = state_lock(state)?;
     let mut saved = load(state)?;
-    let markdown = saved.merge(sources, pending(queue), now);
+    saved.presence.observe(
+        sources
+            .iter()
+            .flat_map(std::collections::BTreeMap::keys)
+            .map(String::as_str),
+        labels.0.as_ref(),
+        now.as_secs(),
+    );
+    let markdown = saved.merge(sources, pending(queue), now.as_secs_f64());
     publish(state, &serde_json::to_vec(&saved)?)?;
     publish(output, labels.markdown(&markdown).as_bytes())
+}
+
+impl Files {
+    pub(crate) fn merge(&self, herdr: &str) -> Result<(), Error> {
+        merge(&self.status, &self.state, &self.output, &self.queue, herdr)
+    }
 }
 
 pub(crate) fn decode_state(path: &Path, bytes: &[u8]) -> State {
@@ -113,7 +125,7 @@ fn load(state: &Path) -> Result<State, Error> {
     }
 }
 
-fn state_lock(state: &Path) -> Result<fs::File, Error> {
+pub(crate) fn state_lock(state: &Path) -> Result<fs::File, Error> {
     if let Some(parent) = state.parent() {
         fs::create_dir_all(parent)?;
     }

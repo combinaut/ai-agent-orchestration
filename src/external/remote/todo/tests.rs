@@ -139,6 +139,29 @@ fn unreadable_todo_file_reports_failure() {
 }
 
 #[test]
+fn inactive_source_cannot_reappear_through_a_queued_answer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();
+    let dir = paths.orch.state("todo");
+    let queue = queue_dir(&paths);
+    fs::create_dir_all(&dir).unwrap();
+    fs::create_dir_all(&queue).unwrap();
+    fs::write(dir.join("user-todo.md"), "Nothing waits on you.\n").unwrap();
+    fs::write(
+        dir.join("user-todo.state.json"),
+        r#"{"inactive_sources":["workspace-w1.md"]}"#,
+    )
+    .unwrap();
+    fs::write(
+        queue.join("q.json"),
+        r#"{"item_id":"workspace-w1.md\u0000Ship?","at":1}"#,
+    )
+    .unwrap();
+    let snap = collect(&paths, &Values::default(), &NameFormat::default(), None, 10);
+    assert_eq!(snap.total_count(), 0);
+}
+
+#[test]
 fn pending_generations_survive_dismissal() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();

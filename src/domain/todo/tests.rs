@@ -171,3 +171,16 @@ fn crlf_counts_as_one_break_and_terminal_breaks_add_no_line() {
     );
     assert_eq!(status::lines("").count(), 0);
 }
+
+#[test]
+fn popup_keeps_pane_questions_from_inactive_workspaces() {
+    let mut state = State::default();
+    state
+        .presence
+        .inactive_sources
+        .insert("workspace-w1.md".into());
+    let rows = state
+        .rows("## workspace-w1.md\n- Ship?\n- Enter to answer in the pane: Choose? -> Worker\n");
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].in_pane());
+}
