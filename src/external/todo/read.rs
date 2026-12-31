@@ -23,6 +23,7 @@ pub(crate) struct ReadPaths {
 
 #[derive(Default)]
 pub(crate) struct ReadRows {
+    pub inactive_sources: std::collections::BTreeSet<String>,
     pub open: Vec<Row>,
     pub published: bool,
     pub due: HashSet<String>,
@@ -90,14 +91,20 @@ fn read_state(path: &Path) -> Result<State, Error> {
 
 pub(crate) fn read_rows(paths: &ReadPaths, now: f64) -> Result<ReadRows, Error> {
     let Some(raw) = read_bounded(&paths.output, MAX_FILE_BYTES)? else {
-        return Ok(ReadRows::default());
+        return Ok(ReadRows {
+            inactive_sources: read_state(&paths.state)?.presence.inactive_sources,
+            ..ReadRows::default()
+        });
     };
     let markdown =
         String::from_utf8(raw).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     validate(&markdown)?;
-    let rows = read_state(&paths.state)?.rows(&markdown);
+    let state = read_state(&paths.state)?;
+    let rows = state.rows(&markdown);
     let hidden = read_hidden(&paths.hidden)?;
-    Ok(collect_visible(rows, &hidden, now))
+    let mut result = collect_visible(rows, &hidden, now);
+    result.inactive_sources = state.presence.inactive_sources;
+    Ok(result)
 }
 
 fn collect_visible(rows: Vec<Row>, hidden: &Hidden, now: f64) -> ReadRows {
