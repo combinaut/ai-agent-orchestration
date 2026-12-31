@@ -17,14 +17,14 @@ pub struct Wait<'a> {
     pub text: &'a str,
 }
 
-impl Wait<'_> {
+impl<'a> Wait<'a> {
     fn key(self) -> String {
         format!("{}\0{}", self.owner, self.text)
     }
 
     /// The final jump destination.
     #[must_use]
-    pub fn target(&self) -> Option<&str> {
+    pub fn target(&self) -> Option<&'a str> {
         self.text
             .rsplit_once(" -> ")
             .map(|(_, target)| target.trim())

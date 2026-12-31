@@ -22,7 +22,7 @@ pub(in crate::external::remote) struct App {
     pub(in crate::external::remote) stream_max: Duration,
 }
 
-fn collect_all(now_utc: u64) -> Collected {
+fn collect_all(readings: &mut todo::Readings, now_utc: u64) -> Collected {
     let Ok(paths) = Paths::from_env() else {
         return Collected {
             agents: Err("missing HOME".into()),
@@ -38,16 +38,17 @@ fn collect_all(now_utc: u64) -> Collected {
         },
         None => (Err("missing HOME".into()), None),
     };
-    let todo_snap = todo::collect(&paths, &values, &format, raw.as_deref(), now_utc);
+    let todo_snap = readings.collect(&paths, &values, &format, raw, now_utc);
     Collected {
         agents,
-        todo: todo_snap,
+        todo: Ok(todo_snap),
     }
 }
 
 impl App {
     pub(in crate::external::remote) fn new(site: Site, auth: Auth) -> Self {
-        let source: MultiSource = Arc::new(collect_all);
+        let mut readings = todo::Readings::default();
+        let source: MultiSource = Box::new(move |now| collect_all(&mut readings, now));
         let agents = AgentsHub::start_all(
             source,
             Arc::new(pages::agents::fragment),

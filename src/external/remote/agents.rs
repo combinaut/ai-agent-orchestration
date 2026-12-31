@@ -6,6 +6,7 @@ use crate::{
     external::{
         agents::signals,
         paths::Paths,
+        remote::todo::Live,
         sidebar::{self, Session},
         usage::gemini_sensor,
         watch::sensors::Sensors,
@@ -41,22 +42,18 @@ impl Collector {
         self.collect_with_raw(now_utc).map(|(snap, _)| snap)
     }
 
-    pub(crate) fn collect_with_raw(
-        &self,
-        now_utc: u64,
-    ) -> Result<(AgentsSnapshot, Vec<Value>), String> {
+    pub(super) fn collect_with_raw(&self, now_utc: u64) -> Result<(AgentsSnapshot, Live), String> {
         let session = Session::read_only(&self.paths, self.socket.clone());
-        let (mut data, groups, degraded) = session
-            .load_read_only(&self.paths)
-            .map_err(|e| e.to_string())?;
+        let (mut data, groups, degraded) = session.load_read_only().map_err(|e| e.to_string())?;
         if needs_session_enrichment(&data.agents) {
             enrich_sessions(&session, &mut data.agents);
         }
+        let live = Live::read(&self.paths, &mut data.agents)?;
         let models = read_models(&self.paths, &data.agents);
         let signals_dir = self.paths.claude.root().join("coordinator/worker-signals");
         let asking = signals::asking(&signals_dir);
         let snap = project(&data, &groups, &models, &asking, now_utc, degraded);
-        Ok((snap, data.agents))
+        Ok((snap, live))
     }
 }
 

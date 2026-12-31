@@ -80,6 +80,7 @@ pub(crate) struct TodoItem {
     pub kind: TodoKind,
 }
 
+#[derive(Clone)]
 pub(crate) struct StuckInput {
     pub key: String,
     pub name: String,

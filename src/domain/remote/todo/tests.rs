@@ -41,16 +41,11 @@ fn clean_text_marks_controls_bidi_including_alm_and_caps_length() {
 
 #[test]
 fn safe_name_rejects_paths_and_blank_strings() {
-    for bad in [
-        "/Users/owner/work/repo",
-        "~/repo",
-        "./local",
-        "../up",
-        "a/b",
-        r"C:\secret",
-        "   ",
-    ] {
+    for bad in ["/Users/owner/work/repo", "~/repo", r"C:\secret", "   "] {
         assert_eq!(safe_name(bad, "Agent", 64), "Agent", "{bad}");
+    }
+    for label in ["fix/reader", "PR::fix(ui): iOS/iPad tabs"] {
+        assert_eq!(safe_name(label, "Agent", 64), label);
     }
     assert_eq!(safe_name("Harbor", "Agent", 64), "Harbor");
 }
@@ -84,7 +79,7 @@ fn classifies_merges_questions_choices_and_rejects_unsafe_links() {
     let fmt = NameFormat::default();
     let (due, queued) = (
         HashSet::from([rows[1].id.clone()]),
-        HashSet::from([rows[2].id.clone()]),
+        HashSet::from([wait_key(&rows[2])]),
     );
     let snap = project(&TodoInputs {
         open_rows: &rows,
@@ -179,4 +174,24 @@ fn projects_all_stuck_reasons_with_safe_names() {
     let snap = project(&empty_inputs(&[], &stuck, &empty, &fmt));
     assert_eq!(snap.stuck.len(), 4);
     assert_eq!(snap.stuck[0].title, "Agent");
+}
+
+#[test]
+fn titles_keep_conditions_and_filter_private_words() {
+    let rows = [row(
+        "x.md",
+        "O\u{202e}wner",
+        "Ship /Users/demo/project [1: Now SYNTH_ENV=demo] [2: Later] after QA",
+        "",
+    )];
+    let snap = project(&empty_inputs(
+        &rows,
+        &[],
+        &HashSet::new(),
+        &NameFormat::default(),
+    ));
+    let item = &snap.questions[0];
+    assert_eq!(item.title, "Ship after QA");
+    assert_eq!(item.owner, "O�wner");
+    assert_question(item, &["Now", "Later"], false);
 }

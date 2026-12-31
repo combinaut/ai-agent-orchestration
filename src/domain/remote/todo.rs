@@ -18,6 +18,7 @@ pub(crate) struct TodoSnapshot {
     pub rev: u64,
     pub captured_utc: u64,
     pub status: TodoStatus,
+    pub failures: Vec<(&'static str, u64)>,
     pub watcher_stale_utc: Option<u64>,
     pub merges: Vec<TodoItem>,
     pub questions: Vec<TodoItem>,
@@ -37,51 +38,11 @@ pub(crate) struct TodoInputs<'a> {
     pub watcher_stale_utc: Option<u64>,
 }
 
-fn is_hidden_control(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{061C}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{206F}'
-                | '\u{FEFF}'
-        )
-}
+use super::agents::{clean_text, safe_name};
 
-pub(crate) fn clean_text(raw: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    let mut chars = raw
-        .chars()
-        .map(|c| if is_hidden_control(c) { '\u{FFFD}' } else { c });
-    for ch in chars.by_ref().take(max_chars) {
-        out.push(ch);
-    }
-    if chars.next().is_some() && max_chars > 0 {
-        out.pop();
-        out.push('…');
-    }
-    out
-}
-
-pub(crate) fn safe_name(raw: &str, fallback: &str, max_chars: usize) -> String {
-    let trimmed = raw.trim();
-    let path_like = trimmed.is_empty()
-        || trimmed.starts_with('/')
-        || trimmed.starts_with("~/")
-        || trimmed.starts_with("./")
-        || trimmed.starts_with("../")
-        || trimmed.contains('/')
-        || trimmed.contains('\\');
-    if path_like {
-        return fallback.into();
-    }
-    let clean = clean_text(trimmed, max_chars);
-    if clean.trim().is_empty() {
-        fallback.into()
-    } else {
-        clean
-    }
+pub(crate) fn wait_key(row: &Row) -> String {
+    let generation = row.generation.as_ref().and_then(serde_json::Number::as_f64);
+    format!("{}\0{generation:?}", row.id)
 }
 
 pub(crate) fn stable_id(prefix: &str, key: &str) -> String {
@@ -106,6 +67,7 @@ pub(crate) fn unavailable(since_utc: u64) -> TodoSnapshot {
         rev: 0,
         captured_utc: since_utc,
         status: TodoStatus::Unavailable { since_utc },
+        failures: vec![],
         watcher_stale_utc: None,
         merges: Vec::new(),
         questions: Vec::new(),
@@ -142,11 +104,14 @@ impl TodoSnapshot {
 
     pub(crate) fn is_stale(&self) -> bool {
         !matches!(self.status, TodoStatus::Live)
+            || !self.failures.is_empty()
+            || self.watcher_stale_utc.is_some()
     }
 
     pub(crate) fn same_view(&self, other: &Self) -> bool {
         self.captured_utc / 60 == other.captured_utc / 60
             && self.status == other.status
+            && self.failures == other.failures
             && self.watcher_stale_utc.map(|t| t / 60) == other.watcher_stale_utc.map(|t| t / 60)
             && self.merges == other.merges
             && self.questions == other.questions

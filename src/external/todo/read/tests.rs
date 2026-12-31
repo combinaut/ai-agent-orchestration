@@ -1,4 +1,5 @@
 use super::*;
+use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 fn write_todo_fixture(dir: &Path) -> (ReadPaths, String) {
@@ -44,30 +45,27 @@ fn read_rows_is_strictly_read_only_even_with_due_reminders() {
 }
 
 #[test]
-fn read_queued_filters_delivered_discarded_and_oversized() {
+fn reads_full_queue_and_reports_partial_reads() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    fs::write(
-        dir.join("a.json"),
-        r#"{"id":"1","at":20.0,"text":"Q1","answer":"A1"}"#,
-    )
-    .unwrap();
-    fs::write(
-        dir.join("b.json"),
-        r#"{"id":"2","at":10.0,"text":"Q2","answer":"A2","delivered_at":15.0}"#,
-    )
-    .unwrap();
-    fs::write(
-        dir.join("c.json"),
-        r#"{"id":"3","at":5.0,"text":"Q3","answer":"A3","discarded":true}"#,
-    )
-    .unwrap();
-    let huge = format!(r#"{{"id":"4","at":1.0,"pad":"{}"}}"#, "x".repeat(70_000));
-    fs::write(dir.join("d.json"), huge).unwrap();
-
+    for n in 0..200 {
+        let record = serde_json::json!({"item_id":format!("A\0{n}"),"at":n,"discarded":n==0,"delivered_at":(1..199).contains(&n).then_some(10)});
+        fs::write(dir.join(format!("{n}.json")), record.to_string()).unwrap();
+    }
     let rows = read_queued(dir).unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["id"], "1");
+    assert_eq!(rows[0].text, "199");
+    fs::write(dir.join("extra.json"), r#"{"item_id":"A\u0000B","at":5}"#).unwrap();
+    assert!(read_queued(dir).is_err());
+}
+
+#[test]
+fn damaged_queue_is_unavailable() {
+    let tmp = tempfile::tempdir().unwrap();
+    for raw in ["{".into(), " ".repeat(70_000)] {
+        fs::write(tmp.path().join("bad.json"), raw).unwrap();
+        assert!(read_queued(tmp.path()).is_err());
+    }
 }
 
 #[test]
@@ -79,4 +77,23 @@ fn paths_resolves_runtime_files_in_temp_home() {
     assert!(p.state.ends_with("user-todo.state.json"));
     assert!(p.hidden.ends_with("user-todo-state.json"));
     assert!(p.queue.ends_with("todo-answers"));
+}
+
+#[test]
+fn damaged_files_fail_and_duplicates_count_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (p, _) = write_todo_fixture(tmp.path());
+    fs::write(&p.output, "## Harbor\n- One\n- One\n").unwrap();
+    assert_eq!(read_rows(&p, 0.).unwrap().open.len(), 1);
+    fs::write(&p.state, "{").unwrap();
+    assert!(read_rows(&p, 0.).is_err());
+    fs::write(&p.state, "{}").unwrap();
+    for raw in [
+        "## Harbor.md\ntruncated",
+        "## Harbor\n- One\n- cut",
+        "## Harbor\n",
+    ] {
+        fs::write(&p.output, raw).unwrap();
+        assert!(read_rows(&p, 0.).is_err());
+    }
 }

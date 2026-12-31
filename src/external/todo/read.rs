@@ -1,18 +1,12 @@
-#[cfg(any(feature = "remote", test))]
-use super::decode_state;
 use crate::domain::todo::{Error, Hidden};
-#[cfg(any(feature = "remote", test))]
 use crate::{
     domain::{
         settings::Values,
-        todo::{State, Visibility, follow::Row, truthy},
+        todo::{State, Visibility, follow::Row},
     },
     paths::Paths,
 };
-#[cfg(any(feature = "remote", test))]
-use serde_json::Value;
-#[cfg(any(feature = "remote", test))]
-use std::{collections::HashSet, fs, path::PathBuf};
+use std::{collections::HashSet, path::PathBuf};
 use std::{
     fs::File,
     io::{self, Read},
@@ -20,12 +14,7 @@ use std::{
 };
 
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
-#[cfg(any(feature = "remote", test))]
-const MAX_QUEUED_FILES: usize = 128;
-#[cfg(any(feature = "remote", test))]
-const MAX_QUEUED_BYTES: u64 = 64 * 1024;
 
-#[cfg(any(feature = "remote", test))]
 pub(crate) struct ReadPaths {
     pub output: PathBuf,
     pub state: PathBuf,
@@ -33,7 +22,6 @@ pub(crate) struct ReadPaths {
     pub queue: PathBuf,
 }
 
-#[cfg(any(feature = "remote", test))]
 #[derive(Default)]
 pub(crate) struct ReadRows {
     pub open: Vec<Row>,
@@ -41,7 +29,6 @@ pub(crate) struct ReadRows {
     pub snoozed: usize,
 }
 
-#[cfg(any(feature = "remote", test))]
 pub(crate) fn paths(paths: &Paths, values: &Values) -> ReadPaths {
     let coordinator = paths.claude.root().join("coordinator");
     let resolve = |key: &str, default: &str| {
@@ -63,7 +50,12 @@ pub(crate) fn paths(paths: &Paths, values: &Values) -> ReadPaths {
     }
 }
 
-fn read_bounded(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn read_bounded(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
+    if let Ok(meta) = path.metadata()
+        && !meta.is_file()
+    {
+        return Err(io::Error::other("expected a regular file"));
+    }
     let file = match File::open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -87,27 +79,25 @@ pub(crate) fn read_hidden(path: &Path) -> Result<Hidden, Error> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-#[cfg(any(feature = "remote", test))]
 fn read_state(path: &Path) -> Result<State, Error> {
     let Some(bytes) = read_bounded(path, MAX_FILE_BYTES)? else {
         return Ok(State::default());
     };
-    Ok(decode_state(path, &bytes))
+    Ok(serde_json::from_slice(&bytes)?)
 }
 
-#[cfg(any(feature = "remote", test))]
 pub(crate) fn read_rows(paths: &ReadPaths, now: f64) -> Result<ReadRows, Error> {
     let Some(raw) = read_bounded(&paths.output, MAX_FILE_BYTES)? else {
         return Ok(ReadRows::default());
     };
     let markdown =
         String::from_utf8(raw).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    validate(&markdown)?;
     let rows = read_state(&paths.state)?.rows(&markdown);
     let hidden = read_hidden(&paths.hidden)?;
     Ok(collect_visible(rows, &hidden, now))
 }
 
-#[cfg(any(feature = "remote", test))]
 fn collect_visible(rows: Vec<Row>, hidden: &Hidden, now: f64) -> ReadRows {
     let mut out = ReadRows::default();
     let mut seen = HashSet::new();
@@ -128,37 +118,36 @@ fn collect_visible(rows: Vec<Row>, hidden: &Hidden, now: f64) -> ReadRows {
     out
 }
 
-#[cfg(any(feature = "remote", test))]
-pub(crate) fn read_queued(dir: &Path) -> io::Result<Vec<Value>> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e),
-    };
-    let mut rows = Vec::new();
-    for entry in entries.flatten().take(MAX_QUEUED_FILES) {
-        let path = entry.path();
-        if path.extension().is_some_and(|ext| ext == "json")
-            && let Some(value) = parse_queued(&path)
+fn validate(raw: &str) -> io::Result<()> {
+    if raw.is_empty() || raw == "Nothing waits on you.\n" {
+        return Ok(());
+    }
+    let mut heading = false;
+    let mut item = false;
+    for line in raw.lines().filter(|s| !s.trim().is_empty()) {
+        if let Some(name) = line.strip_prefix("## ")
+            && !name.trim().is_empty()
+            && (!heading || item)
         {
-            rows.push(value);
+            heading = true;
+            item = false;
+        } else if heading
+            && line
+                .strip_prefix("- ")
+                .is_some_and(|text| !text.trim().is_empty())
+        {
+            item = true;
+        } else {
+            return Err(io::Error::other("invalid wait"));
         }
     }
-    rows.sort_by(|a, b| {
-        a["at"]
-            .as_f64()
-            .unwrap_or_default()
-            .total_cmp(&b["at"].as_f64().unwrap_or_default())
-    });
-    Ok(rows)
+    if !item || !raw.ends_with('\n') {
+        return Err(io::Error::other("incomplete wait"));
+    }
+    Ok(())
 }
 
-#[cfg(any(feature = "remote", test))]
-fn parse_queued(path: &Path) -> Option<Value> {
-    let bytes = read_bounded(path, MAX_QUEUED_BYTES).ok()??;
-    let value: Value = serde_json::from_slice(&bytes).ok()?;
-    (!truthy(&value["discarded"]) && !truthy(&value["delivered_at"])).then_some(value)
-}
-
+mod answers;
+pub(crate) use answers::read_queued;
 #[cfg(test)]
 mod tests;

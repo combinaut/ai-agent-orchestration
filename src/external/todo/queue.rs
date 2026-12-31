@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-const CAP: usize = 200;
+pub(super) const CAP: usize = 200;
 
 fn stamp(at: f64) -> Option<String> {
     let time = jiff::Timestamp::try_from(
