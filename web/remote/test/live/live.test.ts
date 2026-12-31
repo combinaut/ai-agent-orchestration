@@ -170,14 +170,19 @@ test("a stream that the browser reopens by itself needs all four feeds again", a
 });
 
 test("frames of an old stream are ignored", async () => {
-  const { live, newest } = open();
+  const { live, lock, newest } = open();
   const old = newest();
   old.fail();
   await wait(1_500);
+  const current = newest();
+  assert.notEqual(current, old);
 
   old.send("todo", { rev: 9 });
   old.send("locked");
+  old.fail();
+  assert.equal(lock.mock.calls.length, 0);
   assert.equal(live.data.todo.value, undefined);
+  assert.equal(current.readyState, FakeStream.CONNECTING);
 });
 
 test("a lock-out is passed on, and clearing leaves nothing to retry", async () => {

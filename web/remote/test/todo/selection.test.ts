@@ -2,10 +2,9 @@ import { openFeed } from "#test/selection.ts";
 import { full, question } from "#test/todo/sample.ts";
 import { enableAutoUnmount } from "@vue/test-utils";
 import assert from "node:assert/strict";
-import { afterEach, test, vi } from "vitest";
+import { afterEach, test } from "vitest";
 
 enableAutoUnmount(afterEach);
-afterEach(() => vi.unstubAllGlobals());
 
 const open = (wide: boolean) => openFeed("todo", wide, full);
 

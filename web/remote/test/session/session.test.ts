@@ -119,6 +119,18 @@ test("a refused tap locks the page", async () => {
   assert.equal(clearData.mock.calls.length > 0, true);
 });
 
+test("a late answer to a tap leaves a newer session alone", async () => {
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const { session } = await open({ [CHECK]: [signedIn(), signedIn()], [ACTIVITY]: [promise] });
+
+  const tapped = session.tapped(tap());
+  session.lock();
+  await vi.advanceTimersByTimeAsync(0);
+  resolve(json(null, 401));
+  await tapped;
+  assert.equal(session.phase.value, "in");
+});
+
 test("leaving the page aborts a running check", async () => {
   const { session } = await open({ [CHECK]: [signedIn(), "silent"] });
 
