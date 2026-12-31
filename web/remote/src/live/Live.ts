@@ -8,6 +8,7 @@ import { ref, shallowRef } from "vue";
 const RETRY_AFTER_MS = [1_500, 3_000, 6_000];
 const OPEN_LIMIT_MS = 8_000;
 const SCREENS = ["todo", "agents", "prs", "machine"] as const;
+type Screen = (typeof SCREENS)[number];
 
 interface Hooks {
   check: () => Promise<Answer>;
@@ -28,7 +29,13 @@ export class Live {
     prs: shallowRef<PrsSnapshot>(),
     machine: shallowRef<MachineSnapshot>(),
   };
-  readonly pause = ref<Pause>();
+  /** Each screen waits for its own snapshot of the open stream. */
+  readonly pauses = {
+    todo: ref<Pause>(),
+    agents: ref<Pause>(),
+    prs: ref<Pause>(),
+    machine: ref<Pause>(),
+  };
   private readonly hooks: Hooks;
   private source?: EventSource;
   private openTimer?: ReturnType<typeof setTimeout>;
@@ -59,9 +66,9 @@ export class Live {
 
   clear() {
     this.close();
-    this.pause.value = undefined;
 
     for (const screen of SCREENS) {
+      this.pauses[screen].value = undefined;
       this.data[screen].value = undefined;
     }
   }
@@ -80,8 +87,7 @@ export class Live {
     for (const screen of SCREENS) {
       source.addEventListener(screen, (event) => {
         if (source === this.source) {
-          this.data[screen].value = JSON.parse(event.data);
-          this.connected();
+          this.receive(screen, event.data);
         }
       });
     }
@@ -99,10 +105,18 @@ export class Live {
     }
   }
 
-  private connected() {
+  private receive(screen: Screen, text: string) {
+    const snapshot = readSnapshot(text);
+
+    if (!snapshot) {
+      this.pauses[screen].value = { text: "The Mac sent data that cannot be read.", reload: false };
+      return;
+    }
+
     this.stopOpenTimer();
     this.retries = 0;
-    this.pause.value = undefined;
+    this.data[screen].value = snapshot;
+    this.pauses[screen].value = undefined;
   }
 
   /** The browser may try again by itself several times within one limit. */
@@ -145,7 +159,19 @@ export class Live {
   }
 
   private say(text: string, reload = false) {
-    this.pause.value = { text, reload };
+    for (const screen of SCREENS) {
+      this.pauses[screen].value = { text, reload };
+    }
+  }
+}
+
+function readSnapshot(text: string) {
+  try {
+    const snapshot = JSON.parse(text);
+
+    return Number.isInteger(snapshot?.rev) ? snapshot : undefined;
+  } catch {
+    return undefined;
   }
 }
 

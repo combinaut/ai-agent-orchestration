@@ -40,7 +40,7 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
     <sign-out :session="session" />
   </template>
   <template v-else>
-    <p class="kit-soft px-4 pt-2 text-sm">
+    <p class="kit-soft pt-2 px-safe-4 text-sm">
       Devices, session, and activity log · Captured
       <kit-time :utc="state.data.captured_utc" />
     </p>
@@ -77,10 +77,10 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
         <p class="kit-soft">No paired devices.</p>
       </k-block>
     </template>
-    <p v-if="state.data.devices.length >= DEVICE_CAP" class="kit-soft px-4 pb-1 text-sm">
+    <p v-if="state.data.devices.length >= DEVICE_CAP" class="kit-soft px-safe-4 pb-1 text-sm">
       Device limit reached ({{ state.data.devices.length }} of {{ DEVICE_CAP }} paired).
     </p>
-    <p class="kit-soft px-4 pb-2 text-sm">
+    <p class="kit-soft px-safe-4 pb-2 text-sm">
       To lock a device out, run on the Mac:
       <code class="safety-code">{{ LOCK_OUT }}</code>
     </p>
@@ -101,7 +101,7 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
         </template>
       </k-list-item>
     </k-list>
-    <p class="kit-soft px-4 pb-2 text-sm">
+    <p class="kit-soft px-safe-4 pb-2 text-sm">
       To switch off from the Mac:
       <code class="safety-code">{{ SWITCH_OFF }}</code>
     </p>
@@ -115,7 +115,7 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
       <p v-if="state.data.log.full" class="kit-banner safety-err" role="alert">
         Sign-in and pairing are paused, because the log has no room. {{ NEW_LOG }}
       </p>
-      <p class="kit-soft px-4 pt-2 text-sm">
+      <p class="kit-soft pt-2 px-safe-4 text-sm">
         The log is {{ state.data.log.percent }}% full. Newest first.
       </p>
       <k-block v-if="state.data.log.entries.length === 0" strong inset>

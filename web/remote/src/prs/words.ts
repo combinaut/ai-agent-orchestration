@@ -48,21 +48,6 @@ export const refOf = ({ repo, number }: PrItem) => `${repo}#${number}`;
 export const subtitleOf = (item: PrItem) =>
   item.owner ? `${refOf(item)} · ${item.owner}` : refOf(item);
 
-export function updatedOf(list: PrsSnapshot): number | undefined {
-  switch (list.status.kind) {
-    case "Live": {
-      return list.captured_utc;
-    }
-    case "Stale": {
-      return list.status.data.last_ok_utc;
-    }
-    case "Unavailable":
-    case "Unconfigured": {
-      return undefined;
-    }
-  }
-}
-
 export function emptyTitle(list: PrsSnapshot, paused = false): string | undefined {
   switch (list.status.kind) {
     case "Unconfigured": {

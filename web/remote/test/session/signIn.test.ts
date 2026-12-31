@@ -86,9 +86,13 @@ test("a button is off while its request runs", async () => {
 });
 
 test("pairing makes a passkey, forgets the code and goes to the sign-in", async () => {
-  const page = await open({ [CHECK]: [signedOut()], "/auth": [json(START), json(null)] });
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const page = await open({ [CHECK]: [signedOut()], "/auth": [json(START), promise] });
 
   await typeCode(page);
+  assert.equal(page.app.find("input").element.value, "");
+  resolve(json(null));
+  await flushPromises();
   assert.deepEqual(
     page.mac.sent("/auth").map((call) => call.body),
     [{ pair: "ABCD1234" }, { register: "key" }],

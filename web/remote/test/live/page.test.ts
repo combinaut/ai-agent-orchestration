@@ -1,7 +1,8 @@
 import App from "#app/App.vue";
 import { fakeMac, signedIn, signedOut } from "#test/fakeMac.ts";
 import { FakeStream, fakeStreams } from "#test/fakeStream.ts";
-import { full } from "#test/todo/sample.ts";
+import { full as fullPrs } from "#test/prs/sample.ts";
+import { empty, full } from "#test/todo/sample.ts";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
@@ -27,11 +28,35 @@ test("the To do tab counts all open items", async () => {
   newest().send("todo", list);
   await flushPromises();
   assert.match(app.find("nav button").text(), /99\+/);
+
+  newest().send("todo", empty);
+  await flushPromises();
+  assert.equal(app.find("nav button").text(), "To do");
+});
+
+test("old gate marks stay hidden while a new stream has sent only another screen", async () => {
+  history.replaceState(null, "", "/prs");
+  fakeMac({ [CHECK]: [signedIn(), signedIn()] });
+  const newest = fakeStreams();
+  const app = mount(App);
+  await flushPromises();
+  newest().send("prs", fullPrs);
+  await flushPromises();
+  assert.match(app.text(), /Review ✓/);
+
+  vi.useFakeTimers();
+  newest().fail();
+  await vi.advanceTimersByTimeAsync(1_500);
+  vi.useRealTimers();
+  newest().send("todo", list);
+  await flushPromises();
+  assert.doesNotMatch(app.text(), /✓/);
+  assert.match(app.text(), /Connecting…/);
 });
 
 const ROW = /Harbor/;
 
-/** An app with rows on screen. `answer` settles the check of the next visit. */
+/** The next session check stays pending until resolve or reject is called. */
 async function openWithRows() {
   const { promise, resolve, reject } = Promise.withResolvers<Response>();
   fakeMac({ [CHECK]: [signedIn(), promise] });

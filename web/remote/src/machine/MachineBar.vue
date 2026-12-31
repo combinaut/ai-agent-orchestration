@@ -6,5 +6,12 @@ defineProps<{ bar: LimitBar | null }>();
 </script>
 
 <template>
-  <progress v-if="bar" class="machine-bar" :class="barTone(bar.level)" :value="bar.pct" max="100" />
+  <progress
+    v-if="bar"
+    class="machine-bar"
+    :class="barTone(bar.level)"
+    :value="bar.pct"
+    max="100"
+    aria-hidden="true"
+  />
 </template>

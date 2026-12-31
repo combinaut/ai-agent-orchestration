@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import AgentRowItem from "#app/agents/AgentRowItem.vue";
-import { emptyTitle, groupRows, isStale, workingCount } from "#app/agents/words.ts";
+import { emptyTitle, groupRows, isFilled, workingCount } from "#app/agents/words.ts";
 import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitSource from "#app/kit/KitSource.vue";
+import { isStale } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import { kBlockTitle, kList } from "konsta/vue";
@@ -17,11 +18,11 @@ const emit = defineEmits<{ pick: [id: string] }>();
 
 const stale = computed(() => paused || isStale(list));
 const empty = computed(() => emptyTitle(list, paused));
-const groups = computed(() => list.groups.map(groupRows).filter((rows) => rows.length > 0));
+const groups = computed(() => list.groups.map(groupRows).filter(isFilled));
 </script>
 
 <template>
-  <p v-if="list.status.kind === 'Live'" class="kit-soft px-4 pt-2 text-sm" aria-live="polite">
+  <p v-if="list.status.kind === 'Live'" class="kit-soft pt-2 px-safe-4 text-sm" aria-live="polite">
     {{ workingCount(list) }} working · Updated
     <kit-time :utc="list.captured_utc" />
   </p>
@@ -39,7 +40,7 @@ const groups = computed(() => list.groups.map(groupRows).filter((rows) => rows.l
   </k-list>
   <template v-if="groups.length > 0">
     <k-block-title component="h2">Architects and their workers</k-block-title>
-    <k-list v-for="(rows, index) in groups" :key="rows[0]?.id ?? index" strong inset>
+    <k-list v-for="rows in groups" :key="rows[0].id" strong inset>
       <agent-row-item
         v-for="row in rows"
         :key="row.id"
@@ -72,7 +73,7 @@ const groups = computed(() => list.groups.map(groupRows).filter((rows) => rows.l
         : 'Running agents appear here automatically.'
     "
   />
-  <p v-if="list.omitted > 0" class="kit-soft px-4 pb-4">
+  <p v-if="list.omitted > 0" class="kit-soft px-safe-4 pb-4">
     +{{ list.omitted }} more agents not shown
   </p>
 </template>

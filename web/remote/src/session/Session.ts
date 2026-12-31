@@ -16,6 +16,7 @@ export class Session {
   readonly unreachable = ref(false);
   private readonly clearData: () => void;
   private asking = false;
+  private away = false;
   private csrf = "";
   private running?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
@@ -57,12 +58,16 @@ export class Session {
 
   /** The page is out of view. Nobody counts as signed in until the next visit is confirmed. */
   leave() {
+    this.away = true;
     this.stopCheck();
+    clearTimeout(this.timer);
     this.withhold();
   }
 
   /** The page is in view again. Timers stand still while a phone sleeps. */
   arrive(): Promise<Answer> | undefined {
+    this.away = false;
+
     if (this.asking) {
       return undefined;
     }
@@ -91,7 +96,7 @@ export class Session {
   async post(path: string, body: unknown): Promise<Response> {
     const response = await this.send(path, body);
 
-    if (response.status !== TOKEN_IS_OLD) {
+    if (response.status !== TOKEN_IS_OLD || (this.away && !this.asking)) {
       return response;
     }
 
@@ -170,7 +175,10 @@ export class Session {
     const left = (seconds + 1) * 1_000;
     clearTimeout(this.timer);
     this.endsAt = Date.now() + left;
-    this.timer = setTimeout(() => this.lock(), left);
+
+    if (!this.away) {
+      this.timer = setTimeout(() => this.lock(), left);
+    }
   }
 
   private clear() {

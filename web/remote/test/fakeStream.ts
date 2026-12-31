@@ -4,7 +4,6 @@ afterEach(() => vi.unstubAllGlobals());
 
 export class FakeStream extends EventTarget {
   static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
   static readonly CLOSED = 2;
   static all: FakeStream[] = [];
   readonly url: string;

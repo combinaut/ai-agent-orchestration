@@ -7,8 +7,8 @@ import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 const KINDS = {
   Merge: { label: "Merge to approve", band: 3 },
   Question: { label: "Question", band: 0 },
-  Stuck: { label: "Stuck agent", band: 15 },
-} as const satisfies Record<TodoKind["kind"], { label: string; band: number }>;
+  Stuck: { label: "Stuck agent" },
+} as const satisfies Record<TodoKind["kind"], { label: string; band?: number }>;
 
 const REASONS = {
   Waiting: "Waiting",
@@ -30,12 +30,12 @@ const TIMED = new Set<StuckReason["kind"]>(["Waiting", "ArchitectIdle"]);
 const HOUR = 60;
 const DAY = 24 * HOUR;
 
-export const kindOf = (item: TodoItem) => KINDS[item.kind.kind];
+export const labelOf = (item: TodoItem) => KINDS[item.kind.kind].label;
 
 export const stuckBand = (reason: StuckReason) => STUCK_BANDS[reason.kind];
 
 export const bandOf = (item: TodoItem) =>
-  item.kind.kind === "Stuck" ? stuckBand(item.kind.data.reason) : kindOf(item).band;
+  item.kind.kind === "Stuck" ? stuckBand(item.kind.data.reason) : KINDS[item.kind.kind].band;
 
 function age(minutes: number): string {
   if (minutes < 1) {

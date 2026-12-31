@@ -1,0 +1,207 @@
+import { cutOff, hiddenTabs, underInset } from "#browser/looks.ts";
+import { LOOKS, onPhone, type Setting } from "#browser/phone.ts";
+import { LONG_TITLE } from "#browser/server.ts";
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import type { Browser, Page } from "playwright-core";
+
+const ACTIVITY = "/api/activity";
+const TABS = ["Agents", "PRs", "Machine", "Safety"];
+
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).first();
+const scripted = (page: Page, name: string | RegExp) =>
+  button(page, name).evaluate((part: HTMLElement) => part.click());
+
+function countActivity(page: Page) {
+  let count = 0;
+  page.on("request", (request) => {
+    count += new URL(request.url()).pathname === ACTIVITY ? 1 : 0;
+  });
+
+  return () => count;
+}
+
+const TOUCHES = [
+  { part: "a tab", before: [], name: "Agents", shows: "Architects and their workers" },
+  { part: "a row", before: [], name: /date picker/, shows: "First free day" },
+  { part: "Close", before: [/date picker/], name: "Close", shows: "Merges to approve" },
+  { part: "Sign out", before: ["Safety"], name: "Sign out", shows: "Remote app is on" },
+];
+
+async function touchOnce(page: Page, { before: steps, name, shows }: (typeof TOUCHES)[number]) {
+  const posts = countActivity(page);
+  await page.getByText("Merges to approve").waitFor();
+
+  for (const step of steps) {
+    // oxlint-disable-next-line no-await-in-loop
+    await scripted(page, step);
+  }
+
+  await button(page, name).waitFor();
+  assert.equal(posts(), 0);
+  const sent = page.waitForRequest(`**${ACTIVITY}`);
+  await button(page, name).tap();
+  await sent;
+  await page.getByText(shows).first().waitFor({ state: "attached" });
+  assert.equal(posts(), 1);
+}
+
+async function touchTwice(page: Page) {
+  const posts = countActivity(page);
+  await page.getByText("Merges to approve").waitFor();
+  await scripted(page, "PRs");
+  await page.getByText("Open pull requests").waitFor();
+  assert.equal(posts(), 0);
+
+  await button(page, "Agents").tap();
+  await page.getByText("Architects and their workers").waitFor();
+  await button(page, "Machine").tap();
+  await page.getByText("Background watchers").first().waitFor();
+  assert.equal(posts(), 1);
+}
+
+const large = (page: Page) =>
+  page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+
+async function readLongDetails(page: Page) {
+  await page.getByText("Merges to approve").waitFor();
+  await large(page);
+  const sheet = page.getByRole("dialog");
+
+  await page.locator(".kit-row", { hasText: LONG_TITLE.trim() }).first().locator("button").click();
+  await sheet.locator("li").last().click({ trial: true });
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await button(page, "PRs").click();
+  await page.locator(".kit-row button").first().click();
+  await sheet.getByRole("link", { name: "Open on GitHub" }).click({ trial: true });
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
+}
+
+async function findsNoCut(page: Page, tab: string) {
+  await button(page, tab).click();
+  await page.locator(".kit-row button").last().click();
+  assert.deepEqual(await cutOff(page), [], tab);
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
+  assert.deepEqual(await cutOff(page), [], tab);
+}
+
+async function visitNarrow(page: Page) {
+  await page.getByText("Merges to approve").waitFor();
+  assert.match(await page.locator("nav button").first().innerText(), /99\+/);
+  assert.deepEqual(await hiddenTabs(page), []);
+
+  for (const tab of TABS) {
+    // oxlint-disable-next-line no-await-in-loop
+    await findsNoCut(page, tab);
+  }
+}
+
+async function loseFiles(page: Page) {
+  await page.getByText("Architects and their workers").waitFor();
+  await page.route(/app\.(js|css)$/, (route) => route.abort());
+  await page.reload();
+  await page.getByText("Connecting…").waitFor();
+  await page.unroute(/app\.(js|css)$/);
+  await page.getByRole("link", { name: "Reload" }).tap();
+  await page.getByText("Architects and their workers").waitFor();
+  assert.equal(new URL(page.url()).pathname, "/agents");
+}
+
+async function openWithoutMotion(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByText("Merges to approve").waitFor();
+  const times = await page
+    .locator("[role=dialog] > *")
+    .evaluateAll((parts) => parts.map((part) => getComputedStyle(part).transitionDuration));
+  assert.deepEqual(times, ["0s", "0s"]);
+}
+
+async function visitWithNotch(page: Page) {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.getByText("Merges to approve").waitFor();
+  await page.locator(".safe-areas").evaluateAll((parts) => {
+    for (const part of parts) {
+      if (part instanceof HTMLElement) {
+        part.style.setProperty("--k-safe-area-left", "44px");
+      }
+    }
+  });
+  assert.deepEqual(await underInset(page, 44), []);
+
+  for (const tab of TABS) {
+    // oxlint-disable-next-line no-await-in-loop
+    await button(page, tab).click();
+    // oxlint-disable-next-line no-await-in-loop
+    await page.locator(".kit-row").first().waitFor();
+    // oxlint-disable-next-line no-await-in-loop
+    assert.deepEqual(await underInset(page, 44), [], tab);
+  }
+}
+
+function testTouches(look: Setting["look"], browser: () => Browser) {
+  const setting = { look, width: 390, colorScheme: "light", signedIn: true } as const;
+  for (const touch of TOUCHES) {
+    test(`one touch of ${touch.part} tells the Mac once`, async () => {
+      const faults = await onPhone(browser(), setting, (page) => touchOnce(page, touch));
+      assert.deepEqual(faults, []);
+    });
+  }
+}
+
+function testLostFiles(look: Setting["look"], browser: () => Browser) {
+  test("a page that lost its files offers a reload of the same address", async () => {
+    const agents = {
+      look,
+      width: 390,
+      colorScheme: "light",
+      signedIn: true,
+      address: "/agents",
+    } as const;
+    const faults = await onPhone(browser(), agents, loseFiles);
+    assert.deepEqual(
+      faults.filter((fault) => !/Failed to load resource|app\.(js|css)/.test(fault)),
+      [],
+    );
+  });
+}
+
+for (const look of ["ios", "android"] as const) {
+  describe(look, () => {
+    let browser: Browser;
+    const setting = { look, width: 390, colorScheme: "light", signedIn: true } as const;
+    before(async () => {
+      browser = await LOOKS[look].engine.launch();
+    });
+    after(() => browser.close());
+
+    testTouches(look, () => browser);
+
+    test("a scripted click tells nothing, two touches of tabs tell once", async () => {
+      assert.deepEqual(await onPhone(browser, setting, touchTwice), []);
+    });
+
+    test("a long title at double size leaves all details and Close in reach", async () => {
+      const long = { ...setting, mode: "long" } as const;
+      assert.deepEqual(await onPhone(browser, long, readLongDetails), []);
+    });
+
+    test("the longest names and 99+ fit in 320 px", async () => {
+      const long = { ...setting, mode: "long", width: 320 } as const;
+      assert.deepEqual(await onPhone(browser, long, visitNarrow), []);
+    });
+
+    testLostFiles(look, () => browser);
+
+    test("the sheet does not slide with reduced motion", async () => {
+      assert.deepEqual(await onPhone(browser, setting, openWithoutMotion), []);
+    });
+
+    test("no text runs under the notch", async () => {
+      assert.deepEqual(await onPhone(browser, setting, visitWithNotch), []);
+    });
+  });
+}

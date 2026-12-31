@@ -37,6 +37,6 @@ usePageVisits({
   <k-app :theme="look" class="h-dvh min-h-0!">
     <frame v-if="phase === 'in'" :session="session" :live="live" />
     <sign-in v-else-if="phase === 'out'" :session="session" />
-    <p v-else class="p-4" role="status">Connecting…</p>
+    <p v-else class="py-4 px-safe-4" role="status">Connecting…</p>
   </k-app>
 </template>

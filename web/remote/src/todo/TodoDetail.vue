@@ -1,31 +1,24 @@
 <script setup lang="ts">
 import KitFact from "#app/kit/KitFact.vue";
 import KitSource from "#app/kit/KitSource.vue";
+import { updatedOf } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
-import { bandOf, kindOf, stuckBand, stuckText } from "#app/todo/words.ts";
+import { bandOf, labelOf, stuckBand, stuckText } from "#app/todo/words.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 import { computed } from "vue";
 
 const { list } = defineProps<{ list: TodoSnapshot; item?: TodoItem }>();
 
-const updated = computed(() => {
-  const { status } = list;
-
-  if (status.kind === "Live") {
-    return list.captured_utc;
-  }
-
-  return status.kind === "Stale" ? status.data.last_ok_utc : undefined;
-});
+const updated = computed(() => updatedOf(list));
 </script>
 
 <template>
   <kit-source name="To-do data" :status="list.status" :failures="list.failures" />
-  <div class="px-4 pb-4">
+  <div class="px-safe-4 pb-4">
     <p v-if="item" class="mt-1 flex items-center gap-2">
       <span class="kit-dot" :class="`band-${bandOf(item)}`" />
-      {{ kindOf(item).label }}
+      {{ labelOf(item) }}
     </p>
     <dl v-if="item" class="@container mt-3">
       <kit-fact label="Owner">{{ item.owner }}</kit-fact>

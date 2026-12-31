@@ -74,11 +74,15 @@ test("an empty live list says there are no open pull requests", () => {
 const DISTINCT_EMPTY: [string, PrsSnapshot, RegExp][] = [
   ["stale", oldEmpty, /PR data from.*Pull requests unavailable/s],
   ["unavailable", downEmpty, /PR data unavailable since.*Pull requests unavailable/s],
-  ["unconfigured", setupEmpty, /Pull requests not set up.*Set pr\.author in orch settings/s],
+  [
+    "unconfigured",
+    setupEmpty,
+    /Setup ·.*Pull requests not set up.*Set pr\.author in orch settings/s,
+  ],
   [
     "unreadable",
     { ...empty, unreadable: 1 },
-    /1 readable|0 readable.*1 unreadable.*Pull requests unavailable/s,
+    /0 readable.*1 unreadable.*Pull requests unavailable/s,
   ],
   [
     "partial",
@@ -103,6 +107,14 @@ test("stale snapshots say PR data from without Updated, and unreadable never say
   const unreadableText = listOf({ ...empty, unreadable: 1 }).text();
   assert.match(unreadableText, /1 unreadable · excluded from the list/);
   assert.doesNotMatch(unreadableText, /0 open/);
+
+  const oldUnreadable = listOf({ ...oldEmpty, unreadable: 1 }).text();
+  assert.match(oldUnreadable, /0 readable · PR data from/);
+  assert.doesNotMatch(oldUnreadable, /0 open/);
+});
+
+test("a list without a set-up author gives the instruction once", () => {
+  assert.equal(listOf(setupEmpty).text().split("Set pr.author").length, 2);
 });
 
 test("cap notice renders alongside shown PRs", () => {

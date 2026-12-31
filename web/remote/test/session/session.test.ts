@@ -130,3 +130,28 @@ test("leaving the page aborts a running check", async () => {
   assert.equal(await answer, "dropped");
   assert.equal(session.phase.value, "checking");
 });
+
+test("a hidden page does not end or renew the session until it is shown again", async () => {
+  const { mac, session } = await open({ [CHECK]: [signedIn(60), signedIn(300)] });
+
+  session.leave();
+  await vi.advanceTimersByTimeAsync(200_000);
+  assert.equal(mac.sent(CHECK).length, 1);
+  assert.equal(session.phase.value, "checking");
+
+  assert.equal(await session.arrive(), "in");
+  assert.equal(mac.sent(CHECK).length, 2);
+});
+
+test("an activity answer after leaving starts nothing on the hidden page", async () => {
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const { mac, session } = await open({ [CHECK]: [signedIn(60)], [ACTIVITY]: [promise] });
+
+  const tapped = session.tapped(tap());
+  session.leave();
+  resolve(gone());
+  await tapped;
+  await vi.advanceTimersByTimeAsync(400_000);
+  assert.deepEqual([mac.sent(CHECK).length, mac.sent(ACTIVITY).length], [1, 1]);
+  assert.equal(session.phase.value, "checking");
+});

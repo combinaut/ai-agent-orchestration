@@ -1,16 +1,10 @@
 <script setup lang="ts">
 import KitFact from "#app/kit/KitFact.vue";
 import KitSource from "#app/kit/KitSource.vue";
+import { isStale, updatedOf } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
 import MachineBar from "#app/machine/MachineBar.vue";
-import {
-  type MachineItem,
-  activeRunsText,
-  isStale,
-  updatedOf,
-  watcherDot,
-  watcherText,
-} from "#app/machine/words.ts";
+import { type MachineItem, activeRunsText, watcherDot, watcherText } from "#app/machine/words.ts";
 import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
 import { computed } from "vue";
 
@@ -28,7 +22,7 @@ const dot = computed(() => watcherDot(list.watchers, stale.value));
 
 <template>
   <kit-source name="Machine data" :status="list.status" :failures="list.failures" />
-  <div class="px-4 pb-4">
+  <div class="px-safe-4 pb-4">
     <dl v-if="item" class="@container mt-3" :class="{ 'kit-stale rounded-xl px-3': stale }">
       <template v-if="item.kind === 'usage'">
         <kit-fact label="Provider">{{ item.row.provider }}</kit-fact>

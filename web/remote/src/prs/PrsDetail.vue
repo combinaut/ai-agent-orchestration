@@ -1,17 +1,9 @@
 <script setup lang="ts">
 import KitFact from "#app/kit/KitFact.vue";
 import KitSource from "#app/kit/KitSource.vue";
+import { updatedOf } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
-import {
-  PR_SETUP,
-  bandFor,
-  gateText,
-  isFresh,
-  refOf,
-  stateOf,
-  subtitleOf,
-  updatedOf,
-} from "#app/prs/words.ts";
+import { bandFor, gateText, isFresh, refOf, stateOf, subtitleOf } from "#app/prs/words.ts";
 import type { PrItem } from "#app/types/PrItem.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import { computed } from "vue";
@@ -23,12 +15,12 @@ const updated = computed(() => updatedOf(list));
 </script>
 
 <template>
-  <kit-source name="PR data" :status="list.status" :setup="PR_SETUP" :failures="list.failures" />
+  <kit-source name="PR data" :status="list.status" :failures="list.failures" />
   <p v-if="list.unreadable > 0" class="kit-banner" role="alert">
     {{ list.unreadable }} unreadable · excluded from the list
   </p>
-  <div class="px-4 pb-4">
-    <p v-if="item" class="mt-1 flex items-center gap-2">
+  <div class="px-safe-4 pb-4">
+    <p v-if="item" class="mt-1 flex items-center gap-2 wrap-anywhere">
       <span class="kit-dot" :class="`band-${bandFor(item, fresh)}`" aria-hidden="true" />
       {{ subtitleOf(item) }}
     </p>

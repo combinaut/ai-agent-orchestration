@@ -6,12 +6,15 @@ export const hiddenTabs = (page: Page) =>
     tabs
       .filter((tab) => {
         const { left, right, top, bottom } = tab.getBoundingClientRect();
-        const inside = left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
+        const gaps = [left, top, innerWidth - right, innerHeight - bottom];
         const points = [left + 4, (left + right) / 2, right - 4];
 
+        const badge = tab.querySelector(".kit-count") ?? tab;
+        const { left: start, right: end } = badge.getBoundingClientRect();
+        gaps.push(tab.clientWidth + 1 - tab.scrollWidth, start - left, right - end);
+
         return (
-          !inside ||
-          tab.scrollWidth > tab.clientWidth + 1 ||
+          gaps.some((gap) => gap < 0) ||
           points.some((x) => !tab.contains(document.elementFromPoint(x, (top + bottom) / 2)))
         );
       })
@@ -57,7 +60,7 @@ export const pickedRowGap = (page: Page) =>
     .evaluate((button) => {
       const card = button.closest(".k-list");
       if (!card) {
-        return -1;
+        throw new Error("the picked row has no card");
       }
       const row = button.getBoundingClientRect();
       const box = card.getBoundingClientRect();
@@ -117,3 +120,18 @@ export const brightness = (page: Page) =>
         .map((part) => measure(getComputedStyle(part).color).light),
     };
   });
+
+/** Names each visible text of the screen that starts within `inset` px of the left window edge. */
+export const underInset = (page: Page, inset: number) =>
+  page.locator("main p, main h2, main .kit-banner").evaluateAll(
+    (parts, edge) =>
+      parts
+        .filter((part) => {
+          const text = document.createRange();
+          text.selectNodeContents(part);
+
+          return part.checkVisibility() && text.getBoundingClientRect().left < edge;
+        })
+        .map((part) => part.textContent.trim()),
+    inset,
+  );

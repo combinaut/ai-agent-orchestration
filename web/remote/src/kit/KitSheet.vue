@@ -7,6 +7,7 @@ const CLOSE_AFTER_PX = 80;
 const props = defineProps<{ opened: boolean; title: string }>();
 const emit = defineEmits<{ close: [] }>();
 const heading = useTemplateRef<HTMLElement>("heading");
+const body = useTemplateRef<HTMLElement>("body");
 const id = useId();
 const grabbedAt = ref<number>();
 let back: Element | null = null;
@@ -14,6 +15,7 @@ let back: Element | null = null;
 async function open() {
   back = document.activeElement;
   await nextTick();
+  body.value?.scrollTo(0, 0);
   heading.value?.focus();
 }
 
@@ -61,7 +63,7 @@ function release(event: PointerEvent) {
     :aria-labelledby="id"
     :inert="!opened"
     tabindex="-1"
-    class="outline-none"
+    class="kit-sheet outline-none"
     @keydown.esc="emit('close')"
   >
     <k-sheet
@@ -69,29 +71,31 @@ function release(event: PointerEvent) {
       class="flex max-h-[85dvh] flex-col pb-safe-4 min-[700px]:mx-auto min-[700px]:max-w-xl"
       @backdropclick="emit('close')"
     >
-      <div
-        class="kit-grab mx-auto h-8 w-24 flex-none touch-none pt-2"
-        aria-hidden="true"
-        @pointerdown="grab"
-        @pointerup="release"
-        @pointercancel="grabbedAt = undefined"
-      >
-        <div class="mx-auto h-1 w-9 rounded-full bg-black/30 dark:bg-white/40" />
-      </div>
-      <div class="flex flex-none items-start gap-3 px-4">
-        <h2
-          :id="id"
-          ref="heading"
-          tabindex="-1"
-          class="min-w-0 flex-1 text-xl font-bold wrap-anywhere outline-none"
+      <div class="relative flex-none px-safe-4 text-end">
+        <div
+          class="kit-grab absolute inset-y-0 left-1/2 w-24 -translate-x-1/2 touch-none pt-2"
+          aria-hidden="true"
+          @pointerdown="grab"
+          @pointerup="release"
+          @pointercancel="grabbedAt = undefined"
         >
-          {{ title }}
-        </h2>
+          <div class="mx-auto h-1 w-9 rounded-full bg-black/30 dark:bg-white/40" />
+        </div>
         <button type="button" class="kit-link min-h-11 min-w-11" @click="emit('close')">
           Close
         </button>
       </div>
-      <div class="min-h-0 overflow-y-auto"><slot /></div>
+      <div ref="body" class="min-h-0 overflow-y-auto">
+        <h2
+          :id="id"
+          ref="heading"
+          tabindex="-1"
+          class="px-safe-4 text-xl font-bold wrap-anywhere outline-none"
+        >
+          {{ title }}
+        </h2>
+        <slot />
+      </div>
     </k-sheet>
   </div>
 </template>

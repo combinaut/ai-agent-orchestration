@@ -6,7 +6,10 @@ import { full as fullTodo } from "#test/todo/sample.ts";
 import { readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 
-export type DataMode = "full" | "failed";
+export type DataMode = "full" | "failed" | "long";
+
+export const LONG_TITLE = "Keep every word of this title ".repeat(6).slice(0, 160);
+const long = (letters: number) => "w".repeat(letters);
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFile(new URL(path, root), "utf8");
@@ -39,9 +42,38 @@ function failedSnapshots(now: number) {
   };
 }
 
+/** The longest texts that the Mac may send, more than 99 open items and a part that failed. */
+function longSnapshots(now: number) {
+  const failures: [string, number][] = [["Host readings", now]];
+  const pulls = fullPrs.items.map((item) => ({
+    ...item,
+    title: LONG_TITLE,
+    repo: `example/${long(60)}`,
+    owner: long(48),
+  }));
+  const [architect, ...others] = fullAgents.others;
+  const named = { ...architect, ...fullAgents.groups[0]?.workers[0], owner_name: long(48) };
+
+  return {
+    todo: {
+      ...fullTodo,
+      captured_utc: now,
+      omitted: 99,
+      questions: fullTodo.questions.map((item) => ({ ...item, title: LONG_TITLE })),
+    },
+    agents: { ...fullAgents, captured_utc: now, others: [named, ...others] },
+    prs: { ...fullPrs, captured_utc: now, items: pulls },
+    machine: { ...fullMachine, captured_utc: now, failures, active_slots: [long(48)] },
+  };
+}
+
 function snapshots(now: number, mode: DataMode) {
   if (mode === "failed") {
     return failedSnapshots(now);
+  }
+
+  if (mode === "long") {
+    return longSnapshots(now);
   }
 
   const usage = fullMachine.usage.map((row, index) =>
@@ -103,6 +135,8 @@ function route(
     safety(response, options.mode);
   } else if (url === "/api/activity") {
     response.end("300");
+  } else if (url === "/signout") {
+    response.end("null");
   } else {
     void file(response, url);
   }

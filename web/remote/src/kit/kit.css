@@ -8,7 +8,7 @@
   }
 
   .kit-banner {
-    @apply mx-4 mt-3 rounded-xl bg-[#fff4e5] px-3.5 py-2.5 text-sm wrap-anywhere text-[#8a4b00] dark:bg-[#2c2112] dark:text-[#ffb340];
+    @apply mt-3 mx-safe-4 rounded-xl bg-[#fff4e5] px-3.5 py-2.5 text-sm wrap-anywhere text-[#8a4b00] dark:bg-[#2c2112] dark:text-[#ffb340];
   }
 
   .kit-error {
@@ -32,7 +32,7 @@
   }
 
   .kit-count {
-    @apply absolute -top-[6px] left-[14px] min-w-[1.7em] rounded-full bg-[#d70015] px-[4px] text-center leading-[1.5] font-semibold text-white;
+    @apply absolute -top-[6px] -right-[12px] min-w-[1.7em] rounded-full bg-[#d70015] px-[4px] text-center leading-[1.5] font-semibold text-white;
   }
 
   .kit-stale {
@@ -83,6 +83,12 @@
   min-width: 0;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .kit-sheet > * {
+    transition: none;
+  }
+}
+
 .kit-split {
   @apply bg-ios-light-surface dark:bg-ios-dark-surface;
 
@@ -112,6 +118,11 @@
 
 .kit-tabs button {
   min-width: 44px;
+
+  .k-ios &[aria-current] {
+    color: light-dark(#0065d4, #409cff);
+  }
+
   flex: 1 1 0;
   padding-inline: 0;
 }

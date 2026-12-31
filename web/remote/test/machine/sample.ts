@@ -32,7 +32,7 @@ export const swapMetric: HostMetric = {
   bar: { pct: 50, level: { kind: "Normal" } },
 };
 
-export const filesMetric: HostMetric = {
+const filesMetric: HostMetric = {
   id: "files",
   label: "Open files",
   value_text: "18,400 · warns above 150,000",
@@ -40,7 +40,7 @@ export const filesMetric: HostMetric = {
   bar: { pct: 12, level: { kind: "Normal" } },
 };
 
-export const loadMetric: HostMetric = {
+const loadMetric: HostMetric = {
   id: "load",
   label: "Load",
   value_text: "42.5 · warns above 40",

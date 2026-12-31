@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
 enableAutoUnmount(afterEach);
-afterEach(() => vi.unstubAllGlobals());
 
 async function open(wide: boolean) {
   vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: wide }));

@@ -50,11 +50,10 @@ const STATES: [PrsStatus, RegExp][] = [
   [{ kind: "Live" }, /^$/],
   [{ kind: "Stale", data: { last_ok_utc: 0 } }, /^GitHub unreachable — last updated .*01/],
   [{ kind: "Unavailable", data: { since_utc: 0 } }, /^GitHub unavailable since .*01/],
-  [{ kind: "Unconfigured" }, /^GitHub is not set up\. Run setup\.$/],
 ];
 
 test.each(STATES)("a source says that it is $kind", (status, text) => {
-  const props = { name: "GitHub", status, setup: "Run setup." };
+  const props = { name: "GitHub", status };
 
   assert.match(mount(KitSource, { props }).text(), text);
 });

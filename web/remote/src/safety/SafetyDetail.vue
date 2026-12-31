@@ -16,7 +16,7 @@ defineProps<{ state: SafetyLoad; item?: SafetyItem }>();
 </script>
 
 <template>
-  <div class="px-4 pb-4">
+  <div class="px-safe-4 pb-4">
     <p v-if="state.kind === 'Loading'" class="kit-soft mt-2">Loading safety status…</p>
     <p v-else-if="state.kind === 'Failed'" class="kit-soft mt-2">
       Could not load safety data. Check the Mac or try again in a moment.

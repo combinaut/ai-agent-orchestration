@@ -29,7 +29,6 @@ import { emptyTitle as todoEmptyTitle, itemsOf, openCount } from "#app/todo/word
 import { computed, ref, watch } from "vue";
 
 const { session, live } = defineProps<{ session: Session; live: Live }>();
-const { pause } = live;
 const { todo, agents, prs, machine } = live.data;
 
 const TABS = [
@@ -46,6 +45,9 @@ const tabs = computed(() =>
     ...tab,
     count: tab.name === "todo" && todo.value ? openCount(todo.value) : 0,
   })),
+);
+const pause = computed(() =>
+  active.value === "safety" ? undefined : live.pauses[active.value].value,
 );
 const dataFrom = computed(() =>
   active.value === "safety" ? undefined : live.data[active.value].value?.captured_utc,
@@ -103,7 +105,7 @@ function closeSheet() {
 </script>
 
 <template>
-  <div class="h-full" @click="session.tapped($event)">
+  <div class="h-full" @click.capture="session.tapped($event)">
     <kit-sheet
       :opened="!wide && sheetTitle !== undefined"
       :title="sheetTitle ?? ''"
@@ -113,11 +115,7 @@ function closeSheet() {
         <kit-split :label="label" detail-label="Selected item">
           <template #list>
             <kit-screen :key="active" :title="label">
-              <live-pause
-                v-if="pause && active !== 'safety'"
-                :pause="pause"
-                :data-from="dataFrom"
-              />
+              <live-pause v-if="pause" :pause="pause" :data-from="dataFrom" />
               <safety-list
                 v-if="active === 'safety'"
                 :state="safety.state.value"
@@ -208,9 +206,7 @@ function closeSheet() {
             </kit-detail>
             <kit-detail
               v-else-if="active === 'machine' && machine"
-              :title="
-                machinePick.pickedOrFirst.value?.title ?? machineEmptyTitle(machine) ?? 'This Mac'
-              "
+              :title="machinePick.pickedOrFirst.value?.title ?? machineEmptyTitle(machine) ?? ''"
             >
               <machine-detail
                 :list="machine"
@@ -227,11 +223,7 @@ function closeSheet() {
           </template>
         </kit-split>
       </template>
-      <live-pause
-        v-if="pause && active !== 'safety' && sheetTitle !== undefined"
-        :pause="pause"
-        :data-from="dataFrom"
-      />
+      <live-pause v-if="pause && sheetTitle !== undefined" :pause="pause" :data-from="dataFrom" />
       <todo-detail
         v-if="active === 'todo' && todo && todoPick.picked.value"
         :list="todo"

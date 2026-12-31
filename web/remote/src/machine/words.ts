@@ -19,32 +19,6 @@ const BAR_TONES = {
 
 export const barTone = (level: BarLevel) => BAR_TONES[level.kind];
 
-export function isStale({ status }: MachineSnapshot): boolean {
-  switch (status.kind) {
-    case "Live": {
-      return false;
-    }
-    case "Stale":
-    case "Unavailable": {
-      return true;
-    }
-  }
-}
-
-export function updatedOf(list: MachineSnapshot): number | undefined {
-  switch (list.status.kind) {
-    case "Live": {
-      return list.captured_utc;
-    }
-    case "Stale": {
-      return list.status.data.last_ok_utc;
-    }
-    case "Unavailable": {
-      return undefined;
-    }
-  }
-}
-
 export function watcherText(health: WatcherHealth, stale: boolean): string {
   switch (health.kind) {
     case "Unavailable": {

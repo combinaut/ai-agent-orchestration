@@ -2,7 +2,7 @@ import { beforeEach } from "vitest";
 
 beforeEach(() => history.replaceState(null, "", "/"));
 
-// Vue wraps an object in a proxy unless it has a type tag, as every browser class has.
+// The MutationObserver of happy-dom has no type tag, so Vue would wrap it in a proxy.
 Object.defineProperty(MutationObserver.prototype, Symbol.toStringTag, {
   configurable: true,
   value: "MutationObserver",

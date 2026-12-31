@@ -64,6 +64,8 @@ export const groupRows = ({ architect, workers }: AgentGroup): AgentRow[] => [
   ...workers,
 ];
 
+export const isFilled = (rows: AgentRow[]): rows is [AgentRow, ...AgentRow[]] => rows.length > 0;
+
 export const rowsOf = ({ coordinator, groups, others }: AgentsSnapshot): AgentRow[] => [
   ...(coordinator ? [coordinator] : []),
   ...groups.flatMap(groupRows),
@@ -72,32 +74,6 @@ export const rowsOf = ({ coordinator, groups, others }: AgentsSnapshot): AgentRo
 
 export const workingCount = (list: AgentsSnapshot) =>
   rowsOf(list).filter(({ state }) => state.kind === "Working").length;
-
-export function isStale({ status }: AgentsSnapshot): boolean {
-  switch (status.kind) {
-    case "Live": {
-      return false;
-    }
-    case "Stale":
-    case "Unavailable": {
-      return true;
-    }
-  }
-}
-
-export function updatedOf(list: AgentsSnapshot): number | undefined {
-  switch (list.status.kind) {
-    case "Live": {
-      return list.captured_utc;
-    }
-    case "Stale": {
-      return list.status.data.last_ok_utc;
-    }
-    case "Unavailable": {
-      return undefined;
-    }
-  }
-}
 
 export function emptyTitle(list: AgentsSnapshot, paused = false): string | undefined {
   if (rowsOf(list).length > 0 || list.omitted > 0) {

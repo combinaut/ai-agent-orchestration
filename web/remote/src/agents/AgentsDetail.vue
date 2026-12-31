@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import AiIcon from "#app/agents/AiIcon.vue";
-import { aiText, bandOf, isStale, roleText, stateOf, updatedOf } from "#app/agents/words.ts";
+import { aiText, bandOf, roleText, stateOf } from "#app/agents/words.ts";
 import KitFact from "#app/kit/KitFact.vue";
 import KitSource from "#app/kit/KitSource.vue";
+import { isStale, updatedOf } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
 import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
@@ -24,8 +25,8 @@ const state = computed(() => (item ? stateOf(item.state) : undefined));
   <p v-if="list.order_degraded" class="kit-banner" role="status">
     Sidebar order unavailable; showing default colours.
   </p>
-  <div class="px-4 pb-4">
-    <p v-if="item" class="mt-1 flex items-center gap-2">
+  <div class="px-safe-4 pb-4">
+    <p v-if="item" class="mt-1 flex items-center gap-2 wrap-anywhere">
       <span class="kit-dot" :class="`band-${bandOf(item)}`" aria-hidden="true" />
       {{ roleText(item) }}
     </p>

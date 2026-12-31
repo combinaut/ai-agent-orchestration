@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function open(wide: boolean, replies: Parameters<typeof fakeMac>[0]) {
   vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: wide }));
-  const mac = fakeMac({ "/api/session": [signedIn(), signedIn()], ...replies });
+  fakeMac({ "/api/session": [signedIn(), signedIn()], ...replies });
   const newest = fakeStreams();
   const app = mount(App);
   await flushPromises();
@@ -23,7 +23,6 @@ async function open(wide: boolean, replies: Parameters<typeof fakeMac>[0]) {
 
   return {
     app,
-    mac,
     newest,
     goTab,
     pick: (row: number) => app.findAll(".kit-row button")[row]?.trigger("click"),
