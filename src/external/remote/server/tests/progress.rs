@@ -17,3 +17,21 @@ fn an_existing_phone_cannot_complete_another_phones_progress() {
         assert!(!own.app.progress().signed());
     });
 }
+
+#[test]
+fn back_revokes_the_code_and_keeps_the_session() {
+    run(|addr, own| {
+        let browser = Browser::signed_in(addr, own);
+        let code = own
+            .app
+            .auth
+            .issue("Watch".parse().unwrap(), clock::now())
+            .unwrap();
+        own.app.auth.cancel_pairing().unwrap();
+        assert_eq!(
+            status(&Browser::open(addr).post(&json!({"pair":code.to_string()}))),
+            "403"
+        );
+        assert_eq!(status(&browser.get("devices")), "200");
+    });
+}

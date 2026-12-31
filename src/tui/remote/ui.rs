@@ -123,16 +123,27 @@ impl Ui {
     }
 
     pub(crate) fn input(&mut self, title: &str, initial: &str) -> io::Result<String> {
+        self.entry(title, initial, false)?.ok_or_else(quit)
+    }
+
+    pub(crate) fn entry(
+        &mut self,
+        title: &str,
+        initial: &str,
+        back: bool,
+    ) -> io::Result<Option<String>> {
+        let keys = if back {
+            "Type to replace   Enter accept   Tab back   Esc quit"
+        } else {
+            "Type to replace   Enter accept   Esc quit"
+        };
         let mut value = initial.to_owned();
         let mut fresh = true;
         loop {
-            self.draw(
-                title,
-                &format!("› {value}▏"),
-                "Type to replace   Enter accept   Esc quit",
-            )?;
+            self.draw(title, &format!("› {value}▏"), keys)?;
             match self.key()? {
-                Some(Key::Enter) => return Ok(value),
+                Some(Key::Tab) if back => return Ok(None),
+                Some(Key::Enter) => return Ok(Some(value)),
                 Some(Key::Backspace) => {
                     value.pop();
                 }

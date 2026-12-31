@@ -2,6 +2,7 @@ mod devices;
 mod fixture;
 mod limits;
 mod log;
+mod rotation;
 
 use super::*;
 use crate::external::remote::phone::{PRESENT, Phone, VERIFIED};

@@ -117,6 +117,13 @@ impl Auth {
         Ok(code)
     }
 
+    pub(super) fn cancel_pairing(&self) -> Result<(), StatusCode> {
+        let mut state = self.state()?;
+        state.pairing.close();
+        state.pending.cancel_registration();
+        Ok(())
+    }
+
     pub(super) fn just_registered(&self, id: DeviceId) -> bool {
         self.registered.lock().is_ok_and(|saved| *saved == Some(id))
     }

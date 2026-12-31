@@ -14,10 +14,13 @@ struct Pair {
     start: Instant,
 }
 
-fn issue(ui: &mut Ui, app: &App, initial: &str) -> io::Result<Pair> {
-    let mut initial = initial.to_owned();
+fn issue(ui: &mut Ui, app: &App, back: bool) -> io::Result<Option<Pair>> {
+    let mut initial = "iPhone".to_owned();
     loop {
-        initial = ui.input("Name of this device", &initial)?;
+        let Some(value) = ui.entry("Name of this device", &initial, back)? else {
+            return Ok(None);
+        };
+        initial = value;
         let name = match initial.parse::<DeviceName>() {
             Ok(name) => name,
             Err(e) => {
@@ -26,9 +29,9 @@ fn issue(ui: &mut Ui, app: &App, initial: &str) -> io::Result<Pair> {
             }
         };
         match make(app, name) {
-            Ok(pair) => return Ok(pair),
+            Ok(pair) => return Ok(Some(pair)),
             Err(Error::Duplicate) => ui.retry("That name is in use. Pick another name.")?,
-            Err(e) => return Err(io::Error::other(e)),
+            Err(e) => ui.retry(&e.to_string())?,
         }
     }
 }
@@ -43,20 +46,11 @@ fn make(app: &App, name: DeviceName) -> Result<Pair, Error> {
     })
 }
 
-fn renew(ui: &mut Ui, app: &App, active: &Pair) -> io::Result<Pair> {
-    loop {
-        match make(app, active.name.clone()) {
-            Ok(pair) => return Ok(pair),
-            Err(e) => ui.retry(&e.to_string())?,
-        }
-    }
-}
-
 fn mark(done: bool) -> char {
     if done { '✔' } else { '○' }
 }
 
-fn pairing(ui: &mut Ui, app: &App, current: &Pair) -> io::Result<()> {
+fn pairing(ui: &mut Ui, app: &App, current: &Pair, back: bool) -> io::Result<()> {
     let (w, h) = ui.qr_size()?;
     let p = app.progress();
     let seconds = app.auth.remaining(clock::now());
@@ -83,11 +77,11 @@ fn pairing(ui: &mut Ui, app: &App, current: &Pair) -> io::Result<()> {
     ui.draw(
         "Pair your phone",
         &body,
-        if p.passkey() {
-            "q switch off   Esc quit"
-        } else {
-            "n new code   q switch off   Esc quit"
-        },
+        &format!(
+            "{}{}q switch off   Esc quit",
+            if p.passkey() { "" } else { "n new code   " },
+            if back { "b back   " } else { "" }
+        ),
     )
 }
 
@@ -119,34 +113,56 @@ pub(super) fn run(ui: &mut Ui, app: &App, folder: &Folder) -> io::Result<()> {
     let mut current: Option<Pair> = None;
     let mut paired = None;
     loop {
-        let devices = app.auth.devices().map_err(|_| {
-            io::Error::other(
-                Problem::Damaged(&folder.path("devices.json").to_string_lossy()).text(),
-            )
-        })?;
+        let count = device_count(app, folder)?;
         if current.is_some() && app.progress().signed() {
             paired = current.take().map(|p| p.name);
         }
-        if devices.is_empty() && current.is_none() {
-            current = Some(issue(ui, app, "iPhone")?);
+        if count == 0 && current.is_none() {
+            current = issue(ui, app, false)?;
         }
         if let Some(active) = &current {
-            pairing(ui, app, active)?;
+            pairing(ui, app, active, count > 0)?;
         } else {
-            running(ui, app, folder, devices.len(), paired.as_ref())?;
+            running(ui, app, folder, count, paired.as_ref())?;
         }
         let key = ui.wait(Instant::now() + Duration::from_millis(500))?;
-        match (key, &current) {
-            (Some('a'), None) if devices.len() < 8 => current = Some(issue(ui, app, "iPhone")?),
-            (Some('a'), None) => {
-                ui.retry("8 devices are paired. Use orch remote lock-out to remove one.")?;
-            }
-            (Some('n'), Some(active)) if !app.progress().passkey() => {
-                current = Some(renew(ui, app, active)?);
-            }
-            _ => {}
-        }
+        action(ui, app, count, &mut current, key)?;
     }
+}
+
+fn action(
+    ui: &mut Ui,
+    app: &App,
+    count: usize,
+    current: &mut Option<Pair>,
+    key: Option<char>,
+) -> io::Result<()> {
+    match (key, current.as_ref()) {
+        (Some('a'), None) if count < 8 => *current = issue(ui, app, true)?,
+        (Some('b'), Some(_)) if count > 0 => {
+            app.auth
+                .cancel_pairing()
+                .map_err(|_| io::Error::other("Cannot close pairing. Run orch remote off."))?;
+            *current = None;
+        }
+        (Some('a'), None) => {
+            ui.retry("8 devices are paired. Use orch remote lock-out to remove one.")?;
+        }
+        (Some('n'), Some(active)) if !app.progress().passkey() => {
+            match make(app, active.name.clone()) {
+                Ok(pair) => *current = Some(pair),
+                Err(e) => ui.retry(&e.to_string())?,
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn device_count(app: &App, folder: &Folder) -> io::Result<usize> {
+    app.auth.devices().map(|d| d.len()).map_err(|_| {
+        io::Error::other(Problem::Damaged(&folder.path("devices.json").to_string_lossy()).text())
+    })
 }
 
 fn hint(app: &App, current: &Pair, p: super::http::Progress) -> String {
