@@ -135,7 +135,10 @@ fn owners_follow_the_same_roster_through_herdr_outages() {
     let mut roster = todo::Readings::default();
     let mut live = todo::Live::read(&paths, &mut []).unwrap();
     let mut names = Names::default();
-    names.owners.insert("w1".into(), "fix/reader".into());
+    names
+        .owners
+        .workspaces
+        .insert("w1".into(), "fix/reader".into());
     live.resolve(names);
     let mut poll = |input, now| {
         roster.collect(&paths, Some((&values, NameFormat::default())), input, now);

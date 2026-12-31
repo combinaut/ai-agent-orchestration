@@ -1,22 +1,9 @@
+use super::fixture::live;
 use super::*;
-use crate::domain::remote::agents::{AgentsSnapshot, SourceStatus};
 use std::{
     sync::atomic::{AtomicUsize, Ordering},
     thread,
 };
-
-fn live(now_utc: u64) -> AgentsSnapshot {
-    AgentsSnapshot {
-        rev: 0,
-        captured_utc: now_utc,
-        status: SourceStatus::Live,
-        coordinator: None,
-        groups: Vec::new(),
-        others: Vec::new(),
-        omitted: 0,
-        order_degraded: false,
-    }
-}
 
 fn counting_hub() -> (AgentsHub, Arc<AtomicUsize>, Arc<AtomicUsize>) {
     let fast = Arc::new(AtomicUsize::new(0));
@@ -34,12 +21,7 @@ fn counting_hub() -> (AgentsHub, Arc<AtomicUsize>, Arc<AtomicUsize>) {
             machine: include_medium.then(|| Ok(crate::domain::remote::machine::empty(now))),
         }
     });
-    let renderers = Renderers {
-        agents: Arc::new(|_| String::new()),
-        todo: Arc::new(|_| String::new()),
-        prs: Arc::new(|_| String::new()),
-        machine: Arc::new(|_| String::new()),
-    };
+    let renderers = fixture::blank_renderers();
     let hub = AgentsHub::start_all(
         multi,
         renderers,

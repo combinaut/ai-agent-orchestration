@@ -1,22 +1,10 @@
+use super::fixture::live;
 use super::*;
-use crate::domain::remote::agents::{AgentsSnapshot, SourceStatus};
+use crate::domain::remote::agents::SourceStatus;
 use std::{
     sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     thread,
 };
-
-fn live(now_utc: u64) -> AgentsSnapshot {
-    AgentsSnapshot {
-        rev: 0,
-        captured_utc: now_utc,
-        status: SourceStatus::Live,
-        coordinator: None,
-        groups: Vec::new(),
-        others: Vec::new(),
-        omitted: 0,
-        order_degraded: false,
-    }
-}
 
 fn device(seed: u8) -> DeviceId {
     DeviceId::from_random([seed; 16])
