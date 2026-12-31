@@ -66,7 +66,9 @@ const STATES: [PrsStatus, string][] = [
 test.each(STATES)("a source says that it is $kind", (status, text) => {
   const props = { name: "GitHub", status };
 
-  assert.equal(mount(KitSource, { props }).text(), text);
+  const source = mount(KitSource, { props });
+  assert.equal(source.text(), text);
+  assert.equal(source.find(".kit-banner").exists(), false);
 });
 
 test("a live source names each part that cannot be read", () => {

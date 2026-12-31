@@ -2,25 +2,19 @@
 import KitIcon from "#app/kit/KitIcon.vue";
 import KitMark from "#app/kit/KitMark.vue";
 import KitTime from "#app/kit/KitTime.vue";
-import type { Pause } from "#app/live/Live.ts";
-import { isOffline } from "#app/live/offline.ts";
+import { barWordOf, type Pause } from "#app/live/pause.ts";
 import { computed, onScopeDispose, ref, watch } from "vue";
 
-/** The stream is renewed often; kit.css shows a pause after the same wait. */
-const SHOWN_AFTER_MS = 800;
 const BACK_FOR_MS = 1_800;
 
 const { pause, dataFrom } = defineProps<{ pause?: Pause; dataFrom?: number }>();
-const offline = computed(() => isOffline(pause, dataFrom));
+const word = computed(() => barWordOf(pause, dataFrom));
 const isBack = ref(false);
-let since = performance.now();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-watch(offline, (isOff) => {
+watch(word, (_, before) => {
   clearTimeout(timer);
-  const lasted = performance.now() - since;
-  since = performance.now();
-  isBack.value = !isOff && !pause && lasted > SHOWN_AFTER_MS;
+  isBack.value = !pause && before === "offline";
 
   if (isBack.value) {
     timer = setTimeout(() => {
@@ -33,20 +27,25 @@ onScopeDispose(() => clearTimeout(timer));
 
 <template>
   <div class="kit-bar-state" role="status">
-    <template v-if="offline && dataFrom">
+    <template v-if="word === 'offline' && dataFrom !== undefined">
       <span class="sr-only">
         <template v-if="!pause?.reload">{{ pause?.text }}</template>
         Showing data from
         <kit-time :utc="dataFrom" />
         .
       </span>
-      <span class="kit-bar-offline" aria-hidden="true">
+      <span class="kit-bar-word" aria-hidden="true">
         <kit-icon name="cloud" />
         <span>
           Offline, as of
           <kit-time :utc="dataFrom" />
         </span>
       </span>
+    </template>
+    <span v-else-if="word && pause?.connecting" class="kit-bar-word">Connecting…</span>
+    <template v-else-if="word">
+      <span class="sr-only">{{ pause?.text }}</span>
+      <span class="kit-bar-word" aria-hidden="true">Connecting…</span>
     </template>
     <template v-else-if="isBack">
       <kit-mark sign="okay" />

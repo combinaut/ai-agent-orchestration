@@ -2,4 +2,8 @@
 import type { ActivityLog } from "./ActivityLog";
 import type { PairedDevice } from "./PairedDevice";
 
-export type Safety = { captured_utc: number, devices: Array<PairedDevice>, log: ActivityLog | null, };
+export type Safety = { captured_utc: number, 
+/**
+ * How long a phone stays signed in without use.
+ */
+stay: string, devices: Array<PairedDevice>, log: ActivityLog | null, };

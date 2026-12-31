@@ -111,6 +111,7 @@ const ADVANCED: &[(&str, &str, &str)] = &[
     ("Herdr connection", "herdr.socket", "socket"),
     ("Architects", "remote_control.architects", "remote control"),
     ("Architects", "architects.idle_s", "idle_s"),
+    ("Phone app", "remote.stay_signed_in", "stay signed in"),
     (
         "File locations",
         "user_todo.status_dir",

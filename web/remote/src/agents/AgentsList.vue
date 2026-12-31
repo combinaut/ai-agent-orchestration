@@ -34,7 +34,7 @@ useMoves();
 
 <template>
   <kit-source name="Herdr" :status="list.status" />
-  <p v-if="list.order_degraded" class="kit-banner" role="status">
+  <p v-if="list.order_degraded" class="kit-note" role="status">
     Sidebar order unavailable; showing default colours.
   </p>
   <agent-block

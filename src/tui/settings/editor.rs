@@ -1,6 +1,6 @@
 use super::{Kind, Setting};
 use crate::{
-    domain::settings::{Error, PROVIDERS, Result, TIERS, value::separator},
+    domain::settings::{Error, PROVIDERS, Result, STAYS, TIERS, value::separator},
     tui::widgets::{field, step},
 };
 use crossterm::event::{KeyCode as Key, KeyEvent};
@@ -32,6 +32,7 @@ pub(super) fn choices(kind: Kind) -> &'static [&'static str] {
     match kind {
         Kind::Boolean => &["1", "0"],
         Kind::Effort => &["", "low", "medium", "high", "xhigh", "max"],
+        Kind::Stay => STAYS,
         _ => &[],
     }
 }
@@ -73,10 +74,8 @@ impl Editor {
         if options.is_empty() {
             return Self::Text(value.into());
         }
-        Self::Choice(
-            options,
-            options.iter().position(|&v| v == value).unwrap_or_default(),
-        )
+        let index = options.iter().position(|&v| v == value);
+        Self::Choice(options, index.unwrap_or_default())
     }
 
     pub(super) fn key(&mut self, key: KeyEvent) -> Result<Option<String>> {

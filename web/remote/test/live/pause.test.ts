@@ -10,8 +10,10 @@ test("only a page that stopped trying offers a reload", async () => {
   const pause = { text: "Live updates stopped.", reload: false };
   const banner = mount(LivePause, { props: { pause } });
   assert.equal(banner.find("button").exists(), false);
+  assert.equal(banner.find(".kit-banner").exists(), false);
 
   await banner.setProps({ pause: { ...pause, reload: true } });
+  assert.equal(banner.find(".kit-banner").exists(), true);
   await banner.find("button").trigger("click");
   assert.equal(reload.mock.calls.length, 1);
 });

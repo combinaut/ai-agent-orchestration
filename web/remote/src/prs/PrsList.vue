@@ -32,7 +32,7 @@ useMoves();
 
 <template>
   <kit-source name="PR data" :status="list.status" :failures="list.failures" />
-  <p v-if="list.unreadable > 0" class="kit-banner" role="alert">
+  <p v-if="list.unreadable > 0" class="kit-note" role="status">
     {{ list.unreadable }} unreadable · excluded from the list
   </p>
   <kit-list v-for="section in sections" :key="section.title" :title="section.title">

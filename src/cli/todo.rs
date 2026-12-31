@@ -5,10 +5,18 @@ use crate::{
 use std::{path::PathBuf, process::ExitCode};
 
 #[derive(clap::Subcommand)]
+pub(super) enum Action {
+    /// Confirm a question from a to-do check.
+    Keep { id: String },
+}
+
+#[derive(clap::Subcommand)]
 pub(super) enum Command {
     /// Open the interactive to-do list or merge architect waits.
     #[command(alias = "user-todo")]
     Todo {
+        #[command(subcommand)]
+        action: Option<Action>,
         /// Display the list on this terminal.
         #[arg(long)]
         popup: bool,
@@ -39,6 +47,7 @@ pub(super) enum Command {
 impl Command {
     pub(super) fn run(self) -> Result<ExitCode, Error> {
         let Self::Todo {
+            action,
             popup,
             open_popup,
             demo,
@@ -55,6 +64,10 @@ impl Command {
         crate::domain::todo::check_patterns()?;
         let config = Config::load()?;
         let files = files(&config, status_dir, state, output);
+        if let Some(Action::Keep { id }) = action {
+            todo::review::keep(&files, &config.herdr(), &id)?;
+            return Ok(ExitCode::SUCCESS);
+        }
         if interactive {
             return Ok(crate::tui::todo::run(todo::Store::new(
                 files, &config, pane, demo,
@@ -64,13 +77,7 @@ impl Command {
             files.follow(&config, pane)?;
             return Ok(ExitCode::SUCCESS);
         }
-        todo::merge(
-            &files.status,
-            &files.state,
-            &files.output,
-            &files.queue,
-            &config.herdr(),
-        )?;
+        files.merge(&config.herdr())?;
         Ok(ExitCode::SUCCESS)
     }
 }

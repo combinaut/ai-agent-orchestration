@@ -118,6 +118,7 @@ defineExpose({ comeIn: () => comeIn(pageOf()) });
           <slot name="sub" />
         </div>
       </div>
+      <slot name="state" />
     </kit-bar>
     <k-page class="kit-page" :class="{ 'kit-page-docked': $slots.dock }" @scroll.passive="follow">
       <slot />

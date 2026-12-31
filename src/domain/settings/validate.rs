@@ -21,6 +21,13 @@ pub(super) fn text(kind: Kind, value: &str) -> Result<(), String> {
             lists::EFFORTS.join(", ")
         ));
     }
+    if kind == Kind::Stay && !lists::STAYS.contains(&value) {
+        return Err(format!(
+            "unknown value {}; known: {}",
+            quoted(value),
+            lists::STAYS.join(", ")
+        ));
+    }
     Ok(())
 }
 
@@ -40,7 +47,7 @@ fn actual(v: &Value) -> &'static str {
 
 fn expected(kind: Kind) -> &'static str {
     match kind {
-        Kind::Text | Kind::Path | Kind::Effort | Kind::Reasoning => "a string",
+        Kind::Text | Kind::Path | Kind::Effort | Kind::Reasoning | Kind::Stay => "a string",
         Kind::Boolean => "true or false",
         Kind::Integer => "an integer",
         Kind::Number => "a number",
@@ -105,7 +112,10 @@ pub(super) fn value(setting: &Setting, v: &Value, home: &str) -> Result<String, 
         (Kind::Boolean, Value::Boolean(b)) => Ok(u8::from(*b).to_string()),
         (Kind::Number | Kind::Integer, Value::Integer(n)) => integer(n),
         (Kind::Number, Value::Float(n)) => n.as_str().parse().map(float).map_err(|_| mismatch()),
-        (Kind::Text | Kind::Path | Kind::Effort | Kind::Reasoning, Value::String(s)) => {
+        (
+            Kind::Text | Kind::Path | Kind::Effort | Kind::Reasoning | Kind::Stay,
+            Value::String(s),
+        ) => {
             checked(v)?;
             text(kind, s)?;
             Ok(setting.expand(s, home))

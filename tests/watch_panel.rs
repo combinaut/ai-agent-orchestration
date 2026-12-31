@@ -70,6 +70,13 @@ fn stale_generation() {
 #[path = "watch_panel/questions.rs"]
 mod questions;
 
+#[path = "watch_panel/dispatch.rs"]
+mod dispatch;
+#[path = "watch_panel/keep.rs"]
+mod keep;
+#[path = "watch_panel/review.rs"]
+mod review;
+
 #[test]
 fn workspace_status_routes_answer_to_its_architect() {
     let dir = tempfile::tempdir().unwrap();

@@ -189,6 +189,7 @@ interface Return {
   name: string;
   answer: (route: Route) => Promise<void>;
   awayMs?: number;
+  stream?: boolean;
   /** Rows on the page before the check has answered. */
   stays: boolean;
   shows: string;
@@ -213,8 +214,9 @@ const RETURNS: Return[] = [
   {
     name: "no network",
     answer: (route) => route.abort(),
+    stream: false,
     stays: true,
-    shows: "Showing data from",
+    shows: "Offline, as of",
     rows: true,
   },
   {
@@ -227,7 +229,7 @@ const RETURNS: Return[] = [
   },
 ];
 
-async function returnsTo(page: Page, { answer, awayMs = 0, stays }: Return) {
+async function returnsTo(page: Page, { answer, awayMs = 0, stays, stream = true }: Return) {
   await page.getByText(ROW).first().waitFor();
   await page.setViewportSize({ width: 390, height: 500 });
   const last = page.getByText("snoozed on Mac");
@@ -241,9 +243,13 @@ async function returnsTo(page: Page, { answer, awayMs = 0, stays }: Return) {
     await answer(route);
   });
 
+  if (!stream) {
+    await page.route("**/api/stream", (route) => route.abort());
+  }
+
   const text = await leaveAndReturn(page, awayMs);
   assert.equal(text.includes(ROW), stays);
-  assert.equal(text.includes("Live updates paused."), stays);
+  assert.doesNotMatch(text, /Connecting…|Offline|Showing data from/);
 
   if (stays) {
     const moved = (await topOf(last)) - top;

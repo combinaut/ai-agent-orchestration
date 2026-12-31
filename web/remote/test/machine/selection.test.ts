@@ -1,7 +1,8 @@
 import { FakeStream } from "#test/fakeStream.ts";
 import { full, geminiUsage, swapMetric } from "#test/machine/sample.ts";
 import { openFeed } from "#test/selection.ts";
-import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { enableAutoUnmount } from "@vue/test-utils";
+import { fakeWaits } from "#test/waits.ts";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
@@ -42,10 +43,11 @@ test("a narrow page opens a reading in the sheet and closes it when the reading 
 });
 
 test("opening Machine while the stream is down pauses and drops the green watcher dot", async () => {
+  const wait = fakeWaits();
   const page = await open(false, false);
 
   page.newest().fail(FakeStream.CONNECTING);
-  await flushPromises();
+  await wait(1_000);
   assert.match(page.app.text(), /Reconnecting…/);
   assert.doesNotMatch(page.app.text(), /All fresh/);
 
@@ -53,7 +55,7 @@ test("opening Machine while the stream is down pauses and drops the green watche
   assert.equal(page.app.find(".kit-mark-okay").exists(), true);
 
   page.newest().fail(FakeStream.CLOSED);
-  await flushPromises();
+  await wait(1_000);
   assert.match(page.app.text(), /Showing data from/);
   assert.equal(page.app.find(".kit-mark-okay").exists(), false);
   assert.match(page.app.text(), /Last known fresh/);

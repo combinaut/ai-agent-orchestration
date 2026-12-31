@@ -31,6 +31,17 @@ test("the session ends by itself one second after the time left, without a netwo
   assert.equal(session.unreachable.value, true);
 });
 
+test("a session of 30 days stays in view for all of them and ends then", async () => {
+  const days = 30 * 86_400;
+  const { session } = await open({ [CHECK]: [signedIn(days)] });
+
+  await vi.advanceTimersByTimeAsync(days * 1_000);
+  assert.equal(session.phase.value, "in");
+  assert.equal(vi.mocked(fetch).mock.calls.length, 1);
+  await vi.advanceTimersByTimeAsync(1_000);
+  assert.equal(session.phase.value, "out");
+});
+
 test.each([
   ["at the end", 61_000],
   ["with a clock that went backwards", -1],

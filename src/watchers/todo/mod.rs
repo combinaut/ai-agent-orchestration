@@ -1,6 +1,7 @@
 mod links;
 mod panel;
 mod questions;
+pub(super) mod review;
 mod status;
 pub(super) mod submissions;
 use super::{Alert, Mode, Paths, Result, State, Store, values, watch};
@@ -10,37 +11,34 @@ use std::{collections::BTreeMap, path::Path};
 pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {
     let cfg = values()?;
     let base = paths.claude.root().join("coordinator");
-    let path = |key, name| {
-        paths
-            .claude
-            .runtime_file(submissions::directory(&base, &cfg, key, name))
-    };
-    let dir = crate::external::status_file::directory(
-        paths.claude.root(),
-        &cfg["ORCH_USER_TODO_STATUS_DIR"],
-    );
-    let output = path("ORCH_USER_TODO_OUTPUT", "user-todo.md");
-    let state = path("ORCH_USER_TODO_STATE", "user-todo.state.json");
+    let files = panel::Files::resolve(paths, &base, &cfg);
     let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
-    let snapshot = questions::with_live(&dir, &herdr)?;
+    let snapshot = questions::with_live(&files.status, &herdr)?;
     let statuses = &snapshot.statuses;
-    let data = panel::load(&state)?;
+    let data = panel::load(&files.state)?;
     let (mut new, mut alerts) = step(old, statuses, now);
+    let labels = crate::external::todo::Labels::from_agents(snapshot.agents.as_deref());
+    let presence = panel::observe(&data, &mut new, &labels, now)?;
     panel::restore(&data, &mut new);
     alerts.extend(links::refresh(old, &mut new, now, &data, statuses));
     if !db.preview {
-        let labels = crate::external::todo::Labels::read(&herdr, statuses.keys());
-        let questions = path("ORCH_USER_QUESTIONS_DIR", "questions");
-        let _guard = watch::lock(&questions, ".answers")?;
+        let _guard = watch::lock(&files.questions, ".answers")?;
         alerts.extend(submissions::collect(
-            &base, old, &mut new, &state, &snapshot, now,
+            &base,
+            old,
+            &mut new,
+            &files.state,
+            &snapshot,
+            now,
         )?);
-        added(old, &new, &mut alerts);
-        db.save(Mode::Todo, new.clone(), &alerts, now)?;
-        panel::save(&state, &output, &new, statuses, now, &labels)?;
+        added(old, &mut new, &mut alerts);
+        let checks = panel::save(&files, &new, statuses, now, &labels, &presence)?;
+        let mut delivery = alerts.clone();
+        delivery.extend(checks);
+        db.save_with_delivery(Mode::Todo, new.clone(), &alerts, &delivery, now)?;
         return submissions::prune(&base, &new, now);
     }
-    added(old, &new, &mut alerts);
+    added(old, &mut new, &mut alerts);
     db.save(Mode::Todo, new, &alerts, now)
 }
 pub(super) fn collect(dir: &Path) -> Result<BTreeMap<String, Status>> {
@@ -109,26 +107,44 @@ fn health(
         );
     }
 }
-fn added(old: &State, next: &State, alerts: &mut Vec<Alert>) {
+fn added(old: &State, next: &mut State, alerts: &mut Vec<Alert>) {
     let new = next
         .active
         .iter()
         .filter(|(k, _)| {
             !baseline(old, k)
-                && (!old.active.contains_key(*k) || old.since.contains_key(&format!("closed:{k}")))
+                && (!old.active.contains_key(*k)
+                    || old.since.contains_key(&format!("deferred:{k}"))
+                    || old.since.contains_key(&format!("closed:{k}")))
                 && !next.since.contains_key(&format!("closed:{k}"))
                 && !next.since.contains_key(&format!("hidden:{k}"))
                 && !next.since.contains_key(&format!("pending:{k}"))
         })
-        .map(|(_, v)| v.as_str())
         .collect::<Vec<_>>();
-    if !new.is_empty() && old.since.contains_key("scanned") {
+    if !old.since.contains_key("scanned") {
+        return;
+    }
+    let mut visible = Vec::new();
+    for (id, text) in new {
+        if inactive(next, id) {
+            next.since.insert(format!("deferred:{id}"), 1);
+        } else {
+            visible.push(text.as_str());
+        }
+    }
+    if !visible.is_empty() {
         alerts.push(Alert::start(&format!(
             "TODO {} new: {}",
-            new.len(),
-            new.join("; ")
+            visible.len(),
+            visible.join("; ")
         )));
     }
+}
+fn inactive(state: &State, id: &str) -> bool {
+    id.split_once('\0').is_some_and(|(source, text)| {
+        !text.starts_with(crate::domain::todo::follow::PANE)
+            && state.since.contains_key(&format!("inactive:{source}"))
+    })
 }
 fn add(next: &mut State, old: &State, items: &[String], name: &str, now: i64) {
     for item in items {

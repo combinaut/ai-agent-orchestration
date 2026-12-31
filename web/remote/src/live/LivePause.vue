@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import KitTime from "#app/kit/KitTime.vue";
-import type { Pause } from "#app/live/Live.ts";
+import type { Pause } from "#app/live/pause.ts";
 import { useKeepPlace } from "#app/live/useKeepPlace.ts";
 import { useTemplateRef } from "vue";
 
@@ -11,9 +11,9 @@ const reload = () => location.reload();
 </script>
 
 <template>
-  <div ref="banner" class="kit-banner" role="status">
+  <div ref="banner" :class="pause.reload ? 'kit-banner' : 'kit-note'" role="status">
     {{ pause.text }}
-    <template v-if="dataFrom">
+    <template v-if="dataFrom !== undefined && !pause.reload">
       Showing data from
       <kit-time :utc="dataFrom" />
       .

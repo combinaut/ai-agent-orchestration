@@ -3,6 +3,7 @@ use super::{
     devices::{DeviceFile, Error, Listed},
     folder::Folder,
     instance::{self, Off},
+    kept,
     log::{Log, MAX_PAGES},
 };
 use crate::domain::remote::{DeviceName, Event};
@@ -21,10 +22,11 @@ pub(crate) fn lock_out(state: PathBuf, name: &DeviceName) -> Result<(), Error> {
     Ok(())
 }
 
-/// Reads neither the devices nor the log.
+/// Reads neither the devices nor the log. Ends the sessions of a server that is off, too.
 pub(crate) fn off(state: PathBuf) -> io::Result<Off> {
     let folder = Folder::open(state)?;
     let off = instance::end(&folder)?;
+    kept::forget(&folder)?;
     if off == Off::Killed {
         Arc::new(Log::new(folder.clone(), MAX_PAGES)).write_stopped();
     }

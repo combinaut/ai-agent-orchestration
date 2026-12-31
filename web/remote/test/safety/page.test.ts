@@ -2,6 +2,7 @@ import { type fakeMac, json, signedIn, signedOut } from "#test/fakeMac.ts";
 import { FakeStream } from "#test/fakeStream.ts";
 import { full, phone } from "#test/safety/sample.ts";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { fakeWaits } from "#test/waits.ts";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 import { openApp } from "#test/openApp.ts";
@@ -110,6 +111,15 @@ test("a gone device leaves the list, and a tab return resets the selection", asy
   assert.equal(wide.detail(), "Safety overview");
 });
 
+type Opened = Awaited<ReturnType<typeof open>>;
+const dotsOf = ({ app }: Opened) => app.findAll(".kit-mark-okay").length;
+
+async function openIpad(page: Opened) {
+  await page.goTab(4);
+  await page.pick(1);
+  assert.equal(dotsOf(page), 2);
+}
+
 async function hop() {
   const state = vi.spyOn(document, "visibilityState", "get");
 
@@ -121,17 +131,16 @@ async function hop() {
   await flushPromises();
 }
 
-test("a return to Safety keeps its rows without green dots until it is read again", async () => {
+test("a slow return to Safety keeps its rows without green dots until it is read again", async () => {
+  const wait = fakeWaits();
   const { promise, resolve } = Promise.withResolvers<Response>();
   const { promise: safety, resolve: sendSafety } = Promise.withResolvers<Response>();
   const page = await open(false, {
-    "/api/session": [signedIn(), promise, signedIn()],
-    "/api/safety": [json(full), safety, json(null, 500)],
+    "/api/session": [signedIn(), promise],
+    "/api/safety": [json(full), safety],
   });
-  const dots = () => page.app.findAll(".kit-mark-okay").length;
-  await page.goTab(4);
-  await page.pick(1);
-  assert.equal(dots(), 2);
+  const dots = () => dotsOf(page);
+  await openIpad(page);
 
   function assertMarkedAsOld(text: RegExp) {
     assert.match(page.rows(), /Studio iPad/);
@@ -141,18 +150,26 @@ test("a return to Safety keeps its rows without green dots until it is read agai
   }
 
   await hop();
-  assertMarkedAsOld(/Paused until the Mac answers\..*Showing data from/s);
+  assert.equal(dots(), 2);
+  assert.doesNotMatch(page.sheet().text(), /Connecting…/);
+  await wait(1_000);
+  assertMarkedAsOld(/Connecting…/);
   assert.equal(vi.mocked(fetch).mock.calls.filter(([path]) => path === "/api/safety").length, 1);
   resolve(signedIn());
   await flushPromises();
-  assertMarkedAsOld(/Paused/);
+  assertMarkedAsOld(/Connecting…/);
   sendSafety(json(full));
   await flushPromises();
   assert.equal(dots(), 2);
-  assert.doesNotMatch(page.sheet().text(), /Paused/);
+  assert.doesNotMatch(page.sheet().text(), /Connecting…/);
+});
 
+test("a failed reading of Safety keeps the old rows, marked, with a notice", async () => {
+  const page = await open(false, { "/api/safety": [json(full), json(null, 500)] });
+  await openIpad(page);
   await hop();
-  assertMarkedAsOld(/Could not update safety data\./);
+  assert.match(page.sheet().text(), /Could not update safety data\..*Studio iPad/s);
+  assert.equal(dotsOf(page), 0);
 });
 
 test("a return to Safety without a network offers a reload beside the old rows", async () => {

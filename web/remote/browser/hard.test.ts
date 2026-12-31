@@ -158,6 +158,7 @@ async function loseFiles(page: Page) {
   await page.route(/app\.(js|css)$/, (route) => route.abort());
   await page.reload();
   await page.getByText("Connecting…").waitFor();
+  assert.equal(await page.locator(".kit-shape").count(), 2);
   await page.unroute(/app\.(js|css)$/);
   await page.getByRole("link", { name: "Reload" }).tap();
   await page.getByText("Other agents").waitFor();

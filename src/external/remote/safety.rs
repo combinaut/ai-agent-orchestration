@@ -1,11 +1,13 @@
 use super::{clock, devices::Listed, log::Glance};
-use crate::domain::remote::{DeviceId, agents::clean_text};
+use crate::domain::remote::{DeviceId, Stay, agents::clean_text};
 use serde::Serialize;
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(super) struct Safety {
     captured_utc: u64,
+    /// How long a phone stays signed in without use.
+    stay: &'static str,
     devices: Vec<PairedDevice>,
     log: Option<ActivityLog>,
 }
@@ -35,9 +37,15 @@ struct Activity {
 }
 
 impl Safety {
-    pub(super) fn new(devices: &[Listed], own: DeviceId, glance: Option<&Glance>) -> Self {
+    pub(super) fn new(
+        devices: &[Listed],
+        own: DeviceId,
+        stay: Stay,
+        glance: Option<&Glance>,
+    ) -> Self {
         Self {
             captured_utc: clock::since_1970(),
+            stay: stay.name,
             devices: devices
                 .iter()
                 .map(|d| PairedDevice {

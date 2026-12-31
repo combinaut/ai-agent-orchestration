@@ -218,10 +218,53 @@ test("each screen waits for its own snapshot of the first and of every later str
   newest().fail();
   await wait(1_500);
   newest().send("todo", { rev: 2 });
-  assert.deepEqual(texts(live), [undefined, "Connecting…", "Connecting…"]);
+  assert.deepEqual(texts(live), [undefined, "Reconnecting…", "Reconnecting…"]);
   assert.equal(live.data.prs.value?.rev, 1);
   newest().send("prs", { rev: 2 });
-  assert.deepEqual(texts(live), [undefined, undefined, "Connecting…"]);
+  assert.deepEqual(texts(live), [undefined, undefined, "Reconnecting…"]);
+});
+
+test("a pause is shown only after a second in view, and at once when the page stops trying", async () => {
+  const { live, newest } = open();
+  const shown = () => live.shown.todo.value !== undefined;
+  newest().send("todo", { rev: 1 });
+  newest().fail(FakeStream.CONNECTING);
+  await wait(999);
+  assert.equal(shown(), false);
+  newest().send("todo", { rev: 2 });
+  await wait(5_000);
+  assert.equal(shown(), false);
+
+  live.pause();
+  await wait(60_000);
+  assert.equal(shown(), false);
+  live.come();
+  live.start();
+  await wait(999);
+  assert.equal(shown(), false);
+  await wait(1);
+  assert.equal(live.shown.todo.value?.text, "Connecting…");
+  newest().send("todo", { rev: 3 });
+  assert.equal(shown(), false);
+
+  live.clear();
+  await wait(5_000);
+  assert.equal(shown(), false);
+});
+
+test.each([
+  ["after its full time is opened again at once", 60_000, 2],
+  ["early waits for the browser", 29_000, 1],
+])("a complete stream that ends %s", async (_, lasted, streams) => {
+  const { live, newest } = open();
+  ALL.forEach((screen) => newest().send(screen, { rev: 1 }));
+  await wait(lasted);
+  newest().fail(FakeStream.CONNECTING);
+  assert.equal(FakeStream.all.length, streams);
+  assert.equal(live.pauses.todo.value?.text, "Reconnecting…");
+
+  newest().fail(FakeStream.CONNECTING);
+  assert.equal(FakeStream.all.length, streams);
 });
 
 test.each(["{", "null", "[]"])("the text %s pauses its own screen until a good one", (text) => {

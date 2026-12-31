@@ -90,6 +90,7 @@ fn global(key: &str) -> bool {
             | "pr_tabs"
             | "providers"
             | "recycle"
+            | "remote"
             | "remote_control"
             | "statusline"
             | "user_questions"

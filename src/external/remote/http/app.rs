@@ -1,5 +1,5 @@
 use crate::{
-    domain::agents::name_format::NameFormat,
+    domain::{agents::name_format::NameFormat, remote::Stay},
     external::{
         remote::{
             agents::Collector, auth::Auth, clock, jobs::Jobs, machine, prs, site::Site,
@@ -10,6 +10,7 @@ use crate::{
     paths::Paths,
     watchers::remote::{AgentsHub, Collected, MultiSource, POLL_INTERVAL},
 };
+use axum::http::StatusCode;
 use std::{sync::Arc, time::Duration};
 
 #[derive(Clone)]
@@ -64,12 +65,15 @@ fn collect_all(readings: &mut Readings, now_utc: u64, include_medium: bool) -> C
 }
 
 impl App {
-    pub(in crate::external::remote) fn new(site: Site, auth: Auth) -> Self {
+    pub(in crate::external::remote) fn new(site: Site, auth: Auth, sessions: Store) -> Self {
         let mut readings = Readings::default();
         let source: MultiSource =
             Box::new(move |now, medium| collect_all(&mut readings, now, medium));
         let agents = AgentsHub::start_all(source, POLL_INTERVAL, Arc::new(clock::since_1970));
-        Self::with_agents(site, auth, agents, stream::STREAM_MAX)
+        Self {
+            sessions,
+            ..Self::with_agents(site, auth, agents, stream::STREAM_MAX)
+        }
     }
 
     pub(in crate::external::remote) fn with_agents(
@@ -92,12 +96,34 @@ impl App {
         }
     }
 
-    /// Ends the sessions of devices that left, once per second.
-    pub(in crate::external::remote) async fn follow_devices(self) {
+    /// Follows the paired devices and the setting once per second, and keeps the file up to date.
+    pub(in crate::external::remote) async fn follow(self, stay: impl Fn() -> Option<Stay>) {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
+            self.follow_stay(stay());
             self.end_left_sessions();
+            self.keep_sessions().await;
         }
+    }
+
+    /// The last known time counts while the settings cannot be read.
+    fn follow_stay(&self, stay: Option<Stay>) {
+        if let (Some(stay), Ok(mut sessions)) = (stay, self.sessions.sessions()) {
+            sessions.set_stay(stay);
+        }
+    }
+
+    async fn keep_sessions(&self) {
+        if self.sessions.sessions().is_ok_and(|all| all.is_changed()) {
+            let store = self.sessions.clone();
+            let _ = self.jobs.run_later(move || store.keep()).await;
+        }
+    }
+
+    pub(in crate::external::remote) fn stay(&self) -> Result<Stay, StatusCode> {
+        let sessions = self.sessions.sessions();
+        let sessions = sessions.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        Ok(sessions.stay())
     }
 
     /// Changes nothing while the device file cannot be read; every request is refused then.

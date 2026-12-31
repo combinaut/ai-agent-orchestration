@@ -7,11 +7,13 @@ pub(crate) mod machine;
 mod pairing;
 pub(crate) mod prs;
 mod session;
+mod stay;
 pub(crate) mod todo;
 
 pub(crate) use device::{DeviceId, DeviceName, MAX_DEVICES, counter_advances};
 pub(crate) use event::Event;
 pub(crate) use limits::{Tries, Try, Window};
 pub(crate) use pairing::{Code, Pairing, Refused};
-pub(crate) use session::Deadline;
+pub(crate) use session::{Deadline, STEP};
+pub(crate) use stay::Stay;
 pub(crate) mod steps;

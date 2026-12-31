@@ -66,6 +66,10 @@ descriptions! {
     "herdr.bin" => ("Sets the location of the Herdr executable.", SERVICES),
     "herdr.socket" => ("Sets the connection used to talk to Herdr.", INSTALL),
     "remote_control.architects" => ("Enables Remote Control for architect sessions.", SESSION),
+    "remote.stay_signed_in" => (
+        "Sets how long a phone without use stays signed in to orch remote, in builds that have it.",
+        LIVE
+    ),
     "user_todo.status_dir" => ("Sets the folder the to-do list reads for work status.", BOTH),
     "user_todo.output" => ("Sets where the to-do list is written.", BOTH),
     "user_todo.state" => ("Sets where the to-do list stores its state.", BOTH),
@@ -169,6 +173,7 @@ descriptions! {
         RUN_SESSION
     ),
 }
+const LIVE: &str = "A shorter time counts at once, a longer one from the next use on.";
 const RUN: &str = "Takes effect on the next run.";
 const SESSION: &str = "Takes effect when the session starts or recycles.";
 const WATCHER: &str = "Takes effect after the watchers restart.";

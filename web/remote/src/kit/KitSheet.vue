@@ -87,6 +87,7 @@ onScopeDispose(() => dimEdges(false));
       <div class="kit-grab" aria-hidden="true" @pointerdown="drag.handle($event)">
         <div class="mx-auto h-[5px] w-9 rounded-full bg-(--kit-soft) opacity-40" />
       </div>
+      <div class="kit-sheet-state"><slot name="state" /></div>
       <button type="button" aria-label="Close" class="kit-close" @click="emit('close')">
         <span class="kit-close-pill" aria-hidden="true">
           <svg

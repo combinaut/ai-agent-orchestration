@@ -1,23 +1,53 @@
-use crate::domain::remote::{Deadline, DeviceId};
-use std::time::Duration;
+mod keeping;
+
+use super::kept::Key;
+use crate::domain::remote::{Deadline, DeviceId, STEP, Stay};
+use serde_json::Value;
+use std::{collections::HashMap, time::Duration};
 use tower_sessions::session::{Id, Record};
 
 const MAX_ANONYMOUS: usize = 16;
-const MAX_SIGNED_IN: usize = 16;
+pub(super) const MAX_SIGNED_IN: usize = 16;
 const MAX_PER_DEVICE: usize = 2;
 /// The session value that names the signed-in device.
 pub(super) const DEVICE: &str = "device";
 
 #[derive(Debug)]
 struct Row {
-    record: Record,
+    key: Key,
+    data: HashMap<String, Value>,
     device: Option<DeviceId>,
     deadline: Deadline,
+    /// When the cookie and the file last got a new end, and for which limit.
+    renewed: (Duration, Duration),
+}
+
+impl Row {
+    fn new(
+        key: Key,
+        data: HashMap<String, Value>,
+        device: Option<DeviceId>,
+        deadline: Deadline,
+        now: Duration,
+    ) -> Self {
+        Self {
+            key,
+            data,
+            device,
+            deadline,
+            renewed: (now, deadline.limit()),
+        }
+    }
 }
 
 /// All sessions, oldest first.
 #[derive(Debug, Default)]
-pub(super) struct Sessions(Vec<Row>);
+pub(super) struct Sessions {
+    rows: Vec<Row>,
+    stay: Stay,
+    /// The file does not have the signed-in sessions as they are.
+    changed: bool,
+}
 
 fn device(record: &Record) -> Option<DeviceId> {
     let value = record.data.get(DEVICE)?;
@@ -26,40 +56,62 @@ fn device(record: &Record) -> Option<DeviceId> {
 
 impl Sessions {
     /// A third session of a device ends its oldest one.
-    pub(super) fn create(&mut self, record: Record, now: Duration) -> bool {
-        self.0.retain(|row| !row.deadline.is_over(now));
-        let device = device(&record);
+    pub(super) fn create(&mut self, record: &Record, now: Duration) -> bool {
+        self.retain(|row| !row.deadline.is_over(now));
+        let device = device(record);
         if device.is_some() && self.count(device) >= MAX_PER_DEVICE {
             self.end_oldest(device);
         }
         let full = match device {
-            Some(_) => self.0.len() - self.count(None) >= MAX_SIGNED_IN,
+            Some(_) => self.rows.len() - self.count(None) >= MAX_SIGNED_IN,
             None => self.count(None) >= MAX_ANONYMOUS,
         };
         if full {
             return false;
         }
-        self.0.push(Row {
-            record,
+        let limit = device.map_or(STEP, |_| self.stay.limit);
+        let deadline = Deadline::new(now, limit);
+        let row = Row::new(
+            Key::of(record.id),
+            record.data.clone(),
             device,
-            deadline: Deadline::new(now),
-        });
+            deadline,
+            now,
+        );
+        self.changed |= device.is_some();
+        self.rows.push(row);
         true
     }
 
+    fn retain(&mut self, stays: impl Fn(&Row) -> bool) {
+        let changed = &mut self.changed;
+        self.rows.retain(|row| {
+            let stays = stays(row);
+            *changed |= !stays && row.device.is_some();
+            stays
+        });
+    }
+
     fn count(&self, device: Option<DeviceId>) -> usize {
-        self.0.iter().filter(|row| row.device == device).count()
+        self.rows.iter().filter(|row| row.device == device).count()
     }
 
     fn end_oldest(&mut self, device: Option<DeviceId>) {
-        if let Some(oldest) = self.0.iter().position(|row| row.device == device) {
-            self.0.remove(oldest);
+        if let Some(oldest) = self.rows.iter().position(|row| row.device == device) {
+            self.rows.remove(oldest);
         }
     }
 
+    /// Compares with every row, whichever matches.
     fn live(&mut self, id: Id, now: Duration) -> Option<&mut Row> {
-        let mut rows = self.0.iter_mut();
-        rows.find(|row| row.record.id == id && !row.deadline.is_over(now))
+        let key = Key::of(id);
+        let mut found = None;
+        for row in &mut self.rows {
+            if row.key.same(&key) {
+                found = Some(row);
+            }
+        }
+        found.filter(|row| !row.deadline.is_over(now))
     }
 
     /// Changes only a live session, and never its device.
@@ -68,18 +120,20 @@ impl Sessions {
         let Some(row) = row.filter(|row| row.device == device(record)) else {
             return false;
         };
-        row.record = record.clone();
+        row.data.clone_from(&record.data);
         true
     }
 
     /// Reading does not count as activity.
-    pub(super) fn load(&mut self, id: Id, now: Duration) -> Option<&Record> {
-        self.live(id, now).map(|row| &row.record)
+    pub(super) fn load(&mut self, id: Id, now: Duration) -> Option<HashMap<String, Value>> {
+        self.live(id, now).map(|row| row.data.clone())
     }
 
     /// Counts as activity `ago` before now. Returns the time left, or `None` when the session is over.
     pub(super) fn touch(&mut self, id: Id, now: Duration, ago: Duration) -> Option<Duration> {
-        self.live(id, now)?.deadline.touch(now.saturating_sub(ago));
+        let limit = self.stay.limit;
+        let row = self.live(id, now)?;
+        row.deadline.touch(now.saturating_sub(ago), limit);
         self.remaining(id, now)
     }
 
@@ -89,7 +143,7 @@ impl Sessions {
             return false;
         };
         if row.device.is_none() {
-            row.deadline = Deadline::new(now);
+            row.deadline = Deadline::new(now, STEP);
         }
         true
     }
@@ -100,25 +154,28 @@ impl Sessions {
     }
 
     pub(super) fn delete(&mut self, id: Id) {
-        self.0.retain(|row| row.record.id != id);
+        let key = Key::of(id);
+        self.retain(|row| !row.key.same(&key));
     }
 
     /// Drops sessions that are over or whose device is not paired.
     pub(super) fn sweep(&mut self, paired: &[DeviceId], now: Duration) {
         let stays = |device: DeviceId| paired.contains(&device);
-        self.0
-            .retain(|row| !row.deadline.is_over(now) && row.device.is_none_or(stays));
+        self.retain(|row| !row.deadline.is_over(now) && row.device.is_none_or(stays));
     }
 
     #[cfg(test)]
     pub(super) fn age(&mut self, by: Duration) {
-        let rows = self.0.iter_mut();
-        rows.for_each(|row| row.deadline.age(by));
+        let rows = self.rows.iter_mut();
+        rows.for_each(|row| {
+            row.deadline.age(by);
+            row.renewed.0 = row.renewed.0.saturating_sub(by);
+        });
     }
 
     #[cfg(test)]
     pub(super) fn signed_in(&self) -> usize {
-        self.0.iter().filter(|row| row.device.is_some()).count()
+        self.rows.iter().filter(|row| row.device.is_some()).count()
     }
 }
 

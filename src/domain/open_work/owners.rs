@@ -16,6 +16,10 @@ pub(crate) struct Owners {
     ambiguous: BTreeSet<String>,
 }
 impl Owners {
+    pub(crate) fn contains(&self, name: &str) -> bool {
+        self.names.contains_key(name) || self.ambiguous.contains(name)
+    }
+
     fn add(&mut self, key: &str, label: &str) {
         if self.ambiguous.contains(key) {
             return;
@@ -55,19 +59,22 @@ pub(crate) fn architects(client: &impl Herdr) -> Result<Owners> {
     let data = client.query(&["agent", "list"])?;
     let error = || Error::Unavailable("agents is not a list of records".into());
     let rows = data["agents"].as_array().ok_or_else(error)?;
+    from_agents(rows, &client.name_format()).ok_or_else(error)
+}
+
+pub(crate) fn from_agents(rows: &[serde_json::Value], format: &NameFormat) -> Option<Owners> {
     let mut owners = Owners::default();
-    let format = client.name_format();
     for row in rows {
         if !row.is_object() {
-            return Err(error());
+            return None;
         }
         if live_architect(row) {
-            architect(&mut owners, row, &format);
+            architect(&mut owners, row, format);
         } else if format.is_bare() {
             exclude_worker_names(&mut owners, row);
         }
     }
-    Ok(owners)
+    Some(owners)
 }
 fn exclude_worker_names(owners: &mut Owners, row: &serde_json::Value) {
     for key in ["name", "terminal_title_stripped", "terminal_title"] {

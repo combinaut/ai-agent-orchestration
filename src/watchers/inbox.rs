@@ -97,7 +97,7 @@ fn dispatch(
         || (a.reason == "start"
             && a.text.starts_with("WORKER WAITING ")
             && a.text.contains(" ESCALATE "));
-    if a.text.starts_with("TODO ANSWER ") && item.mode == "todo" {
+    if item.mode == "todo" && (a.text.starts_with("TODO ANSWER ") || a.text == "TODO CHECK") {
         return panel(db, paths, item, now);
     }
     if item.position.is_some() && !action && !direct && item.mode != "native" {
@@ -178,6 +178,9 @@ fn wake(db: &Store, paths: &Paths, item: &watch::Pending, now: i64) -> Result<()
     }
 }
 fn panel(db: &Store, paths: &Paths, item: &watch::Pending, now: i64) -> Result<()> {
+    if item.alert.text == "TODO CHECK" {
+        return super::todo::review::deliver(db, paths, item, now);
+    }
     if !db.retry(item.id, now)? {
         return Ok(());
     }

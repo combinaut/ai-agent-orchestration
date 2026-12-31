@@ -14,10 +14,43 @@
   </head>
   <body>
     <div id="app">
-      <p class="pt-[max(1rem,env(safe-area-inset-top))] px-safe-4 pb-4">
-        Connecting…
-        <a class="kit-link" href="">Reload</a>
-      </p>
+      <div class="safe-areas kit-screen kit-screen-tab">
+        <header class="kit-bar">
+          <div class="kit-bar-in">
+            <p class="kit-bar-state kit-start-word" role="status">Connecting…</p>
+          </div>
+        </header>
+        <div class="kit-shape-page">
+          <div class="kit-shape" aria-hidden="true">
+            <div class="kit-shape-row">
+              <i></i>
+              <i></i>
+            </div>
+            <div class="kit-shape-row">
+              <i></i>
+              <i></i>
+            </div>
+          </div>
+          <div class="kit-shape" aria-hidden="true">
+            <div class="kit-shape-row">
+              <i></i>
+              <i></i>
+            </div>
+            <div class="kit-shape-row">
+              <i></i>
+              <i></i>
+            </div>
+            <div class="kit-shape-row">
+              <i></i>
+              <i></i>
+            </div>
+          </div>
+          <p class="kit-start-help">
+            This takes long.
+            <a class="kit-link" href="">Reload</a>
+          </p>
+        </div>
+      </div>
     </div>
   </body>
 </html>

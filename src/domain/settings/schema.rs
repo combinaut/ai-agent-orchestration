@@ -14,6 +14,7 @@ pub(crate) enum Kind {
     Path,
     Effort,
     Reasoning,
+    Stay,
     Boolean,
     Integer,
     Number,

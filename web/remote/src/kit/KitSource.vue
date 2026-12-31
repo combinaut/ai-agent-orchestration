@@ -11,15 +11,15 @@ defineProps<{
 </script>
 
 <template>
-  <p v-if="status.kind === 'Stale'" class="kit-banner" role="alert">
+  <p v-if="status.kind === 'Stale'" class="kit-note" role="status">
     {{ name }} unreachable — last updated
     <kit-time :utc="status.data.last_ok_utc" />
   </p>
-  <p v-else-if="status.kind === 'Unavailable'" class="kit-banner" role="alert">
+  <p v-else-if="status.kind === 'Unavailable'" class="kit-note" role="status">
     {{ name }} unavailable since
     <kit-time :utc="status.data.since_utc" />
   </p>
-  <p v-for="[part, since] in failures" :key="part" class="kit-banner" role="alert">
+  <p v-for="[part, since] in failures" :key="part" class="kit-note" role="status">
     {{ part }} unavailable since
     <kit-time :utc="since" />
   </p>

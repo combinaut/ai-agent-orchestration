@@ -1,7 +1,8 @@
 import { FakeStream } from "#test/fakeStream.ts";
 import { approved, full, threads } from "#test/prs/sample.ts";
 import { openFeed } from "#test/selection.ts";
-import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { enableAutoUnmount } from "@vue/test-utils";
+import { fakeWaits } from "#test/waits.ts";
 import assert from "node:assert/strict";
 import { afterEach, onTestFinished, test, vi } from "vitest";
 
@@ -44,11 +45,12 @@ test("a narrow page pushes the picked PR as a full page and closes it when the P
   assert.notEqual(page.push().attributes("inert"), undefined);
 });
 
-test("opening PRs while the stream is down shows the pause banner and drops green marks", async () => {
+test("opening PRs while the stream is down says so in the bar and drops green marks", async () => {
+  const wait = fakeWaits();
   const page = await open(false, false);
 
   page.newest().fail(FakeStream.CONNECTING);
-  await flushPromises();
+  await wait(1_000);
   assert.match(page.app.text(), /Reconnecting…/);
   assert.doesNotMatch(page.app.text(), /No open pull requests/);
 
@@ -56,7 +58,7 @@ test("opening PRs while the stream is down shows the pause banner and drops gree
   assert.equal(page.app.find(".kit-mark-okay").exists(), true);
 
   page.newest().fail(FakeStream.CLOSED);
-  await flushPromises();
+  await wait(1_000);
   assert.match(page.app.text(), /Showing data from/);
   assert.equal(page.app.find(".kit-mark-okay").exists(), false);
   assert.doesNotMatch(page.app.text(), /✓/);

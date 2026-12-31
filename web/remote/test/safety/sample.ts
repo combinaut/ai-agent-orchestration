@@ -15,12 +15,14 @@ export const tablet: PairedDevice = {
 
 export const empty: Safety = {
   captured_utc: 1_767_180_000,
+  stay: "30 days",
   devices: [],
   log: { percent: 0, full: false, entries: [] },
 };
 
 export const full: Safety = {
   captured_utc: 1_767_180_000,
+  stay: "12 hours",
   devices: [phone, tablet],
   log: {
     percent: 14,

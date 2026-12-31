@@ -2,6 +2,7 @@ import { full, harbor, meadow, tide } from "#test/agents/sample.ts";
 import { openFeed } from "#test/selection.ts";
 import { FakeStream } from "#test/fakeStream.ts";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { fakeWaits } from "#test/waits.ts";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
@@ -49,18 +50,19 @@ test("a narrow page pushes the picked agent as a full page and closes it when th
   assert.notEqual(page.push().attributes("inert"), undefined);
 });
 
-test("opening Agents while the stream is down shows the pause banner and never an empty list", async () => {
+test("opening Agents while the stream is down says so in the bar and never an empty list", async () => {
+  const wait = fakeWaits();
   const page = await open(false, false);
 
   page.newest().fail(FakeStream.CONNECTING);
-  await flushPromises();
+  await wait(1_000);
   assert.match(page.app.text(), /Reconnecting…/);
   assert.doesNotMatch(page.app.text(), /No agents running/);
   assert.doesNotMatch(page.app.text(), /0 working/);
 
   await page.send(full);
   page.newest().fail(FakeStream.CLOSED);
-  await flushPromises();
+  await wait(1_000);
   assert.match(page.app.text(), /Showing data from/);
   assert.equal(page.app.findAll(".kit-stale").length, 6);
 });

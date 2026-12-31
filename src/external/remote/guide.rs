@@ -7,8 +7,9 @@ use super::{
     instance::Instance,
     log::{Log, MAX_PAGES},
     route::{self, Control, Route},
-    server::{accept, bind, webauthn},
+    server::{accept, bind, configured_stay, shutdown, webauthn},
     site::Site,
+    store::Store,
     tailscale::{
         Identity, Status,
         control::{Serve, status},
@@ -63,9 +64,11 @@ fn begin(
     let log = Arc::new(Log::new(folder.clone(), MAX_PAGES));
     let devices = DeviceFile::new(folder.clone(), host);
     let (auth, _) = Auth::new(rp, devices, log.clone(), None, clock::now())?;
-    let app = App::new(site, auth);
+    let stay = configured_stay().map_err(io::Error::other)?;
+    let sessions = Store::open(folder.clone(), stay, &auth.paired().unwrap_or_default());
+    let app = App::new(site, auth, sessions);
     let result = run(ui, folder, runtime, listener, &app, &approved);
-    log.write_stopped();
+    shutdown(&app, log);
     result.map_err(Error::Io)
 }
 
@@ -123,7 +126,7 @@ fn run(
     monitor::identity(&app.site)?;
     let port = listener.local_addr()?.port();
     let server = runtime.spawn(accept(listener, http::router(app.clone())));
-    let follow = runtime.spawn(app.clone().follow_devices());
+    let follow = runtime.spawn(app.clone().follow(|| configured_stay().ok()));
     std::thread::scope(|scope| {
         let handle = server.abort_handle();
         scope.spawn(|| runtime.block_on(server));

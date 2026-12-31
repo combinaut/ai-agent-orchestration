@@ -14,9 +14,6 @@ use std::{
 
 pub(crate) fn agents(herdr: &str) -> Option<Vec<Value>> {
     let paths = Paths::from_env().ok()?;
-    if !paths.orch.state("questions").try_exists().ok()? {
-        return Some(Vec::new());
-    }
     let client = Client::with_bin(
         herdr.into(),
         Some(Instant::now() + Duration::from_millis(500)),
@@ -25,7 +22,9 @@ pub(crate) fn agents(herdr: &str) -> Option<Vec<Value>> {
     let Value::Array(mut agents) = data["agents"].take() else {
         return None;
     };
-    questions::overlay(&mut agents);
+    if paths.orch.state("questions").try_exists().ok()? {
+        questions::overlay(&mut agents);
+    }
     Some(agents)
 }
 
@@ -68,9 +67,9 @@ pub(crate) fn read(agents: &[Value]) -> BTreeMap<String, Vec<String>> {
     result
 }
 
-pub(super) fn add(herdr: &str, sources: &mut BTreeMap<String, crate::domain::todo::Source>) {
+pub(super) fn add(agents: &[Value], sources: &mut BTreeMap<String, crate::domain::todo::Source>) {
     use crate::domain::todo::{Item, Source};
-    for (name, questions) in read(&agents(herdr).unwrap_or_default()) {
+    for (name, questions) in read(agents) {
         let source = sources
             .entry(name.clone())
             .or_insert_with(|| Source::Read(Vec::new()));

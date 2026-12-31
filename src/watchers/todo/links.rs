@@ -137,7 +137,8 @@ fn eligible(
             continue;
         };
         let source = id.split_once('\0').map_or("", |v| v.0);
-        if !next.since.contains_key(&format!("hidden:{id}"))
+        if !super::inactive(next, id)
+            && !next.since.contains_key(&format!("hidden:{id}"))
             && matches!(rows.get(source), Some(Status::Active(_)))
         {
             links.insert(id.clone(), link);
