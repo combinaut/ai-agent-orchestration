@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.." || exit 1
 pnpm install --frozen-lockfile
 generated=$(mktemp -d)
 TS_RS_EXPORT_DIR="$generated" cargo test --locked --features remote --lib export_remote_types
-(cd "$generated" && git apply --whitespace=nowarn -) <.github/scripts/remote-types.patch
+(cd "$generated" && git apply --whitespace=nowarn -) < .github/scripts/remote-types.patch
 diff -ru "$generated" web/remote/src/types
 pnpm --dir web/remote lint
 pnpm --dir web/remote typecheck
