@@ -38,7 +38,9 @@ impl Collector {
 
     pub(crate) fn collect(&self, now_utc: u64) -> Result<AgentsSnapshot, String> {
         let session = Session::read_only(&self.paths, self.socket.clone());
-        let (mut data, groups, degraded) = session.load_read_only().map_err(|e| e.to_string())?;
+        let (mut data, groups, degraded) = session
+            .load_read_only(&self.paths)
+            .map_err(|e| e.to_string())?;
         if needs_session_enrichment(&data.agents) {
             enrich_sessions(&session, &mut data.agents);
         }
@@ -84,6 +86,7 @@ fn copy_if_missing(dst: &mut Value, src: &Value, key: &str) {
 }
 
 fn read_models(paths: &Paths, agents: &[Value]) -> HashMap<String, String> {
+    // Cutoff for starting new model reads after sensor setup; active reads finish.
     let sensors = Sensors::new(paths);
     let gemini_dir = paths
         .claude

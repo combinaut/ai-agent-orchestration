@@ -53,8 +53,7 @@ fn only_the_start_redirect_leaves_the_idle_time_running() {
         let browser = Browser::signed_in(addr, own);
         make_idle(own, 100);
         assert_eq!(status(&browser.get("")), "303");
-        let left = own.app.sessions.sessions().unwrap().signed_in();
-        assert_eq!(left, 1);
+        assert!(refresh(&browser.get_from("same-site", "agents")) <= 201);
         for path in ["agents", "devices", "log"] {
             make_idle(own, 100);
             assert!(refresh(&browser.get(path)) > 295, "{path}");

@@ -163,19 +163,18 @@ fn render_fragment(snap: &AgentsSnapshot) -> Html {
 
 /// Renders the agents HTML fragment capped at 64 KiB for SSE delivery.
 pub(crate) fn fragment(snap: &AgentsSnapshot) -> String {
-    bounded_html(snap).into_string()
+    let mut trimmed = snap.clone();
+    loop {
+        let html = render_fragment(&trimmed).into_string();
+        if html.len() <= MAX_FRAGMENT_BYTES || !shrink(&mut trimmed) {
+            return html;
+        }
+    }
 }
 
 pub(super) fn bounded_html(snap: &AgentsSnapshot) -> Html {
-    let mut trimmed = snap.clone();
-    loop {
-        if render_fragment(&trimmed).into_string().len() <= MAX_FRAGMENT_BYTES {
-            return render_fragment(&trimmed);
-        }
-        if !shrink(&mut trimmed) {
-            return render_fragment(&trimmed);
-        }
-    }
+    // `fragment` returns markup produced by `maud::html!`.
+    Html::from_already_escaped(fragment(snap))
 }
 
 fn shrink(snap: &mut AgentsSnapshot) -> bool {

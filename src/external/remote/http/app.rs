@@ -37,6 +37,9 @@ impl App {
         agents: AgentsHub,
         stream_max: Duration,
     ) -> Self {
+        if let Ok(paired) = auth.paired() {
+            agents.set_paired(paired);
+        }
         Self {
             site: Arc::new(site),
             auth: Arc::new(auth),
@@ -61,6 +64,6 @@ impl App {
             return;
         };
         sessions.sweep(&paired, clock::now());
-        self.agents.on_lockout();
+        self.agents.set_paired(paired);
     }
 }

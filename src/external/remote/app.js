@@ -85,16 +85,10 @@ for (const [id, action, failure] of [
 const agentsRoot = document.getElementById("agents-root");
 if (agentsRoot) {
     const wide = matchMedia("(min-width:700px)");
-    const note = document.getElementById("stream-note");
-    const dTop = document.getElementById("d-top");
-    const dName = document.getElementById("d-name");
-    const dRole = document.getElementById("d-role");
-    const dBanner = document.getElementById("d-banner");
-    const dMeta = document.getElementById("d-meta");
-    const dDot = document.getElementById("d-dot");
-    const dState = document.getElementById("d-state");
-    const dAi = document.getElementById("d-ai");
-    const dTime = document.getElementById("d-time");
+    const $ = (id) => document.getElementById(id);
+    const [note, dTop, dName, dRole, dBanner, dMeta, dDot, dState, dAi, dTime] = [
+        "stream-note", "d-top", "d-name", "d-role", "d-banner", "d-meta", "d-dot", "d-state", "d-ai", "d-time",
+    ].map($);
     const fmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
     let selectedId = agentsRoot.querySelector(".row.on")?.dataset.id || null;
 
@@ -110,17 +104,14 @@ if (agentsRoot) {
         const stamp = agentsRoot.querySelector("header time[datetime]");
         const alertBanner = agentsRoot.querySelector('p.banner[role="alert"]');
         if (dBanner) {
-            if (alertBanner) dBanner.replaceChildren(...Array.from(alertBanner.childNodes, (n) => n.cloneNode(true)));
-            else dBanner.replaceChildren();
+            const nodes = alertBanner ? Array.from(alertBanner.childNodes, (n) => n.cloneNode(true)) : [];
+            dBanner.replaceChildren(...nodes);
         }
         dMeta.classList.toggle("stale", Boolean(alertBanner));
-        if (dTime) {
-            if (stamp) dTime.replaceChildren(stamp.cloneNode(true));
-            else dTime.replaceChildren();
-        }
+        if (dTime) dTime.replaceChildren(...(stamp ? [stamp.cloneNode(true)] : []));
         if (!row) {
             dTop.className = "top b14";
-            dName.textContent = "No agents running";
+            dName.textContent = alertBanner ? "Herdr unavailable" : "No agents running";
             dRole.textContent = "";
             dMeta.hidden = true;
             return;
@@ -134,8 +125,7 @@ if (agentsRoot) {
         const icon = row.querySelector("svg.aic");
         const label = document.createElement("span");
         label.textContent = row.dataset.ai || "";
-        if (icon) dAi.replaceChildren(icon.cloneNode(true), label);
-        else dAi.replaceChildren(label);
+        dAi.replaceChildren(...(icon ? [icon.cloneNode(true), label] : [label]));
     }
 
     function selectRow(row) {
@@ -143,13 +133,7 @@ if (agentsRoot) {
             el.classList.remove("on");
             el.removeAttribute("aria-current");
         }
-        if (row) {
-            row.classList.add("on");
-            row.setAttribute("aria-current", "true");
-            selectedId = row.dataset.id || null;
-        } else {
-            selectedId = null;
-        }
+        selectedId = row ? (row.classList.add("on"), row.setAttribute("aria-current", "true"), row.dataset.id || null) : null;
         syncDetail(row);
     }
 
@@ -158,37 +142,56 @@ if (agentsRoot) {
         const row = e.target.closest(".row[data-id]");
         if (row) selectRow(row);
     });
-
     formatTimes(document);
 
-    const es = new EventSource("/agents/stream");
-    es.addEventListener("agents", (e) => {
-        const parsed = new DOMParser().parseFromString(e.data, "text/html");
-        const next = parsed.getElementById("agents-root");
-        if (!next) return;
-        agentsRoot.replaceChildren(...next.childNodes);
-        formatTimes(agentsRoot);
-        const match = (selectedId && agentsRoot.querySelector(`.row[data-id="${CSS.escape(selectedId)}"]`))
-            || agentsRoot.querySelector(".row[data-id]");
-        selectRow(match);
-        if (note) note.textContent = "";
-    });
-    es.addEventListener("locked", () => {
-        es.close();
-        location.replace("/");
-    });
-    es.onerror = async () => {
-        if (es.readyState !== EventSource.CLOSED) return;
-        try {
-            const probe = await fetch("/", { redirect: "manual", cache: "no-store" });
-            if (probe.type !== "opaqueredirect" && probe.status === 200) {
-                location.replace("/");
-                return;
+    const RETRY_DELAYS = [1500, 3000, 6000];
+    let es = null, retryTimer = null, retries = 0;
+
+    function closeStream() {
+        if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+        if (es) { es.close(); es = null; }
+    }
+
+    function scheduleRetry() {
+        if (retries >= RETRY_DELAYS.length || document.visibilityState === "hidden") return;
+        retryTimer = setTimeout(() => {
+            retryTimer = null;
+            if (document.visibilityState !== "hidden") openStream();
+        }, RETRY_DELAYS[retries++]);
+    }
+
+    function openStream() {
+        if (es && es.readyState !== EventSource.CLOSED) return;
+        closeStream();
+        const source = new EventSource("/agents/stream");
+        es = source;
+        source.addEventListener("agents", (e) => {
+            const next = new DOMParser().parseFromString(e.data, "text/html").getElementById("agents-root");
+            if (!next) return;
+            retries = 0;
+            agentsRoot.replaceChildren(...next.childNodes);
+            formatTimes(agentsRoot);
+            const match = (selectedId && agentsRoot.querySelector(`.row[data-id="${CSS.escape(selectedId)}"]`))
+                || agentsRoot.querySelector(".row[data-id]");
+            selectRow(match);
+            if (note) note.textContent = "";
+        });
+        source.addEventListener("locked", () => { closeStream(); location.replace("/"); });
+        source.onerror = async () => {
+            if (source !== es || source.readyState !== EventSource.CLOSED) return;
+            closeStream();
+            try {
+                const probe = await fetch("/", { redirect: "manual", cache: "no-store" });
+                if (probe.type !== "opaqueredirect" && probe.status === 200) { location.replace("/"); return; }
+                if (note) note.textContent = "Live updates paused (another tab is open on this device).";
+            } catch {
+                if (note) note.textContent = "Live updates paused.";
             }
-            if (note) note.textContent = "Live updates paused (another tab is open on this device).";
-        } catch {
-            if (note) note.textContent = "Live updates paused.";
-        }
-    };
-    window.addEventListener("pagehide", () => es.close());
+            scheduleRetry();
+        };
+    }
+
+    openStream();
+    window.addEventListener("pagehide", closeStream);
+    window.addEventListener("pageshow", (e) => { if (e.persisted && !es) { retries = 0; openStream(); } });
 }

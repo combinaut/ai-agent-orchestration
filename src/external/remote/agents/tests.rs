@@ -1,3 +1,5 @@
+mod read_only;
+
 use super::*;
 use crate::domain::remote::agents::{AgentState, AiFamily};
 use serde_json::{Value, json};
@@ -6,7 +8,6 @@ use std::{
     io::{BufRead, BufReader, Write},
     os::unix::net::UnixListener,
     path::Path,
-    sync::Arc,
     thread,
 };
 
@@ -15,16 +16,14 @@ fn serve_one(listener: &UnixListener, snapshot: &Value, agent_list: Option<&Valu
         return false;
     };
     let mut line = String::new();
-    let mut reader = BufReader::new(stream.try_clone().unwrap());
-    let _ = reader.read_line(&mut line);
+    let _ = BufReader::new(stream.try_clone().unwrap()).read_line(&mut line);
     let req: Value = serde_json::from_str(&line).unwrap_or_default();
     let result = match req["method"].as_str() {
         Some("session.snapshot") => json!({"snapshot": snapshot}),
         Some("agent.list") => json!({"agents": agent_list.cloned().unwrap_or(json!([]))}),
         _ => json!({}),
     };
-    let reply = json!({"id": req["id"], "result": result});
-    let _ = writeln!(stream, "{reply}");
+    let _ = writeln!(stream, "{}", json!({"id": req["id"], "result": result}));
     true
 }
 
@@ -45,11 +44,7 @@ fn fake_herdr(
 }
 
 fn temp_paths(home: &Path) -> Paths {
-    Paths::resolve(|key| match key {
-        "HOME" => Some(home.as_os_str().to_owned()),
-        _ => None,
-    })
-    .unwrap()
+    Paths::resolve(|k| (k == "HOME").then(|| home.as_os_str().to_owned())).unwrap()
 }
 
 fn seed_model_files(home: &Path, paths: &Paths) {
@@ -108,12 +103,19 @@ fn collects_live_models_via_socket_and_never_uses_settings() {
         (coord.model_text(), coord.state),
         ("claude-opus-4-6", AgentState::Working)
     );
-    let arch = result.groups[0].architect.as_ref().unwrap();
-    assert_eq!(arch.model_text(), "Model unknown");
-    assert_eq!(result.groups[0].workers[0].family, AiFamily::Gemini);
-    assert_eq!(result.groups[0].workers[0].model_text(), "agy");
-    assert_eq!(result.groups[0].workers[1].family, AiFamily::Pi);
-    assert_eq!(result.groups[0].workers[1].model_text(), "Model unknown");
+    let group = &result.groups[0];
+    assert_eq!(
+        group.architect.as_ref().unwrap().model_text(),
+        "Model unknown"
+    );
+    assert_eq!(
+        (&group.workers[0].family, group.workers[0].model_text()),
+        (&AiFamily::Gemini, "agy")
+    );
+    assert_eq!(
+        (&group.workers[1].family, group.workers[1].model_text()),
+        (&AiFamily::Pi, "Model unknown")
+    );
     assert!(!result.order_degraded);
 }
 
@@ -136,8 +138,7 @@ fn corrupt_order_file_falls_back_with_degraded_flag() {
 #[test]
 fn unreachable_socket_returns_error() {
     let home = tempfile::tempdir().unwrap();
-    let paths = temp_paths(home.path());
     let missing = home.path().join("no-herdr.sock");
-    let _ = Arc::new(Collector::from_env());
-    assert!(Collector::new(paths, missing).collect(1700).is_err());
+    let err = Collector::new(temp_paths(home.path()), missing).collect(1700);
+    assert!(err.is_err());
 }

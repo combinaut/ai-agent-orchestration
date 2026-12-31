@@ -31,10 +31,14 @@ impl Session {
     }
 
     /// Loads live Herdr state and sidebar order, falling back to default order on corrupt JSON.
-    pub(crate) fn load_read_only(&self) -> io::Result<(Snapshot, Groups, bool)> {
+    pub(crate) fn load_read_only(&self, paths: &Paths) -> io::Result<(Snapshot, Groups, bool)> {
         let mut result = self.call("session.snapshot", &json!({}))?;
-        let mut snapshot: Snapshot = serde_json::from_value(result["snapshot"].take())?;
-        crate::external::agents::questions::overlay(&mut snapshot.agents);
+        let raw = result["snapshot"].take();
+        if !raw["agents"].is_array() {
+            return Err(io::Error::other("missing Herdr agents"));
+        }
+        let mut snapshot: Snapshot = serde_json::from_value(raw)?;
+        crate::external::agents::questions::overlay_read_only(paths, &mut snapshot.agents);
         let (saved, degraded) = self.read_saved_groups();
         let groups = Groups::resolve(&snapshot, saved);
         Ok((snapshot, groups, degraded))

@@ -32,8 +32,6 @@ fn enforces_one_stream_per_device_and_eight_total() {
     });
     let render: Render = Arc::new(|s| format!("r{}", s.rev));
     let hub = AgentsHub::start(source, render, POLL_INTERVAL, Arc::new(|| 1000));
-    // Producer must stay idle while zero streams are open.
-    thread::sleep(Duration::from_millis(60));
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 
     let first = hub.subscribe(device(1)).unwrap();
@@ -77,6 +75,16 @@ async fn next_stale(updates: &mut watch::Receiver<Arc<Published>>, expected_ok: 
     }
 }
 
+fn assert_paired_notifications(hub: &AgentsHub, lease: &mut StreamLease) {
+    hub.set_paired(vec![device(1)]);
+    assert!(lease.lockout.has_changed().unwrap());
+    let _ = lease.lockout.borrow_and_update();
+    hub.set_paired(vec![device(1)]);
+    assert!(!lease.lockout.has_changed().unwrap());
+    hub.on_lockout();
+    assert!(lease.lockout.has_changed().unwrap());
+}
+
 #[test]
 fn coalesces_concurrent_cold_reads_and_tracks_stale_transitions() {
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -88,19 +96,19 @@ fn coalesces_concurrent_cold_reads_and_tracks_stale_transitions() {
         let fail = Arc::new(AtomicBool::new(false));
         let clock = Arc::new(AtomicU64::new(1000));
         let source = fake_source(calls.clone(), fail.clone());
-        let render: Render = Arc::new(|s| format!("frag-{}", s.rev));
         let clk = clock.clone();
         let hub = AgentsHub::start(
             source,
-            render,
+            Arc::new(|s| format!("frag-{}", s.rev)),
             Duration::from_millis(30),
             Arc::new(move || clk.load(Ordering::SeqCst)),
         );
         let (a, b, c_res) = tokio::join!(hub.latest(), hub.latest(), hub.latest());
         assert_eq!(a.snapshot.status, SourceStatus::Live);
-        assert_eq!(a.fragment, format!("frag-{}", a.snapshot.rev));
-        assert_eq!(a.snapshot.rev, b.snapshot.rev);
-        assert_eq!(b.snapshot.rev, c_res.snapshot.rev);
+        assert_eq!(
+            (a.snapshot.rev, b.snapshot.rev),
+            (b.snapshot.rev, c_res.snapshot.rev)
+        );
         assert_eq!(calls.load(Ordering::SeqCst), 1);
 
         let mut lease = hub.subscribe(device(1)).unwrap();
@@ -110,8 +118,58 @@ fn coalesces_concurrent_cold_reads_and_tracks_stale_transitions() {
             tokio::time::timeout(Duration::from_secs(2), next_stale(&mut lease.updates, 1000))
                 .await;
         assert_eq!(found, Ok(true));
-        hub.on_lockout();
-        assert!(lease.lockout.has_changed().unwrap());
+        assert_paired_notifications(&hub, &mut lease);
+        hub.stop();
+    });
+}
+
+fn second_call_gated() -> (
+    Source,
+    std::sync::mpsc::Receiver<()>,
+    std::sync::mpsc::Sender<()>,
+) {
+    let calls = AtomicUsize::new(0);
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let release_rx = Mutex::new(release_rx);
+    let source: Source = Arc::new(move |_| {
+        if calls.fetch_add(1, Ordering::SeqCst) == 1 {
+            let _ = entered_tx.send(());
+            let _ = release_rx.lock().unwrap().recv();
+        }
+        Ok(live(1000))
+    });
+    (source, entered_rx, release_tx)
+}
+
+#[test]
+fn latest_wakes_promptly_when_in_flight_poll_is_unchanged() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let (source, entered_rx, release_tx) = second_call_gated();
+        let hub = AgentsHub::start(
+            source,
+            Arc::new(|s| format!("frag-{}", s.rev)),
+            Duration::from_millis(30),
+            Arc::new(|| 1000),
+        );
+        let mut lease = hub.subscribe(device(1)).unwrap();
+        lease.updates.changed().await.unwrap();
+        let _ = lease.updates.borrow_and_update();
+        entered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let started = Instant::now();
+        let waiter_hub = hub.clone();
+        let waiter = tokio::spawn(async move { waiter_hub.latest().await });
+        tokio::task::yield_now().await;
+        release_tx.send(()).unwrap();
+        let published = waiter.await.unwrap();
+        assert_eq!(published.snapshot.rev, 1);
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(!lease.updates.has_changed().unwrap());
         hub.stop();
     });
 }

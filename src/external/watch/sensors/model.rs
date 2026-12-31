@@ -7,11 +7,11 @@ fn safe_id(id: &str) -> bool {
 impl Sensors {
     /// Reads the live Claude model for a pane or session without requiring token files.
     pub(crate) fn claude_model(&self, pane: &str, session: &str) -> Option<String> {
-        self.pane_claude_model(pane, session).or_else(|| {
-            safe_id(session)
-                .then(|| self.claude_session_model(session))
-                .flatten()
-        })
+        if !safe_id(session) {
+            return None;
+        }
+        self.pane_claude_model(pane, session)
+            .or_else(|| self.claude_session_model(session))
     }
 
     fn pane_claude_model(&self, pane: &str, session: &str) -> Option<String> {
@@ -21,7 +21,7 @@ impl Sensors {
         let path = self.claude.join("panes").join(pane);
         let raw = read(&path, 256).ok()?;
         let target = raw.trim();
-        let active = safe_id(target) && (session.is_empty() || self.fresh(&path, session));
+        let active = safe_id(target) && self.fresh(&path, session);
         active.then(|| self.claude_session_model(target)).flatten()
     }
 
@@ -119,5 +119,34 @@ mod tests {
             cache: Value::Null,
         };
         assert_eq!(sensors.codex_model("c1").as_deref(), Some("gpt-5.4"));
+    }
+
+    #[test]
+    fn claude_model_ignores_old_pane_mapping_without_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(|k| match k {
+            "HOME" => Some(dir.path().as_os_str().to_owned()),
+            _ => None,
+        })
+        .unwrap();
+        let usage = paths.claude.root().join("context-usage");
+        let panes = usage.join("panes");
+        fs::create_dir_all(&panes).unwrap();
+        fs::write(usage.join("old-sid.model"), "old-model\n").unwrap();
+        fs::write(usage.join("new-sid.model"), "new-model\n").unwrap();
+        let pane_file = panes.join("p1");
+        fs::write(&pane_file, "old-sid\n").unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&pane_file)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap();
+        let sensors = Sensors::new(&paths);
+        assert_eq!(sensors.claude_model("p1", ""), None);
+        assert_eq!(
+            sensors.claude_model("p1", "new-sid").as_deref(),
+            Some("new-model")
+        );
     }
 }
