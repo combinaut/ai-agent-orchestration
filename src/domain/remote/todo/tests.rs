@@ -40,17 +40,10 @@ fn clean_text_marks_controls_bidi_including_alm_and_caps_length() {
 }
 
 #[test]
-fn safe_name_rejects_paths_and_blank_strings() {
-    for bad in [
-        "/Users/owner/work/repo",
-        "~/repo",
-        "./local",
-        "../up",
-        "a/b",
-        r"C:\secret",
-        "   ",
-    ] {
-        assert_eq!(safe_name(bad, "Agent", 64), "Agent", "{bad}");
+fn safe_name_preserves_ordinary_labels_and_replaces_blanks() {
+    assert_eq!(safe_name("   ", "Agent", 64), "Agent");
+    for label in ["fix/reader", "PR::fix(ui): iOS/iPad tabs"] {
+        assert_eq!(safe_name(label, "Agent", 64), label);
     }
     assert_eq!(safe_name("Harbor", "Agent", 64), "Harbor");
 }
@@ -84,7 +77,7 @@ fn classifies_merges_questions_choices_and_rejects_unsafe_links() {
     let fmt = NameFormat::default();
     let (due, queued) = (
         HashSet::from([rows[1].id.clone()]),
-        HashSet::from([rows[2].id.clone()]),
+        HashSet::from([wait_key(&rows[2])]),
     );
     let snap = project(&TodoInputs {
         open_rows: &rows,
@@ -178,5 +171,27 @@ fn projects_all_stuck_reasons_with_safe_names() {
     let (fmt, empty) = (NameFormat::default(), HashSet::new());
     let snap = project(&empty_inputs(&[], &stuck, &empty, &fmt));
     assert_eq!(snap.stuck.len(), 4);
-    assert_eq!(snap.stuck[0].title, "Agent");
+    assert_eq!(snap.stuck[0].title, "work");
+}
+
+#[test]
+fn titles_keep_conditions_and_filter_private_words() {
+    let rows = [row(
+        "x.md",
+        "O\u{202e}wner",
+        "Ship SYNTH_ENV=demo /Users/demo/project [1: Now ghp_12345678901234567890] [2: Later] after QA",
+        "",
+    )];
+    let (fmt, empty) = (NameFormat::default(), HashSet::new());
+    let snap = project(&empty_inputs(&rows, &[], &empty, &fmt));
+    let item = &snap.questions[0];
+    assert!(item.title.starts_with("Ship SYNTH_ENV=demo project"));
+    assert!(item.title.ends_with("after QA"));
+    assert!(!item.title.contains("/Users/demo"));
+    assert_eq!(item.owner, "O�wner");
+    let TodoKind::Question { choices, .. } = &item.kind else {
+        panic!()
+    };
+    assert_eq!(choices[0], "Now [hidden]");
+    assert_eq!(choices[1], "Later");
 }

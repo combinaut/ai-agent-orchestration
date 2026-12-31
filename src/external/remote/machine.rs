@@ -3,8 +3,8 @@ use crate::{
     domain::{
         pressure::{balance_limits, host_limits},
         remote::{
+            agents::clean_text,
             machine::{MachineInputs, MachineSnapshot, WatcherHealth, project},
-            todo::clean_text,
         },
         settings::Values,
     },

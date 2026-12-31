@@ -16,19 +16,21 @@ pub(crate) fn label(text: &str) -> String {
 }
 
 pub(crate) fn owner(row: &Row, format: &NameFormat) -> String {
+    printable(raw_owner(row, format))
+}
+
+pub(crate) fn raw_owner<'a>(row: &'a Row, format: &NameFormat) -> &'a str {
     let heading = visible_heading(&row.heading, &row.source);
     let wait = row.wait();
     if !heading.is_empty()
         && heading != row.source
         && heading.strip_suffix(".md") != Some(wait.owner)
     {
-        return printable(heading);
+        return heading;
     }
-    printable(
-        wait.target()
-            .filter(|name| agent_name(name, format))
-            .unwrap_or(wait.owner),
-    )
+    wait.target()
+        .filter(|name| agent_name(name, format))
+        .unwrap_or(wait.owner)
 }
 
 #[cfg(any(feature = "remote", test))]

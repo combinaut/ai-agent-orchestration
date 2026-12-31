@@ -1,21 +1,5 @@
+use super::super::tests::{device, entry};
 use super::*;
-use crate::external::remote::{clock, log::Entry};
-
-fn device(seed: u8, name: &str) -> Listed {
-    Listed {
-        name: name.parse().unwrap(),
-        id: DeviceId::from_random([seed; 16]),
-        paired: clock::utc(0).date(),
-    }
-}
-
-fn entry(secs: u64, event: &str, device: Option<String>) -> Entry {
-    Entry {
-        time: clock::utc(secs),
-        event: event.into(),
-        device,
-    }
-}
 
 #[test]
 fn capitalizes_shown_log_events_escapes_names_and_keeps_read_only_mac_hints() {
@@ -34,6 +18,7 @@ fn capitalizes_shown_log_events_escapes_names_and_keeps_read_only_mac_hints() {
     let html = fragment(&devices, own_id, Some(&glance)).into_string();
     for expected in [
         "<h1>Safety</h1>",
+        "Captured <time datetime=",
         "&lt;b&gt;Phone&lt;/b&gt;",
         "This device",
         "Signed in",

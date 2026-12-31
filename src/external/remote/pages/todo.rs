@@ -19,6 +19,7 @@ fn header_html(snap: &TodoSnapshot) -> Html {
             h1 { "To do" }
             p aria-live="polite" {
                 @match snap.status {
+                    TodoStatus::Live if snap.is_stale() => { "Partial data · " (time_tag(snap.captured_utc)) }
                     TodoStatus::Live if count == 0 => { "Updated " (time_tag(snap.captured_utc)) }
                     TodoStatus::Live if count == 1 => { (noun) " · Updated " (time_tag(snap.captured_utc)) }
                     TodoStatus::Live => { (count) " " (noun) " · Updated " (time_tag(snap.captured_utc)) }
@@ -46,6 +47,9 @@ fn banners_html(snap: &TodoSnapshot) -> Html {
                 }
             }
         }
+        @for (name,since) in &snap.failures {
+            p class="banner" role="alert" { (name) " unavailable since " (time_tag(*since)) }
+        }
         @if let Some(ts) = snap.watcher_stale_utc {
             p class="banner" role="status" {
                 "To-do watcher stale — last run " (time_tag(ts))
@@ -69,8 +73,8 @@ fn card_body(item: &TodoItem) -> Html {
                         @for choice in choices { li { (choice) } }
                     }
                 }
-                @if *in_pane { p class="s" { "Answer in pane on Mac" } }
-                @if *queued { p class="s" { "Answer queued on Mac" } }
+                @if *in_pane { p class="s" data-field="Where" { "Answer in pane on Mac" } }
+                @if *queued { p class="s" data-field="Status" { "Answer queued on Mac" } }
             }
             TodoKind::Stuck { reason, minutes } => {
                 p class="tag" {
@@ -126,25 +130,30 @@ fn section_html(heading: &str, items: &[TodoItem], first: Option<&str>, stale: b
     }
 }
 
+fn empty_title(snap: &TodoSnapshot) -> Option<&'static str> {
+    if snap.total_count() != 0 {
+        return None;
+    }
+    Some(if snap.is_stale() {
+        "To-do list unavailable"
+    } else {
+        "Nothing needs you right now"
+    })
+}
+
 fn render_fragment(snap: &TodoSnapshot) -> Html {
     let stale = snap.is_stale();
     let first = snap.all_items().next().map(|item| item.id.as_str());
-    let unavailable = matches!(snap.status, TodoStatus::Unavailable { .. });
     html! {
         div id="todo-root" data-count=(snap.total_count()) {
             (header_html(snap))
             (section_html("Merges to approve", &snap.merges, first, stale))
             (section_html("Questions", &snap.questions, first, stale))
             (section_html("Stuck agents", &snap.stuck, first, stale))
-            @if unavailable {
+            @if let Some(title)=empty_title(snap) {
                 article class="card" {
-                    h2 { "To-do list unavailable" }
-                    p class="s" { "Check the Mac or refresh in a moment." }
-                }
-            } @else if snap.shown_count() == 0 {
-                article class="card" {
-                    h2 { "Nothing needs you right now" }
-                    p class="s" { "Your agents keep working. Read-only view." }
+                    h2 class="empty-title" { (title) }
+                    p class="s" { @if stale { "Check the Mac or refresh in a moment." } @else { "Your agents keep working. Read-only view." } }
                 }
             }
             @if snap.omitted > 0 {
@@ -168,12 +177,9 @@ pub(crate) fn fragment(snap: &TodoSnapshot) -> String {
     }
 }
 
-pub(crate) fn bounded_html(snap: &TodoSnapshot) -> Html {
-    Html::from_already_escaped(fragment(snap))
-}
-
-pub(crate) fn page(signed: &Signed<'_>, snap: &TodoSnapshot) -> Html {
-    let body = bounded_html(snap);
+pub(crate) fn page(signed: &Signed<'_>, published: &crate::watchers::remote::Published) -> Html {
+    let snap = &published.todo;
+    let body = Html::from_already_escaped(published.todo_fragment.clone());
     let detail = detail_html(snap);
     split_page("To do", "/todo", signed, snap.total_count(), &body, &detail)
 }

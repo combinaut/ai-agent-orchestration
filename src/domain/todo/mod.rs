@@ -12,6 +12,8 @@ pub(crate) mod target;
 mod view;
 
 pub(crate) use super::json::truthy;
+#[cfg(feature = "remote")]
+pub(crate) use answers::CHOICE;
 pub use answers::choices;
 pub(crate) use merge::{Pending, State};
 pub use reminders::remind_until;

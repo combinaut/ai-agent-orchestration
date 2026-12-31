@@ -22,7 +22,7 @@ fn counting_hub() -> (AgentsHub, Arc<AtomicUsize>, Arc<AtomicUsize>) {
     let fast = Arc::new(AtomicUsize::new(0));
     let medium = Arc::new(AtomicUsize::new(0));
     let (f, m) = (fast.clone(), medium.clone());
-    let multi: MultiSource = Arc::new(move |now, include_medium| {
+    let multi: MultiSource = Box::new(move |now, include_medium| {
         f.fetch_add(1, Ordering::SeqCst);
         if include_medium {
             m.fetch_add(1, Ordering::SeqCst);
@@ -52,13 +52,16 @@ fn counting_hub() -> (AgentsHub, Arc<AtomicUsize>, Arc<AtomicUsize>) {
 #[test]
 fn medium_tier_runs_less_often_than_fast_tier_and_stays_idle_without_streams() {
     let (hub, fast, medium) = counting_hub();
-    thread::sleep(Duration::from_millis(60));
+    assert!(hub.wait_idle(Duration::from_secs(2)));
     assert_eq!(
         (fast.load(Ordering::SeqCst), medium.load(Ordering::SeqCst)),
         (0, 0)
     );
     let _lease = hub.subscribe(DeviceId::from_random([1; 16])).unwrap();
-    thread::sleep(Duration::from_millis(140));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while fast.load(Ordering::SeqCst) < 5 && Instant::now() < deadline {
+        thread::yield_now();
+    }
     let (f_count, m_count) = (fast.load(Ordering::SeqCst), medium.load(Ordering::SeqCst));
     assert!(f_count >= 4, "fast={f_count}");
     assert!(

@@ -108,24 +108,24 @@ if (activeRoot && screenName) {
     const selQuery = (todoRoot || prsRoot) ? ".card.sel[data-id]" : ".row[data-id]";
     let selectedId = activeRoot.querySelector(".on[data-id]")?.dataset.id || null;
 
-    function syncBanner(root) {
-        const alertBanner = root.querySelector('p.banner[role="alert"]');
+    function syncStatus() {
+        const root = activeRoot;
+        const banners = root.querySelectorAll("p.banner");
+        const alertBanner = banners.length > 0;
         if (dBanner) {
-            const nodes = alertBanner ? Array.from(alertBanner.childNodes, (n) => n.cloneNode(true)) : [];
-            dBanner.replaceChildren(...nodes);
+            const nodes = agentsRoot ? Array.from(banners[0]?.childNodes || []) : Array.from(banners);
+            dBanner.replaceChildren(...nodes.map((node) => node.cloneNode(true)));
         }
         if (dMeta) dMeta.classList.toggle("stale", Boolean(alertBanner));
-        return alertBanner;
+        const stamp = root.querySelector("header time[datetime]");
+        if (dTime) dTime.replaceChildren(...(stamp ? [stamp.cloneNode(true)] : []));
     }
 
     function syncAgentDetail(row) {
         if (!dTop || !dMeta) return;
-        const stamp = agentsRoot.querySelector("header time[datetime]");
-        const alertBanner = syncBanner(agentsRoot);
-        if (dTime) dTime.replaceChildren(...(stamp ? [stamp.cloneNode(true)] : []));
         if (!row) {
             dTop.className = "top b14";
-            dName.textContent = alertBanner ? "Herdr unavailable" : "No agents running";
+            dName.textContent = agentsRoot.querySelector(".card h2")?.textContent || "Herdr unavailable";
             dRole.textContent = "";
             dMeta.hidden = true;
             return;
@@ -154,11 +154,10 @@ if (activeRoot && screenName) {
     function syncTodoDetail(card) {
         if (!dTop || !dMeta) return;
         const stamp = todoRoot.querySelector("header time[datetime]");
-        const alertBanner = syncBanner(todoRoot);
         if (!card) {
             dTop.className = "top b14";
-            dName.textContent = alertBanner ? "To-do list unavailable" : "Nothing needs you right now";
-            dRole.textContent = alertBanner ? "Check the Mac" : "All clear";
+            dName.textContent = todoRoot.querySelector(".empty-title")?.textContent || "Select an item";
+            dRole.textContent = "";
             dMeta.hidden = true;
             return;
         }
@@ -171,6 +170,9 @@ if (activeRoot && screenName) {
         if (card.dataset.age) appendMeta(dMeta, "Waiting", card.dataset.age);
         const choices = card.querySelector("ol.choices");
         if (choices) appendMeta(dMeta, "Choices", choices.cloneNode(true));
+        for (const hint of card.querySelectorAll("[data-field]")) {
+            appendMeta(dMeta, hint.dataset.field, hint.textContent);
+        }
         const tag = card.querySelector("p.tag");
         if (tag) {
             const span = document.createElement("span");
@@ -186,7 +188,7 @@ if (activeRoot && screenName) {
     function syncPrDetail(card) {
         if (!dTop || !dMeta) return;
         const stamp = prsRoot.querySelector("header time[datetime]");
-        const alertBanner = syncBanner(prsRoot);
+        const alertBanner = prsRoot.querySelector("p.banner");
         if (!card) {
             dTop.className = "top b14";
             dName.textContent = alertBanner ? "Pull requests unavailable" : "No open pull requests";
@@ -220,7 +222,7 @@ if (activeRoot && screenName) {
     function syncMachineDetail() {
         if (!dTop || !dMeta) return;
         const stamp = machineRoot.querySelector("header time[datetime]");
-        const alertBanner = syncBanner(machineRoot);
+        const alertBanner = machineRoot.querySelector("p.banner");
         const rows = machineRoot.querySelectorAll("li[data-id]");
         if (!rows.length) {
             dName.textContent = "Machine unavailable";
@@ -250,7 +252,11 @@ if (activeRoot && screenName) {
             cur.classList.remove("on");
             cur.removeAttribute("aria-current");
         }
-        selectedId = el ? (el.classList.add("on"), el.setAttribute("aria-current", "true"), el.dataset.id || null) : null;
+        if (el) {
+            el.classList.add("on");
+            el.setAttribute("aria-current", "true");
+        }
+        selectedId = el?.dataset.id || null;
         if (agentsRoot) syncAgentDetail(el);
         else if (todoRoot) syncTodoDetail(el);
         else if (prsRoot) syncPrDetail(el);
@@ -275,67 +281,146 @@ if (activeRoot && screenName) {
     function applyFragment(root, id, html) {
         const next = new DOMParser().parseFromString(html, "text/html").getElementById(id);
         if (!next) return;
-        retries = 0;
+        connected();
+        if (todoRoot || prsRoot) root.dataset.count = next.dataset.count;
         root.replaceChildren(...next.childNodes);
         formatTimes(root);
         const match = (selectedId && root.querySelector(`[data-id="${CSS.escape(selectedId)}"]`))
             || root.querySelector(selQuery);
+        syncStatus();
         selectItem(match);
-        if (note) note.textContent = "";
+    }
+
+    function connected() {
+        clearOpenTimer();
+        retries = 0;
+        activeRoot.classList.remove("paused");
+        setNote("", false);
     }
 
     const RETRY_DELAYS = [1500, 3000, 6000];
-    let es = null, retryTimer = null, retries = 0;
+    const OPEN_TIMEOUT_MS = 8000;
+    const PROBE_TIMEOUT_MS = 4000;
+    let es = null, retryTimer = null, openTimer = null, probeCtrl = null, retries = 0, gen = 0;
+
+    function setNote(text, withReload) {
+        if (!note) return;
+        if (!text) { note.replaceChildren(); return; }
+        const msg = document.createElement("span");
+        msg.textContent = text;
+        if (!withReload) { note.replaceChildren(msg); return; }
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn";
+        btn.textContent = "Reload";
+        btn.addEventListener("click", () => location.reload());
+        note.replaceChildren(msg, btn);
+    }
+
+    function markReconnecting(text, withReload) {
+        const stamp = activeRoot.querySelector("header time")?.textContent;
+        activeRoot.classList.add("paused");
+        if (dMeta) dMeta.classList.add("stale");
+        setNote(stamp ? `${text} Showing data from ${stamp}.` : text, withReload);
+    }
+
+    function clearOpenTimer() {
+        if (openTimer !== null) { clearTimeout(openTimer); openTimer = null; }
+    }
 
     function closeStream() {
+        gen += 1;
+        clearOpenTimer();
         if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+        if (probeCtrl) { probeCtrl.abort(); probeCtrl = null; }
         if (es) { es.close(); es = null; }
     }
 
-    function scheduleRetry() {
-        if (retries >= RETRY_DELAYS.length || document.visibilityState === "hidden") return;
+    function startOpenTimer(source) {
+        clearOpenTimer();
+        openTimer = setTimeout(() => {
+            openTimer = null;
+            if (source === es) handleDisconnect(source, "Live updates timed out while connecting.");
+        }, OPEN_TIMEOUT_MS);
+    }
+
+    async function probeSession() {
+        const ctrl = new AbortController();
+        probeCtrl = ctrl;
+        const timer = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS);
+        try {
+            const probe = await fetch("/", { redirect: "manual", cache: "no-store", signal: ctrl.signal });
+            if (probe.type !== "opaqueredirect" && probe.status === 200) return "locked";
+            return "ok";
+        } catch {
+            return "error";
+        } finally {
+            clearTimeout(timer);
+            if (probeCtrl === ctrl) probeCtrl = null;
+        }
+    }
+
+    async function handleDisconnect(source, reason) {
+        if (source !== es) return;
+        closeStream();
+        const myGen = gen;
+        markReconnecting(reason || "Reconnecting…", false);
+        const outcome = await probeSession();
+        if (myGen !== gen) return;
+        if (outcome === "locked") { location.replace("/"); return; }
+        const base = reason || (outcome === "ok"
+            ? "Live updates are running in another tab on this device."
+            : "Live updates paused.");
+        if (retries >= RETRY_DELAYS.length) {
+            markReconnecting(`${base} Could not reconnect after ${RETRY_DELAYS.length} retries.`, true);
+            return;
+        }
+        markReconnecting(`${base} Reconnecting…`, false);
         retryTimer = setTimeout(() => {
             retryTimer = null;
             if (document.visibilityState !== "hidden") openStream();
         }, RETRY_DELAYS[retries++]);
     }
 
-    function pausedMessage() {
-        const stamp = activeRoot.querySelector("header time[datetime]")?.textContent?.trim();
-        return stamp
-            ? `Live updates are running in another tab on this device. Showing data from ${stamp}.`
-            : "Live updates are running in another tab on this device.";
-    }
-
     function openStream() {
-        if (es && es.readyState !== EventSource.CLOSED) return;
+        if (document.visibilityState === "hidden" || es) return;
         closeStream();
+        markReconnecting("Reconnecting…", false);
         const source = new EventSource(`/stream?screen=${screenName}`);
         es = source;
-        source.addEventListener("badge", (e) => { retries = 0; updateBadge(e.data); if (note) note.textContent = ""; });
-        if (agentsRoot) source.addEventListener("agents", (e) => applyFragment(agentsRoot, "agents-root", e.data));
-        if (todoRoot) source.addEventListener("todo", (e) => applyFragment(todoRoot, "todo-root", e.data));
-        if (prsRoot) source.addEventListener("prs", (e) => applyFragment(prsRoot, "prs-root", e.data));
-        if (machineRoot) source.addEventListener("machine", (e) => applyFragment(machineRoot, "machine-root", e.data));
-        source.addEventListener("locked", () => { closeStream(); location.replace("/"); });
-        source.onerror = async () => {
-            if (source !== es || source.readyState !== EventSource.CLOSED) return;
+        startOpenTimer(source);
+        source.addEventListener("badge", (event) => {
+            if (source !== es) return;
+            updateBadge(event.data);
+            if (safetyRoot) connected();
+        });
+        if (!safetyRoot) source.addEventListener(screenName, (event) => {
+            if (source === es) applyFragment(activeRoot, activeRoot.id, event.data);
+        });
+        source.addEventListener("locked", () => {
+            if (source !== es) return;
             closeStream();
-            try {
-                const probe = await fetch("/", { redirect: "manual", cache: "no-store" });
-                if (probe.type !== "opaqueredirect" && probe.status === 200) { location.replace("/"); return; }
-                if (note) note.textContent = pausedMessage();
-            } catch {
-                if (note) note.textContent = "Live updates paused.";
+            location.replace("/");
+        });
+        source.onerror = () => {
+            if (source !== es) return;
+            if (source.readyState === EventSource.CONNECTING) {
+                markReconnecting("Reconnecting…", false);
+                if (openTimer === null) startOpenTimer(source);
+                return;
             }
-            scheduleRetry();
+            if (source.readyState === EventSource.CLOSED) handleDisconnect(source, null);
         };
     }
 
     openStream();
-    for (const link of document.querySelectorAll("nav a")) {
-        link.addEventListener("click", closeStream);
-    }
     window.addEventListener("pagehide", closeStream);
     window.addEventListener("pageshow", (e) => { if (e.persisted && !es) { retries = 0; openStream(); } });
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") closeStream();
+        else if (!es && retryTimer === null && !probeCtrl) {
+            retries = 0;
+            openStream();
+        }
+    });
 }

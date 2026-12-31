@@ -22,7 +22,7 @@ pub(in crate::external::remote) struct App {
     pub(in crate::external::remote) stream_max: Duration,
 }
 
-fn collect_all(now_utc: u64, include_medium: bool) -> Collected {
+fn collect_all(readings: &mut todo::Readings, now_utc: u64, include_medium: bool) -> Collected {
     let Ok(paths) = Paths::from_env() else {
         return Collected {
             agents: Err("missing HOME".into()),
@@ -40,12 +40,12 @@ fn collect_all(now_utc: u64, include_medium: bool) -> Collected {
         },
         None => (Err("missing HOME".into()), None),
     };
-    let todo_snap = todo::collect(&paths, &values, &format, raw.as_deref(), now_utc);
+    let todo_snap = readings.collect(&paths, &values, &format, raw, now_utc);
     let prs_snap = include_medium.then(|| prs::collect(&paths, &values, now_utc));
     let machine_snap = include_medium.then(|| machine::collect(&paths, &values, now_utc));
     Collected {
         agents,
-        todo: todo_snap,
+        todo: Ok(todo_snap),
         prs: prs_snap,
         machine: machine_snap,
     }
@@ -53,7 +53,9 @@ fn collect_all(now_utc: u64, include_medium: bool) -> Collected {
 
 impl App {
     pub(in crate::external::remote) fn new(site: Site, auth: Auth) -> Self {
-        let source: MultiSource = Arc::new(collect_all);
+        let mut readings = todo::Readings::default();
+        let source: MultiSource =
+            Box::new(move |now, medium| collect_all(&mut readings, now, medium));
         let renderers = Renderers {
             agents: Arc::new(pages::agents::fragment),
             todo: Arc::new(pages::todo::fragment),

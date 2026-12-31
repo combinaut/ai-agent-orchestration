@@ -52,12 +52,10 @@ fn read_edges(path: &Path, id: &str) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut tail = vec![];
     f.seek(SeekFrom::Start(offset.saturating_sub(1))).ok()?;
     f.take(LIMIT + 1).read_to_end(&mut tail).ok()?;
-    let chunk = if offset == 0 {
-        tail
-    } else {
-        tail[tail.iter().position(|b| *b == b'\n')? + 1..].to_vec()
-    };
-    Some((head, chunk))
+    if offset > 0 {
+        tail.drain(..=tail.iter().position(|b| *b == b'\n')?);
+    }
+    Some((head, tail))
 }
 fn turn(bytes: &[u8]) -> Option<String> {
     bytes.split(|b| *b == b'\n').rev().find_map(|l| {
@@ -71,6 +69,15 @@ fn turn(bytes: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tail_starts_at_the_first_complete_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("large.jsonl");
+        let bytes = format!("{}\nfirst\nlast\n", "x".repeat(256 * 1024));
+        std::fs::write(&path, bytes).unwrap();
+        assert_eq!(read_edges(&path, "a").unwrap().1, b"first\nlast\n");
+    }
+
     #[test]
     fn fallback_checks_session_identity() {
         let d = tempfile::tempdir().unwrap();

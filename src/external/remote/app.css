@@ -7,7 +7,7 @@
   --soft:light-dark(#66666b,#a0a0a7);
   --line:light-dark(#c6c6c8,#3a3a3c);
   --fill:light-dark(#e5e5ea,#2c2c2e);
-  --tint:light-dark(#006ee6,#409cff);
+  --tint:light-dark(#0065d4,#409cff);
   --green:light-dark(#34c759,#30d158);
   --orange:light-dark(#ff9500,#ff9f0a);
   --red:light-dark(#d70015,#ff6961);
@@ -48,10 +48,11 @@ progress.bar.over::-moz-progress-bar{background:var(--red)}
 .banner{background:var(--warn-bg);color:var(--warn-ink);border-radius:12px;padding:10px 14px;margin:0 0 14px;font-size:14px;overflow-wrap:anywhere}
 .banner.err{background:var(--err-bg);color:var(--err-ink)}
 #stream-note{margin:14px 0 0}
+#stream-note .btn{display:block;margin:8px 0 0}
 .banner:empty{display:none}
 .group,.card,.list{background:var(--card);border-radius:14px;margin:0 0 16px}
 .card{padding:16px}
-.stale-card{background:var(--stale);border:1px solid var(--line)}
+.paused .card,.paused .group,.stale-card{background:var(--stale);border:1px solid var(--line)}
 .group,.list{overflow:hidden;padding:0;list-style:none}
 .group.stale{background:var(--stale);border:1px solid var(--line)}
 .group li,.list li{position:relative}

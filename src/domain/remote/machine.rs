@@ -5,7 +5,7 @@ mod types;
 use crate::{
     Pace, Provider, UsageSnapshot, Window,
     domain::{
-        remote::todo::{clean_text, stable_id},
+        remote::{agents::clean_text, todo::stable_id},
         usage::pace,
     },
 };

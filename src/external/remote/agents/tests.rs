@@ -136,6 +136,30 @@ fn corrupt_order_file_falls_back_with_degraded_flag() {
 }
 
 #[test]
+fn empty_session_object_is_enriched_from_agent_list() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = temp_paths(home.path());
+    seed_model_files(home.path(), &paths);
+    let snap = json!({
+        "workspaces": [{"workspace_id": "w1", "label": "Harbor"}],
+        "panes": [],
+        "agents": [
+            {"workspace_id": "w1", "pane_id": "p0", "name": "a", "agent": "claude", "agent_status": "working", "agent_session": {"value": ""}, "tokens": {}},
+            {"workspace_id": "w1", "pane_id": "p2", "name": "b", "agent": "agy", "agent_status": "working", "agent_session": {}, "tokens": {}}
+        ]
+    });
+    let list = json!([
+        {"pane_id": "p0", "agent_session": {"value": "c-sid"}},
+        {"pane_id": "p2", "agent_session": {"value": "g-sid"}}
+    ]);
+    let (sock, handle) = fake_herdr(home.path(), snap, Some(list), 2);
+    let result = Collector::new(paths, sock).collect(1700).unwrap();
+    handle.join().unwrap();
+    assert_eq!(result.others[0].model_text(), "claude-opus-4-6");
+    assert_eq!(result.others[1].model_text(), "agy");
+}
+
+#[test]
 fn unreachable_socket_returns_error() {
     let home = tempfile::tempdir().unwrap();
     let missing = home.path().join("no-herdr.sock");

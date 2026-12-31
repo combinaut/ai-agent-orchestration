@@ -6,6 +6,7 @@ use crate::{
     external::{
         agents::signals,
         paths::Paths,
+        remote::todo::Live,
         sidebar::{self, Session},
         usage::gemini_sensor,
         watch::sensors::Sensors,
@@ -41,29 +42,29 @@ impl Collector {
         self.collect_with_raw(now_utc).map(|(snap, _)| snap)
     }
 
-    pub(crate) fn collect_with_raw(
-        &self,
-        now_utc: u64,
-    ) -> Result<(AgentsSnapshot, Vec<Value>), String> {
+    pub(super) fn collect_with_raw(&self, now_utc: u64) -> Result<(AgentsSnapshot, Live), String> {
         let session = Session::read_only(&self.paths, self.socket.clone());
-        let (mut data, groups, degraded) = session
-            .load_read_only(&self.paths)
-            .map_err(|e| e.to_string())?;
+        let (mut data, groups, degraded) = session.load_read_only().map_err(|e| e.to_string())?;
         if needs_session_enrichment(&data.agents) {
             enrich_sessions(&session, &mut data.agents);
         }
+        let live = Live::read(&self.paths, &mut data.agents)?;
         let models = read_models(&self.paths, &data.agents);
         let signals_dir = self.paths.claude.root().join("coordinator/worker-signals");
         let asking = signals::asking(&signals_dir);
         let snap = project(&data, &groups, &models, &asking, now_utc, degraded);
-        Ok((snap, data.agents))
+        Ok((snap, live))
     }
+}
+
+fn missing_session(agent: &Value) -> bool {
+    text(&agent["agent_session"], "value").is_empty()
 }
 
 fn needs_session_enrichment(agents: &[Value]) -> bool {
     agents.iter().take(MAX_AGENTS).any(|agent| {
         matches!(text(agent, "agent"), "claude" | "codex" | "gemini" | "agy")
-            && text(&agent["agent_session"], "value").is_empty()
+            && missing_session(agent)
     })
 }
 
@@ -82,14 +83,16 @@ fn enrich_sessions(session: &Session, agents: &mut [Value]) {
         let Some(extra) = by_pane.get(text(agent, "pane_id")) else {
             continue;
         };
-        copy_if_missing(agent, extra, "agent_session");
-        copy_if_missing(agent, extra, "cwd");
-        copy_if_missing(agent, extra, "foreground_cwd");
+        if missing_session(agent) && !missing_session(extra) {
+            agent["agent_session"] = extra["agent_session"].clone();
+        }
+        copy_text_if_missing(agent, extra, "cwd");
+        copy_text_if_missing(agent, extra, "foreground_cwd");
     }
 }
 
-fn copy_if_missing(dst: &mut Value, src: &Value, key: &str) {
-    if dst[key].is_null() && !src[key].is_null() {
+fn copy_text_if_missing(dst: &mut Value, src: &Value, key: &str) {
+    if text(dst, key).is_empty() && !text(src, key).is_empty() {
         dst[key] = src[key].clone();
     }
 }

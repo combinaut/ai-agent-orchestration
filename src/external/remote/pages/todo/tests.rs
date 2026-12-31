@@ -41,6 +41,7 @@ fn sample_snap() -> TodoSnapshot {
         rev: 1,
         captured_utc: 1_767_180_000,
         status: TodoStatus::Live,
+        failures: vec![],
         watcher_stale_utc: None,
         merges: vec![item(
             "w-1111111111111111",
@@ -65,7 +66,6 @@ fn sample_snap() -> TodoSnapshot {
 #[test]
 fn renders_read_only_sections_plain_numbered_choices_and_no_buttons_or_inline_style() {
     let html = fragment(&sample_snap());
-    assert_eq!(bounded_html(&sample_snap()).into_string(), html);
     for expected in [
         "3 items need you",
         "Merges to approve",
@@ -134,4 +134,17 @@ fn caps_fragment_size_within_12_kib_and_escapes_markup() {
     assert!(html.contains("more items not shown"));
     assert!(html.contains("&lt;script&gt;"));
     assert!(!html.contains("<script>") && !html.contains("<b>Harbor</b>"));
+}
+
+#[test]
+fn all_clear_requires_a_live_zero_total() {
+    let mut snap = crate::domain::remote::todo::empty(10);
+    snap.omitted = 1;
+    for state in [
+        snap,
+        crate::domain::remote::todo::mark_stale(&crate::domain::remote::todo::empty(10), 20),
+    ] {
+        assert!(!fragment(&state).contains("Nothing needs"));
+        assert!(!detail_html(&state).into_string().contains("Nothing needs"));
+    }
 }

@@ -1,5 +1,5 @@
 mod producer;
-mod slot;
+
 mod types;
 
 use crate::domain::remote::{
@@ -29,11 +29,15 @@ pub(super) struct State {
     pub(super) in_flight: bool,
     pub(super) last_published: Option<Instant>,
     pub(super) shutdown: bool,
+    #[cfg(test)]
+    pub(super) idle_waits: usize,
 }
 
 pub(super) struct Shared {
     pub(super) state: Mutex<State>,
     pub(super) wake: Condvar,
+    #[cfg(test)]
+    pub(super) test_wake: Condvar,
     pub(super) tx: watch::Sender<Arc<Published>>,
     pub(super) completed: watch::Sender<u64>,
     pub(super) lockout: watch::Sender<(u64, Option<Arc<[DeviceId]>>)>,
@@ -56,47 +60,28 @@ impl Drop for StreamLease {
     fn drop(&mut self) {
         if let Ok(mut state) = self.shared.state.lock() {
             state.active.remove(&self.device);
+            #[cfg(test)]
+            self.shared.test_wake.notify_all();
         }
     }
 }
 
 impl AgentsHub {
-    #[cfg(test)]
-    pub(crate) fn start(
-        source: Source,
-        render: Render,
-        poll_interval: Duration,
-        clock: Clock,
-    ) -> Self {
-        let multi: MultiSource = Arc::new(move |now, include_medium| Collected {
-            agents: source(now),
-            todo: Ok(crate::domain::remote::todo::empty(now)),
-            prs: include_medium.then(|| Ok(crate::domain::remote::prs::empty(now))),
-            machine: include_medium.then(|| Ok(crate::domain::remote::machine::empty(now))),
-        });
-        let renderers = Renderers {
-            agents: render,
-            todo: Arc::new(|_| String::new()),
-            prs: Arc::new(|_| String::new()),
-            machine: Arc::new(|_| String::new()),
-        };
-        Self::start_all(multi, renderers, poll_interval, clock)
-    }
-
     pub(crate) fn start_all(
-        source: MultiSource,
+        mut source: MultiSource,
         renderers: Renderers,
         poll_interval: Duration,
         clock: Clock,
     ) -> Self {
+        let initial_time = clock();
         let initial = Arc::new(Published {
-            snapshot: unavailable(0),
+            snapshot: unavailable(initial_time),
             fragment: String::new(),
-            todo: todo_unavailable(0),
-            todo_fragment: String::new(),
-            prs: prs_unavailable(0),
+            todo: todo_unavailable(initial_time),
+            todo_fragment: (renderers.todo)(&todo_unavailable(initial_time)),
+            prs: prs_unavailable(initial_time),
             prs_fragment: String::new(),
-            machine: machine_unavailable(0),
+            machine: machine_unavailable(initial_time),
             machine_fragment: String::new(),
         });
         let (tx, _) = watch::channel(initial);
@@ -105,6 +90,8 @@ impl AgentsHub {
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
             wake: Condvar::new(),
+            #[cfg(test)]
+            test_wake: Condvar::new(),
             tx,
             completed,
             lockout,
@@ -113,7 +100,7 @@ impl AgentsHub {
         let worker = shared.clone();
         let _ = thread::Builder::new()
             .name("remote-hub".into())
-            .spawn(move || producer::run(&worker, &source, &renderers, &clock));
+            .spawn(move || producer::run(&worker, &mut source, &renderers, &clock));
         Self { shared }
     }
 
@@ -187,3 +174,6 @@ impl AgentsHub {
 mod cadence_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod fixture;

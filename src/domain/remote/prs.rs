@@ -1,7 +1,10 @@
 mod types;
 
 use crate::domain::{
-    remote::todo::{MAX_OWNER, clean_text, stable_id},
+    remote::{
+        agents::{clean_text, safe_name},
+        todo::{MAX_OWNER, stable_id},
+    },
     reviews::{Sha, gate::Pr},
 };
 pub(crate) use types::{PrGate, PrItem, PrState, PrsStatus, RawPr};
@@ -94,18 +97,7 @@ fn project_one(entry: &RawPr) -> Result<PrItem, String> {
 }
 
 fn safe_owner(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty()
-        || trimmed.starts_with('/')
-        || trimmed.starts_with("~/")
-        || trimmed.starts_with("./")
-        || trimmed.starts_with("../")
-        || trimmed.contains('/')
-        || trimmed.contains('\\')
-    {
-        return String::new();
-    }
-    clean_text(trimmed, MAX_OWNER)
+    safe_name(raw, "", MAX_OWNER)
 }
 
 fn classify(kinds: &[String]) -> PrState {

@@ -95,7 +95,7 @@ pub(super) async fn todo(
     let Some((v, p)) = screen_visit(&app, &session, &headers).await? else {
         return Ok(to_start());
     };
-    Ok(answer(pages::todo::page(&v.signed(), &p.todo)))
+    Ok(answer(pages::todo::page(&v.signed(), &p)))
 }
 
 pub(super) async fn agents(

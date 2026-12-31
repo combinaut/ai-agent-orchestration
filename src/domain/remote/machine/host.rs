@@ -2,7 +2,7 @@ use super::{
     BarLevel, HostMetric, LimitBar, MAX_SLOTS_SHOWN,
     format::{fmt_int, fmt_mb, pct_u8},
 };
-use crate::domain::remote::todo::{clean_text, stable_id};
+use crate::domain::remote::{agents::clean_text, todo::stable_id};
 use std::collections::BTreeMap;
 
 const MAX_SLOT_NAME: usize = 48;

@@ -22,9 +22,13 @@ fn capitalize_first(text: &str) -> String {
     out
 }
 
+fn device_label(device: &Listed) -> String {
+    crate::domain::remote::agents::safe_name(device.name.as_str(), "Device", 64)
+}
+
 fn named(id: &str, devices: &[Listed]) -> String {
     let device = devices.iter().find(|one| one.id.uuid().to_string() == id);
-    device.map_or_else(|| "A removed device".into(), |one| one.name.as_str().into())
+    device.map_or_else(|| "A removed device".into(), device_label)
 }
 
 fn entry_time(dt: OffsetDateTime) -> Html {
@@ -49,7 +53,7 @@ fn devices_section(devices: &[Listed], own: DeviceId) -> Html {
                 li {
                     div class="row" {
                         span {
-                            b { (device.name.as_str()) }
+                            b { (device_label(device)) }
                             small { "Paired " (device.paired.to_string()) }
                         }
                         span class="tag" {
@@ -142,7 +146,7 @@ pub(crate) fn fragment(devices: &[Listed], own: DeviceId, glance: Option<&Glance
         div id="safety-root" {
             header {
                 h1 { "Safety" }
-                p { "Devices, session, and activity log" }
+                p { "Devices, session, and activity log · Captured " (super::agents::time_tag(crate::external::remote::clock::since_1970())) }
             }
             (devices_section(devices, own))
             (off_section())

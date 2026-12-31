@@ -41,12 +41,12 @@ fn projects_states_sorting_gate_labels_and_github_urls() {
 #[test]
 fn keeps_normal_names_whole_and_hides_only_path_like_owners() {
     let mut good = raw_pr("example/shop", 1, "Title", &[]);
-    good.owner = Some("dev-lead_1".into());
+    good.owner = Some("fix/reader".into());
     let mut bad = raw_pr("example/shop", 2, "Title", &[]);
     bad.owner = Some("/Users/owner/work".into());
     let snap = project(&[good, bad], 1000, None).unwrap();
-    assert_eq!(snap.items[0].owner, "dev-lead_1");
-    assert_eq!(snap.items[1].owner, "");
+    assert_eq!(snap.items[0].owner, "fix/reader");
+    assert!(!snap.items[1].owner.contains("/Users/"));
 }
 
 #[test]

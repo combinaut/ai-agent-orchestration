@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 #[cfg(test)]
 pub(crate) type Source = Arc<dyn Fn(u64) -> Result<AgentsSnapshot, String> + Send + Sync>;
-pub(crate) type MultiSource = Arc<dyn Fn(u64, bool) -> Collected + Send + Sync>;
+pub(crate) type MultiSource = Box<dyn FnMut(u64, bool) -> Collected + Send>;
 pub(crate) type Render = Arc<dyn Fn(&AgentsSnapshot) -> String + Send + Sync>;
 pub(crate) type TodoRender = Arc<dyn Fn(&TodoSnapshot) -> String + Send + Sync>;
 pub(crate) type PrsRender = Arc<dyn Fn(&PrsSnapshot) -> String + Send + Sync>;

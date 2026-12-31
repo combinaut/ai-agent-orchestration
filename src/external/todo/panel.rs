@@ -59,7 +59,11 @@ impl Store {
     }
 
     fn hidden(&self) -> Result<Hidden, Error> {
-        super::read::read_hidden(&self.hidden)
+        match fs::read(&self.hidden) {
+            Ok(data) => Ok(serde_json::from_slice(&data)?),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Hidden::default()),
+            Err(e) => Err(e.into()),
+        }
     }
     fn change(&self, edit: impl FnOnce(&mut Hidden)) -> Result<(), Error> {
         let _guard = lock(&self.hidden.with_extension("lock"))?;

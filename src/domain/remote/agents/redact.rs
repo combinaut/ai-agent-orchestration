@@ -1,0 +1,42 @@
+use regex::Regex;
+use std::sync::LazyLock;
+
+/// Words starting with `~/`, `/Users/<name>/` or `/home/<name>/` show only the last path part.
+/// At least 16 token characters after `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `sk-`,
+/// `xoxb-`, `xoxp-` or `AKIA` mask the token as `[hidden]`. A preceding letter, digit or
+/// underscore blocks a match, as does a hyphen for `sk-`. Everything else stays visible.
+pub(super) fn redact_label(raw: &str) -> String {
+    static TOKENS: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?:(^|[^\pL\d_-])sk-|(^|[^\pL\d_])(?:gh[posu]_|github_pat_|xox[bp]-|AKIA))",
+            r"[A-Za-z0-9_-]{16,}"
+        ))
+    });
+    let mut label = String::with_capacity(raw.len());
+    for part in raw.split_inclusive(char::is_whitespace) {
+        let word = part.trim_end();
+        let home = word
+            .strip_prefix("/Users/")
+            .or_else(|| word.strip_prefix("/home/"))
+            .and_then(|rest| rest.split_once('/'))
+            .is_some_and(|(name, _)| !name.is_empty());
+        if home || word.starts_with("~/") {
+            label.push_str(
+                word.trim_end_matches('/')
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or_default(),
+            );
+        } else {
+            label.push_str(word);
+        }
+        label.push_str(&part[word.len()..]);
+    }
+    match &*TOKENS {
+        Ok(tokens) if tokens.is_match(&label) => {
+            tokens.replace_all(&label, "$1$2[hidden]").into_owned()
+        }
+        Ok(_) => label,
+        Err(_) => "[hidden]".into(),
+    }
+}

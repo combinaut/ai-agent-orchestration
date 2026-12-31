@@ -1,3 +1,5 @@
+mod guards;
+
 use super::*;
 use crate::{
     domain::{
@@ -23,39 +25,47 @@ fn row(id: &str, name: &str, role: Role, band: u8) -> AgentRow {
     }
 }
 
-#[test]
-fn hostile_text_is_escaped_and_single_line_with_no_inline_styles() {
-    let snap = AgentsSnapshot {
+fn snap_with(
+    status: SourceStatus,
+    coordinator: Option<AgentRow>,
+    groups: Vec<AgentGroup>,
+    order_degraded: bool,
+) -> AgentsSnapshot {
+    AgentsSnapshot {
         rev: 1,
         captured_utc: 1_767_180_000,
-        status: SourceStatus::Live,
-        coordinator: Some(row(
+        status,
+        coordinator,
+        groups,
+        others: Vec::new(),
+        omitted: 0,
+        order_degraded,
+    }
+}
+
+#[test]
+fn hostile_text_is_escaped_and_single_line_with_no_inline_styles() {
+    let snap = snap_with(
+        SourceStatus::Live,
+        Some(row(
             "a0",
             "<script>alert(1)</script>\r\n\x1b[31m",
             Role::Coordinator,
             7,
         )),
-        groups: Vec::new(),
-        others: Vec::new(),
-        omitted: 0,
-        order_degraded: false,
-    };
-    let frag = fragment(&snap);
-    assert!(!frag.contains("<script>"), "{frag}");
-    assert!(
-        frag.contains("&lt;script&gt;alert(1)&lt;/script&gt;"),
-        "{frag}"
+        Vec::new(),
+        false,
     );
-    assert!(!frag.contains('\n') && !frag.contains('\r'));
-    assert!(!frag.contains("style="), "{frag}");
+    let frag = fragment(&snap);
+    assert!(!frag.contains("<script>") && frag.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert!(!frag.contains('\n') && !frag.contains('\r') && !frag.contains("style="));
     assert!(frag.contains("<time datetime=\""));
     let signed = Signed {
         csrf: "tok",
         left: Duration::from_secs(60),
     };
     let full = page(&signed, &snap, 0).into_string();
-    assert!(!full.contains("style="), "{full}");
-    assert!(full.contains("href=\"/app.css\""));
+    assert!(!full.contains("style=") && full.contains("href=\"/app.css\""));
     assert!(full.contains("aria-current=\"page\""));
 }
 
@@ -86,26 +96,22 @@ fn css_preserves_contrast_wrap_and_stripe_widths() {
         .next()
         .unwrap();
     assert!(!tag.contains("white-space:nowrap"), "{tag}");
-    let pair = AgentsSnapshot {
-        rev: 1,
-        captured_utc: 1_767_180_000,
-        status: SourceStatus::Live,
-        coordinator: None,
-        groups: vec![AgentGroup {
+    let pair = snap_with(
+        SourceStatus::Live,
+        None,
+        vec![AgentGroup {
             band: 3,
             architect: Some(row("a1", "Harbor", Role::Architect, 3)),
             workers: vec![row("w1", "tide", Role::Worker, 3)],
         }],
-        others: Vec::new(),
-        omitted: 0,
-        order_degraded: false,
-    };
+        false,
+    );
     let html = fragment(&pair);
     assert!(html.contains("class=\"row b3 on\"") && html.contains("class=\"row b3 sub\""));
 }
 
 #[test]
-fn fragment_caps_large_agent_lists_within_64_kib() {
+fn fragment_caps_large_agent_lists_within_36_kib() {
     let groups: Vec<_> = (0..128)
         .map(|i| AgentGroup {
             band: u8::try_from(i % 16).unwrap(),
@@ -123,67 +129,47 @@ fn fragment_caps_large_agent_lists_within_64_kib() {
             )],
         })
         .collect();
-    let snap = AgentsSnapshot {
-        rev: 1,
-        captured_utc: 1_767_180_000,
-        status: SourceStatus::Live,
-        coordinator: None,
-        groups,
-        others: Vec::new(),
-        omitted: 0,
-        order_degraded: false,
-    };
-    let frag = fragment(&snap);
+    let frag = fragment(&snap_with(SourceStatus::Live, None, groups, false));
     assert!(frag.len() <= MAX_FRAGMENT_BYTES, "len={}", frag.len());
     assert!(frag.contains("more agents not shown"), "{frag}");
 }
 
-fn assert_unavailable_page(down: &AgentsSnapshot) {
-    let down_html = fragment(down);
+fn assert_down_page(down: &AgentsSnapshot) {
     assert!(
-        down_html.contains("Cannot reach Herdr (since ")
-            && !down_html.contains("No agents running")
+        fragment(down).contains("Cannot reach Herdr (since ")
+            && !fragment(down).contains("No agents running")
     );
     let signed = Signed {
         csrf: "tok",
         left: Duration::from_secs(60),
     };
-    let down_page = page(&signed, down, 0).into_string();
-    assert!(!down_page.contains("No agents running") && down_page.contains("Herdr unavailable"));
-    assert!(
-        down_page.find("id=\"stream-note\"").unwrap()
-            < down_page.find("id=\"agents-root\"").unwrap()
-    );
+    let html = page(&signed, down, 0).into_string();
+    assert!(!html.contains("No agents running") && html.contains("Herdr unavailable"));
+    assert!(html.find("id=\"stream-note\"").unwrap() < html.find("id=\"agents-root\"").unwrap());
 }
 
 #[test]
 fn empty_and_stale_and_unavailable_states_render_exact_messages() {
-    let empty = AgentsSnapshot {
-        rev: 1,
-        captured_utc: 1_767_180_000,
-        status: SourceStatus::Live,
-        coordinator: None,
-        groups: Vec::new(),
-        others: Vec::new(),
-        omitted: 0,
-        order_degraded: true,
-    };
+    let empty = snap_with(SourceStatus::Live, None, Vec::new(), true);
     let html = fragment(&empty);
     assert!(html.contains("No agents running"));
     assert!(html.contains("Sidebar order unavailable; showing default colours."));
-    let stale = AgentsSnapshot {
-        status: SourceStatus::Stale {
+    let stale = snap_with(
+        SourceStatus::Stale {
             last_ok_utc: 1_767_180_000,
         },
-        ..empty.clone()
-    };
+        None,
+        Vec::new(),
+        false,
+    );
     assert!(fragment(&stale).contains("Herdr unreachable — last updated "));
-    let down = AgentsSnapshot {
-        status: SourceStatus::Unavailable {
+    let down = snap_with(
+        SourceStatus::Unavailable {
             since_utc: 1_767_180_000,
         },
-        order_degraded: false,
-        ..empty
-    };
-    assert_unavailable_page(&down);
+        None,
+        Vec::new(),
+        false,
+    );
+    assert_down_page(&down);
 }

@@ -1,6 +1,46 @@
 use super::{PathBuf, Session, Snapshot, env, io, json, order_path, pending_sidebar, publish};
-use crate::{domain::agents::Groups, external::paths::Paths};
-use serde_json::Value;
+use crate::{
+    domain::agents::{Groups, Space},
+    external::paths::Paths,
+};
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+#[derive(Deserialize)]
+struct RemoteSnapshot {
+    workspaces: Vec<Space>,
+    panes: Vec<Value>,
+    agents: Vec<AgentRowRaw>,
+    #[serde(default)]
+    tabs: Vec<Value>,
+}
+
+struct AgentRowRaw(Value);
+
+impl<'de> Deserialize<'de> for AgentRowRaw {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let map = Map::<String, Value>::deserialize(deserializer)?;
+        let valid_pane = map
+            .get("pane_id")
+            .and_then(Value::as_str)
+            .is_some_and(|id| !id.trim().is_empty());
+        if !valid_pane {
+            return Err(serde::de::Error::custom("agent row missing pane_id"));
+        }
+        Ok(Self(Value::Object(map)))
+    }
+}
+
+impl From<RemoteSnapshot> for Snapshot {
+    fn from(parsed: RemoteSnapshot) -> Self {
+        Self {
+            workspaces: parsed.workspaces,
+            panes: parsed.panes,
+            agents: parsed.agents.into_iter().map(|row| row.0).collect(),
+            tabs: parsed.tabs,
+        }
+    }
+}
 
 pub(crate) fn socket_path(paths: &Paths) -> PathBuf {
     if let Some(path) = env::var_os("HERDR_SOCKET_PATH").filter(|v| !v.is_empty()) {
@@ -31,14 +71,10 @@ impl Session {
     }
 
     /// Loads live Herdr state and sidebar order, falling back to default order on corrupt JSON.
-    pub(crate) fn load_read_only(&self, paths: &Paths) -> io::Result<(Snapshot, Groups, bool)> {
+    pub(crate) fn load_read_only(&self) -> io::Result<(Snapshot, Groups, bool)> {
         let mut result = self.call("session.snapshot", &json!({}))?;
-        let raw = result["snapshot"].take();
-        if !raw["agents"].is_array() {
-            return Err(io::Error::other("missing Herdr agents"));
-        }
-        let mut snapshot: Snapshot = serde_json::from_value(raw)?;
-        crate::external::agents::questions::overlay_read_only(paths, &mut snapshot.agents);
+        let parsed: RemoteSnapshot = serde_json::from_value(result["snapshot"].take())?;
+        let snapshot: Snapshot = parsed.into();
         let (saved, degraded) = self.read_saved_groups();
         let groups = Groups::resolve(&snapshot, saved);
         Ok((snapshot, groups, degraded))
@@ -47,10 +83,8 @@ impl Session {
     /// Queries `agent.list` over the same Herdr Unix socket without spawning a subprocess.
     pub(crate) fn agent_list(&self) -> io::Result<Vec<Value>> {
         let mut result = self.call("agent.list", &json!({}))?;
-        let rows = result["agents"]
-            .as_array_mut()
-            .ok_or_else(|| io::Error::other("missing Herdr agents"))?;
-        Ok(std::mem::take(rows))
+        let rows: Vec<AgentRowRaw> = serde_json::from_value(result["agents"].take())?;
+        Ok(rows.into_iter().map(|row| row.0).collect())
     }
 
     fn read_saved_groups(&self) -> (Groups, bool) {

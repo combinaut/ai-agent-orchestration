@@ -94,6 +94,21 @@ fn awaited_agents_page_redirects_after_lockout_during_refresh() {
 }
 
 #[test]
+fn sign_out_during_initial_refresh_sends_locked_before_release() {
+    let (source, entered, release) = gated_source();
+    run_agents(source, Duration::from_secs(30), move |addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        let mut stream = open_stream(addr, &browser.cookie);
+        entered.recv_timeout(Duration::from_secs(2)).unwrap();
+        end_session(&mut browser, own, true);
+        let body = read_until(&mut stream, "event: locked");
+        let _ = release.send(());
+        assert!(body.contains("event: locked\n"), "{body}");
+        assert!(!body.contains("Coordinator"), "{body}");
+    });
+}
+
+#[test]
 fn dropped_quiet_stream_releases_lease_promptly() {
     let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
     run_agents(source, Duration::from_secs(30), |addr, own| {
@@ -102,7 +117,11 @@ fn dropped_quiet_stream_releases_lease_promptly() {
         let first = read_until(&mut s1, "Coordinator");
         assert!(first.starts_with("HTTP/1.1 200"), "{first}");
         drop(s1);
-        std::thread::sleep(Duration::from_millis(150));
+        assert!(
+            own.app
+                .agents
+                .wait_active_streams(0, Duration::from_secs(2))
+        );
         let mut s2 = open_stream(addr, &browser.cookie);
         let second = read_until(&mut s2, "Coordinator");
         assert!(second.starts_with("HTTP/1.1 200"), "{second}");
@@ -123,14 +142,19 @@ fn open_screen_stream(addr: SocketAddr, cookie: &str, screen: &str) -> Client {
 
 #[test]
 fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
-    let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
-    run_agents(source, Duration::from_secs(30), |addr, own| {
+    let count = Arc::new(std::sync::atomic::AtomicUsize::new(3));
+    let source = badge_source(count.clone());
+    run_multi(source, Duration::from_secs(30), move |addr, own| {
         let browser = Browser::signed_in(addr, own);
         assert_eq!(status(&browser.get("stream?screen=bogus")), "400");
         assert_eq!(status(&browser.get("stream")), "400");
 
         let mut todo_stream = open_screen_stream(addr, &browser.cookie, "todo");
-        let first = read_until(&mut todo_stream, "event: badge");
+        let first = read_until(&mut todo_stream, "event: badge\ndata: 3\n");
+        assert!(first.contains("event: badge\ndata: 3\n"));
+        count.store(0, std::sync::atomic::Ordering::Relaxed);
+        let next = read_until(&mut todo_stream, "event: badge\ndata: 0\n");
+        assert!(next.contains("event: badge\ndata: 0\n"));
         assert!(first.contains("event: todo\n") && first.contains("event: badge\n"));
         assert_eq!(status(&browser.get("stream?screen=agents")), "429");
         assert_eq!(status(&browser.get("stream?screen=prs")), "429");
@@ -138,14 +162,35 @@ fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
         assert_eq!(status(&browser.get("stream?screen=safety")), "429");
 
         drop(todo_stream);
-        std::thread::sleep(Duration::from_millis(150));
-        let mut prs_stream = open_screen_stream(addr, &browser.cookie, "prs");
-        let prs_ev = read_until(&mut prs_stream, "event: badge");
-        assert!(prs_ev.contains("event: prs\n") && prs_ev.contains("event: badge\n"));
-        drop(prs_stream);
-        std::thread::sleep(Duration::from_millis(150));
-        let mut machine_stream = open_screen_stream(addr, &browser.cookie, "machine");
-        let mach_ev = read_until(&mut machine_stream, "event: badge");
-        assert!(mach_ev.contains("event: machine\n") && mach_ev.contains("event: badge\n"));
+        for name in ["prs", "machine"] {
+            assert!(
+                own.app
+                    .agents
+                    .wait_active_streams(0, Duration::from_secs(2))
+            );
+            let mut stream = open_screen_stream(addr, &browser.cookie, name);
+            assert!(read_until(&mut stream, "event: badge").contains(&format!("event: {name}\n")));
+        }
+        assert!(
+            own.app
+                .agents
+                .wait_active_streams(0, Duration::from_secs(2))
+        );
+        let mut safety_stream = open_screen_stream(addr, &browser.cookie, "safety");
+        let safety_ev = read_until(&mut safety_stream, "event: badge");
+        assert!(safety_ev.contains("event: badge\n") && !safety_ev.contains("event: agents\n"));
     });
+}
+
+fn badge_source(current: Arc<std::sync::atomic::AtomicUsize>) -> MultiSource {
+    Box::new(move |now, _| {
+        let mut todo = crate::domain::remote::todo::empty(now);
+        todo.omitted = current.load(std::sync::atomic::Ordering::Relaxed);
+        Collected {
+            agents: Ok(sample_snapshot("Coordinator", now)),
+            todo: Ok(todo),
+            prs: Some(Ok(crate::domain::remote::prs::empty(now))),
+            machine: Some(Ok(crate::domain::remote::machine::empty(now))),
+        }
+    })
 }

@@ -1,9 +1,7 @@
-use crate::external::now;
-use serde_json::Value;
+use crate::external::{files::read_json, now};
 use std::{
     collections::{BTreeSet, HashSet},
-    fs::{self, File},
-    io::Read,
+    fs,
     path::Path,
 };
 
@@ -35,21 +33,6 @@ pub(crate) fn asking(dir: &Path) -> Asking {
         .into_iter()
         .filter_map(|path| unanswered(&path, current))
         .collect()
-}
-
-fn read_json(path: &Path, limit: u64) -> Option<Value> {
-    if !path.metadata().ok()?.is_file() {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    File::open(path)
-        .ok()?
-        .take(limit + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    (bytes.len() as u64 <= limit)
-        .then(|| serde_json::from_slice(&bytes).ok())
-        .flatten()
 }
 
 fn unanswered(path: &Path, now: f64) -> Option<(Option<String>, Option<String>)> {

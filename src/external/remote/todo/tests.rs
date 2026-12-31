@@ -1,7 +1,18 @@
 use super::*;
 use crate::domain::remote::todo::{StuckReason, TodoKind, TodoStatus};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{fs, os::unix::fs::PermissionsExt};
+
+fn collect(
+    paths: &Paths,
+    values: &Values,
+    format: &NameFormat,
+    agents: Option<&[Value]>,
+    now: u64,
+) -> TodoSnapshot {
+    let live = agents.map(|a| Live::read(paths, &mut a.to_vec()).unwrap());
+    Readings::default().collect(paths, values, format, live, now)
+}
 
 fn write_todo_files(todo_dir: &Path, queue_dir: &Path) {
     fs::create_dir_all(todo_dir).unwrap();
@@ -93,7 +104,7 @@ fn collects_waits_queued_and_stuck_strictly_read_only_without_writes() {
     );
     fs::set_permissions(&todo_dir, fs::Permissions::from_mode(0o700)).unwrap();
 
-    let snap = res.unwrap();
+    let snap = res;
     assert_eq!(snap.status, TodoStatus::Live);
     assert_eq!(
         (snap.merges.len(), snap.questions.len(), snap.stuck.len()),
@@ -109,7 +120,7 @@ fn collects_waits_queued_and_stuck_strictly_read_only_without_writes() {
 }
 
 #[test]
-fn unreadable_todo_file_returns_error_not_empty() {
+fn unreadable_todo_file_reports_failure() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();
     let todo_dir = paths.orch.state("todo");
@@ -123,6 +134,39 @@ fn unreadable_todo_file_returns_error_not_empty() {
             None,
             2000
         )
-        .is_err()
+        .failures
+        .contains(&("To-do files", 2000))
     );
+}
+
+#[test]
+fn pending_generations_survive_dismissal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();
+    let dir = paths.orch.state("todo");
+    let queue = paths.claude.root().join("coordinator/todo-answers");
+    write_todo_files(&dir, &queue);
+    fs::write(
+        queue.join("q1.json"),
+        r#"{"item_id":"Harbor\u0000Pick day?","generation":1,"at":5}"#,
+    )
+    .unwrap();
+    for (raw, count) in [
+        ("Nothing waits on you.\n", 1),
+        ("## Harbor\n- Pick day?\n", 2),
+    ] {
+        fs::write(dir.join("user-todo.md"), raw).unwrap();
+        let snap = collect(
+            &paths,
+            &Values::default(),
+            &NameFormat::default(),
+            Some(&[]),
+            10,
+        );
+        assert_eq!(snap.total_count(), count);
+        assert!(snap.questions.iter().any(|q| matches!(
+            q.kind,
+            TodoKind::Question { queued: true, .. }
+        ) && q.title == "Pick day?"));
+    }
 }

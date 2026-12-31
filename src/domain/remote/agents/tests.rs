@@ -1,5 +1,5 @@
 mod guards;
-
+mod names;
 use super::*;
 use crate::domain::agents::COORDINATOR_BAND;
 use serde_json::json;
@@ -174,7 +174,7 @@ fn state_and_family_labels_are_fixed_plain_words() {
 }
 
 #[test]
-fn role_labels_and_model_caps_hold() {
+fn role_labels_include_worker_owner_when_known() {
     let row = |role, owner: Option<&str>| AgentRow {
         id: "a0".into(),
         name: "n".into(),
@@ -192,8 +192,4 @@ fn role_labels_and_model_caps_hold() {
         "Worker of Harbor"
     );
     assert_eq!(row(Role::Worker, None).role_text(), "Worker");
-    assert_eq!(
-        (sanitize("x", MAX_MODEL), sanitize("y", MAX_FAMILY)),
-        ("x".into(), "y".into())
-    );
 }
