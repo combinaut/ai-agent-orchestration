@@ -10,7 +10,7 @@
   "scripts": {
     "build": "vite build",
     "test": "vitest run --maxWorkers=1",
-    "test:browser": "node --test --test-concurrency=2 --test-timeout=60000 browser/app.test.ts browser/assets.test.ts browser/hard.test.ts browser/steady.test.ts",
+    "test:browser": "node --test --test-concurrency=2 --test-timeout=60000 browser/app.test.ts browser/assets.test.ts browser/hard.test.ts browser/moves.test.ts browser/steady.test.ts",
     "lint": "oxlint && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "vue-tsc --noEmit"

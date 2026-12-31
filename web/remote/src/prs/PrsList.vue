@@ -2,6 +2,7 @@
 import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitList from "#app/kit/KitList.vue";
 import KitSource from "#app/kit/KitSource.vue";
+import { useMoves } from "#app/kit/useMoves.ts";
 import PrsRow from "#app/prs/PrsRow.vue";
 import { emptyText, emptyTitle, hasManyRepos, isFresh, isReady } from "#app/prs/words.ts";
 import { bandFor } from "#app/todo/links.ts";
@@ -26,6 +27,7 @@ const sections = computed(() =>
 );
 const empty = computed(() => emptyTitle(list, paused));
 const showNote = computed(() => list.status.kind === "Live" || list.status.kind === "Stale");
+useMoves();
 </script>
 
 <template>
@@ -37,6 +39,7 @@ const showNote = computed(() => list.status.kind === "Live" || list.status.kind 
     <prs-row
       v-for="item in section.items"
       :key="item.id"
+      :data-move="item.id"
       :item="item"
       :band="bandFor(item, agents)"
       :fresh="fresh"

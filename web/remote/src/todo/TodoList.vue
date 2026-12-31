@@ -2,6 +2,7 @@
 import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitRow from "#app/kit/KitRow.vue";
 import KitSource from "#app/kit/KitSource.vue";
+import { useMoves } from "#app/kit/useMoves.ts";
 import { bandFor, prFor } from "#app/todo/links.ts";
 import TodoCalm from "#app/todo/TodoCalm.vue";
 import TodoCard from "#app/todo/TodoCard.vue";
@@ -26,6 +27,7 @@ const stale = computed(() => paused || isStale(list));
 const empty = computed(() => emptyTitle(list, paused));
 const next = computed(() => orderedOf(list)[0]);
 const rest = computed(() => orderedOf(list).slice(1));
+useMoves();
 </script>
 
 <template>
@@ -33,6 +35,8 @@ const rest = computed(() => orderedOf(list).slice(1));
   <todo-card
     v-if="next"
     :key="next.id"
+    :data-move="next.id"
+    data-leaves
     :item="next"
     :band="bandFor(next, agents)"
     :pr="prFor(next, prs, paused)"
@@ -44,6 +48,7 @@ const rest = computed(() => orderedOf(list).slice(1));
     <kit-row
       v-for="item in rest"
       :key="item.id"
+      :data-move="item.id"
       :title="item.title"
       :after="item.age ?? undefined"
       :selected="item.id === selected"

@@ -3,6 +3,7 @@ import AgentBlock from "#app/agents/AgentBlock.vue";
 import { emptyTitle, groupRows, isFilled } from "#app/agents/words.ts";
 import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitSource from "#app/kit/KitSource.vue";
+import { useMoves } from "#app/kit/useMoves.ts";
 import { isStale } from "#app/kit/source.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import { kBlockTitle } from "konsta/vue";
@@ -28,6 +29,7 @@ const cards = computed(() =>
       rows: workers,
     })),
 );
+useMoves();
 </script>
 
 <template>
@@ -37,6 +39,8 @@ const cards = computed(() =>
   </p>
   <agent-block
     v-if="list.coordinator"
+    data-move="coordinator"
+    data-leaves
     :lead="list.coordinator"
     :rows="[]"
     :selected="selected"
@@ -46,6 +50,8 @@ const cards = computed(() =>
   <agent-block
     v-for="{ name, lead, rows } in cards"
     :key="name"
+    :data-move="`card:${name}`"
+    data-leaves
     :lead="lead"
     :rows="rows"
     :open="open?.has(name)"
@@ -57,6 +63,8 @@ const cards = computed(() =>
   <template v-if="list.others.length > 0">
     <k-block-title component="h2">Other agents</k-block-title>
     <agent-block
+      data-move="others"
+      data-leaves
       :rows="list.others"
       :open="open?.has('others')"
       :selected="selected"

@@ -24,6 +24,7 @@ const shown = computed(() => (open ? done.value : []));
   <k-list strong inset>
     <agent-row-item
       v-if="lead"
+      :data-move="lead.id"
       :row="lead"
       :selected="lead.id === selected"
       :stale="stale"
@@ -32,6 +33,7 @@ const shown = computed(() => (open ? done.value : []));
     <agent-row-item
       v-for="row in busy"
       :key="row.id"
+      :data-move="row.id"
       :row="row"
       :sub="lead !== undefined"
       :selected="row.id === selected"
@@ -40,6 +42,7 @@ const shown = computed(() => (open ? done.value : []));
     />
     <k-list-item
       v-if="done[0]"
+      :data-move="`fold:${done[0].id}`"
       link
       link-component="button"
       :link-props="{ type: 'button', 'aria-expanded': open ? 'true' : 'false' }"
@@ -57,6 +60,7 @@ const shown = computed(() => (open ? done.value : []));
     <agent-row-item
       v-for="row in shown"
       :key="row.id"
+      :data-move="row.id"
       :row="row"
       :sub="lead !== undefined"
       :selected="row.id === selected"

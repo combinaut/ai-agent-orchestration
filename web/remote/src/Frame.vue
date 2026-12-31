@@ -15,6 +15,7 @@ import type { IconName } from "#app/kit/icons.ts";
 import KitDetail from "#app/kit/KitDetail.vue";
 import KitPush from "#app/kit/KitPush.vue";
 import KitScreen from "#app/kit/KitScreen.vue";
+import KitShape from "#app/kit/KitShape.vue";
 import KitSheet from "#app/kit/KitSheet.vue";
 import KitSplit from "#app/kit/KitSplit.vue";
 import KitTabs from "#app/kit/KitTabs.vue";
@@ -124,6 +125,10 @@ const activeTab = computed<View>(() => {
 const safetyFrom = computed(() =>
   safety.state.value.kind === "Loaded" ? safety.state.value.data.captured_utc : undefined,
 );
+
+/** True until the first snapshot, unless the page has stopped trying. */
+const isLoading = (view: TabName) =>
+  view !== "safety" && !live.data[view].value && !live.pauses[view].value?.reload;
 
 function pauseOf(view: View) {
   if (view === "safety") {
@@ -355,6 +360,11 @@ async function pickTab(next: View) {
                 @pick="safetyPick.pick"
                 @reload="safety.load()"
               />
+              <kit-shape
+                v-else-if="isLoading(activeTab)"
+                :kind="activeTab"
+                :text="`Loading ${label}…`"
+              />
               <template v-else-if="activeTab === 'todo'">
                 <todo-list
                   v-if="todo"
@@ -423,6 +433,11 @@ async function pickTab(next: View) {
                 :list="machine"
                 :paused="pause !== undefined"
                 @pick="machinePick.pick"
+              />
+              <kit-shape
+                v-else-if="pushedView === 'machine' && isLoading('machine')"
+                kind="machine"
+                text="Loading Machine…"
               />
               <safety-list
                 v-else-if="pushedView === 'safety'"

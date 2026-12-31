@@ -1,4 +1,3 @@
-import KitScreen from "#app/kit/KitScreen.vue";
 import { type fakeMac, fakePasskeys, json, signedIn, signedOut } from "#test/fakeMac.ts";
 import { full as fullSafety } from "#test/safety/sample.ts";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
@@ -24,7 +23,7 @@ async function openAt(address: string, replies: Parameters<typeof fakeMac>[0]) {
     await flushPromises();
   }
 
-  return { app, mac, press, title: () => app.findComponent(KitScreen).props("title") };
+  return { app, mac, press, title: () => app.get("h1").text() };
 }
 
 async function show(state: DocumentVisibilityState) {

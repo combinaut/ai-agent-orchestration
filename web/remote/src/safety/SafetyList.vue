@@ -3,6 +3,7 @@ import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitLine from "#app/kit/KitLine.vue";
 import KitList from "#app/kit/KitList.vue";
 import KitMark from "#app/kit/KitMark.vue";
+import KitShape from "#app/kit/KitShape.vue";
 import { capitalize } from "#app/kit/text.ts";
 import KitTime from "#app/kit/KitTime.vue";
 import {
@@ -25,10 +26,7 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
 
 <template>
   <template v-if="state.kind === 'Loading'">
-    <kit-empty
-      title="Loading safety status…"
-      text="Reading devices and activity log from the Mac."
-    />
+    <kit-shape kind="safety" text="Loading safety status…" />
     <sign-out :session="session" />
   </template>
   <template v-else-if="state.kind === 'Failed'">

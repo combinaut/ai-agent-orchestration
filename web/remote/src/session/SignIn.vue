@@ -3,11 +3,12 @@ import { isPairHere, showAddress } from "#app/address.ts";
 import KitAction from "#app/kit/KitAction.vue";
 import KitField from "#app/kit/KitField.vue";
 import KitIcon from "#app/kit/KitIcon.vue";
-import KitScreen from "#app/kit/KitScreen.vue";
+import KitShapePage from "#app/kit/KitShapePage.vue";
+import { isCalm, spring } from "#app/kit/spring.ts";
 import { pair, signIn } from "#app/session/passkey.ts";
 import type { Session } from "#app/session/Session.ts";
 import { useAction } from "#app/session/useAction.ts";
-import { computed, ref } from "vue";
+import { computed, onMounted, ref, useTemplateRef } from "vue";
 
 const { session } = defineProps<{ session: Session }>();
 const { unreachable, isChecking } = session;
@@ -49,49 +50,57 @@ const {
 }, "Could not pair. Check the code and try again.");
 
 const busy = computed(() => signingIn.value || creating.value || isChecking.value);
+const panel = useTemplateRef<HTMLElement>("panel");
+
+onMounted(() => {
+  if (panel.value && !isCalm()) {
+    spring(panel.value, { axis: "y", to: 0, from: 160, damping: 0.9 });
+  }
+});
 </script>
 
 <template>
-  <kit-screen :title="pairing ? 'Pair this device' : 'Sign in'">
-    <main class="mx-auto flex max-w-md flex-col gap-4 pt-3 px-safe-4 pb-safe-4">
-      <div v-if="unreachable" class="kit-banner mx-0! mt-0!" role="alert">
-        The Mac does not answer.
-        <button
-          type="button"
-          class="kit-link min-h-11 min-w-11"
-          :disabled="busy"
-          @click="session.check()"
-        >
-          Try again
-        </button>
-      </div>
-      <div class="kit-signin-card">
-        <div class="kit-signin-icon" aria-hidden="true">
-          <kit-icon name="safety" />
+  <div class="kit-signin" :class="{ 'kit-signin-pair': pairing }">
+    <kit-shape-page v-if="!pairing" />
+    <main class="kit-signin-in">
+      <div ref="panel" class="kit-signin-panel">
+        <div v-if="unreachable" class="kit-banner mx-0! mt-0! mb-6 w-full" role="alert">
+          The Mac does not answer.
+          <button
+            type="button"
+            class="kit-link min-h-11 min-w-11"
+            :disabled="busy"
+            @click="session.check()"
+          >
+            Try again
+          </button>
         </div>
-        <form v-if="pairing" class="flex flex-col gap-4" @submit.prevent="runPair">
-          <p class="kit-soft text-center text-[0.95rem]">Type the code that the Mac shows.</p>
+        <div class="kit-signin-icon" aria-hidden="true">
+          <kit-icon name="agents" />
+        </div>
+        <h1>{{ pairing ? "Pair this device" : "Sign in" }}</h1>
+        <form v-if="pairing" class="flex w-full flex-col gap-4" @submit.prevent="runPair">
+          <p class="kit-signin-text">Type the code that the Mac shows.</p>
           <kit-field v-model="code" label="Pairing code" :maxlength="16" />
           <kit-action label="Create passkey" submit :busy="busy" :error="pairError" />
         </form>
         <template v-else>
-          <p v-if="paired" class="text-center text-[0.95rem] font-medium" role="status">
+          <p v-if="paired" class="kit-signin-text" role="status">
             This device is paired. Now sign in.
           </p>
-          <p v-else class="kit-soft text-center text-[0.95rem]">
-            Sign in with the passkey of this device.
-          </p>
-          <kit-action label="Sign in" :busy="busy" :error="signInError" @run="runSignIn" />
+          <p v-else class="kit-signin-text">Sign in with the passkey of this device.</p>
+          <kit-action
+            class="w-full"
+            label="Sign in"
+            :busy="busy"
+            :error="signInError"
+            @run="runSignIn"
+          />
         </template>
+        <button type="button" class="kit-link min-h-11 px-3" :disabled="busy" @click="switchForm">
+          {{ pairing ? "Back to sign in" : "Pair this device" }}
+        </button>
       </div>
-      <button
-        type="button"
-        class="kit-link min-h-11 self-center px-3 text-[0.95rem]"
-        :disabled="busy"
-        @click="switchForm"
-      >
-        {{ pairing ? "Back to sign in" : "Pair this device" }}
-      </button>
     </main>
-  </kit-screen>
+  </div>
 </template>

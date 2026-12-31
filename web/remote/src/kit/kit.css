@@ -15,15 +15,116 @@
     }
   }
 
-  .kit-signin-card {
-    @apply flex flex-col gap-4 rounded-(--kit-radius) bg-(--kit-card) p-5;
+  .kit-signin {
+    @apply absolute inset-0 z-40 bg-(--kit-ground);
+  }
+
+  .kit-signin-in {
+    @apply absolute inset-0 flex flex-col overflow-y-auto;
+  }
+
+  .kit-signin-panel {
+    @apply mx-auto mt-auto grid w-full max-w-md justify-items-center pt-28 px-safe-6 pb-safe-4 text-center;
+    background: linear-gradient(transparent, var(--kit-ground) 7rem);
+
+    & h1 {
+      @apply text-2xl font-semibold tracking-[-0.015em];
+    }
+
+    .kit-signin-pair & {
+      @apply mt-0 pt-safe-12;
+    }
+
+    @media (width >= 700px) {
+      @apply my-auto py-8;
+      background: none;
+    }
+  }
+
+  .kit-signin-text {
+    @apply mt-1.5 mb-6 text-(--kit-soft);
   }
 
   .kit-signin-icon {
-    @apply mx-auto grid size-14 place-items-center rounded-2xl bg-(--kit-fill) text-(--kit-tint);
+    @apply mb-4 grid size-[4.2rem] place-items-center rounded-[1.15rem] bg-[#16181d] text-white;
 
     & svg {
-      @apply size-7;
+      @apply size-[2.4rem];
+      stroke-width: 1.5;
+    }
+  }
+
+  .kit-signin-leave-active {
+    @apply pointer-events-none;
+    transition: opacity 240ms ease-out;
+
+    & .kit-signin-panel {
+      transition: translate 240ms ease-in;
+    }
+  }
+
+  .kit-signin-leave-to {
+    opacity: 0;
+
+    & .kit-signin-panel {
+      translate: 0 220px;
+    }
+  }
+
+  .kit-shape-page {
+    @apply h-full overflow-hidden min-[700px]:w-[clamp(280px,45%,390px)];
+    padding-top: calc(var(--k-safe-area-top) + 3.3rem);
+
+    .kit-signin & {
+      @apply min-[700px]:hidden;
+    }
+  }
+
+  .kit-shape {
+    @apply mt-2 mx-safe-4 mb-3.5 rounded-(--kit-radius) bg-(--kit-card) px-4;
+
+    & i {
+      @apply block h-3 rounded-[0.4rem] bg-(--kit-fill);
+    }
+  }
+
+  .kit-shape-row {
+    @apply grid gap-2.5 py-4;
+
+    & i {
+      width: 72%;
+    }
+
+    &:nth-child(even) i {
+      width: 58%;
+    }
+
+    & i:last-child {
+      width: 36%;
+    }
+  }
+
+  .kit-shape-row + .kit-shape-row {
+    border-top: 0.5px solid var(--kit-line);
+  }
+
+  .kit-shape-next {
+    @apply grid gap-3 py-5;
+
+    & i:first-child {
+      width: 40%;
+    }
+
+    & i:nth-child(2) {
+      @apply h-4 w-[88%];
+    }
+
+    & i:nth-child(3) {
+      @apply h-4 w-[60%];
+    }
+
+    & i:last-child {
+      @apply mt-2 h-11 w-full rounded-full;
     }
   }
 
