@@ -11,7 +11,7 @@ pub(super) struct Signed<'a> {
     pub(super) left: Duration,
 }
 
-fn page(title: &str, csrf: &str, back: Option<Duration>, content: &Html) -> Html {
+fn page(title: &str, csrf: &str, content: &Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -20,9 +20,6 @@ fn page(title: &str, csrf: &str, back: Option<Duration>, content: &Html) -> Html
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 meta name="color-scheme" content="light dark";
                 meta name="csrf" content=(csrf);
-                @if let Some(left) = back {
-                    meta http-equiv="refresh" content={ (left.as_secs() + 1) ";url=/" };
-                }
                 title { (title) " - orch" }
                 script defer src="/app.js" {}
             }
@@ -101,7 +98,7 @@ pub(super) fn sign_in(csrf: &str) -> Html {
         button id="login" { "Sign in" }
         p { a href="/pair" { "Pair this device" } }
     };
-    page("Sign in", csrf, None, &content)
+    page("Sign in", csrf, &content)
 }
 
 pub(super) fn pair(csrf: &str) -> Html {
@@ -114,7 +111,7 @@ pub(super) fn pair(csrf: &str) -> Html {
         button id="pair" { "Create passkey" }
         p { a href="/" { "Sign in" } }
     };
-    page("Pair this device", csrf, None, &content)
+    page("Pair this device", csrf, &content)
 }
 
 pub(super) fn devices(signed: &Signed<'_>, devices: &[Listed], own: DeviceId) -> Html {

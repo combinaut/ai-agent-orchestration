@@ -99,7 +99,7 @@ if (agentsRoot) {
         }
     }
 
-    function syncDetail(row) {
+    function syncStatus() {
         if (!dTop || !dMeta) return;
         const stamp = agentsRoot.querySelector("header time[datetime]");
         const alertBanner = agentsRoot.querySelector('p.banner[role="alert"]');
@@ -109,9 +109,12 @@ if (agentsRoot) {
         }
         dMeta.classList.toggle("stale", Boolean(alertBanner));
         if (dTime) dTime.replaceChildren(...(stamp ? [stamp.cloneNode(true)] : []));
+    }
+
+    function syncDetail(row) {
         if (!row) {
             dTop.className = "top b14";
-            dName.textContent = alertBanner ? "Herdr unavailable" : "No agents running";
+            dName.textContent = agentsRoot.querySelector(".card h2")?.textContent || "Herdr unavailable";
             dRole.textContent = "";
             dMeta.hidden = true;
             return;
@@ -224,10 +227,6 @@ if (agentsRoot) {
         const base = reason || (outcome === "ok"
             ? "Live updates paused (another tab is open on this device)."
             : "Live updates paused.");
-        if (document.visibilityState === "hidden") {
-            markReconnecting(base, false);
-            return;
-        }
         if (retries >= RETRY_DELAYS.length) {
             markReconnecting(`${base} Could not reconnect after ${RETRY_DELAYS.length} retries.`, true);
             return;
@@ -240,7 +239,7 @@ if (agentsRoot) {
     }
 
     function openStream() {
-        if (es && es.readyState !== EventSource.CLOSED) return;
+        if (document.visibilityState === "hidden" || es) return;
         closeStream();
         markReconnecting("Reconnecting…", false);
         const source = new EventSource("/agents/stream");
@@ -256,6 +255,7 @@ if (agentsRoot) {
             formatTimes(agentsRoot);
             const match = (selectedId && agentsRoot.querySelector(`.row[data-id="${CSS.escape(selectedId)}"]`))
                 || agentsRoot.querySelector(".row[data-id]");
+            syncStatus();
             selectRow(match);
             setNote("", false);
         });
@@ -279,7 +279,8 @@ if (agentsRoot) {
     window.addEventListener("pagehide", closeStream);
     window.addEventListener("pageshow", (e) => { if (e.persisted && !es) { retries = 0; openStream(); } });
     document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && !es && retryTimer === null && !probeCtrl) {
+        if (document.visibilityState === "hidden") closeStream();
+        else if (!es && retryTimer === null && !probeCtrl) {
             retries = 0;
             openStream();
         }
