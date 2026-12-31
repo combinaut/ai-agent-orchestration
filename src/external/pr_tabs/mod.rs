@@ -1,6 +1,5 @@
 mod herdr;
 mod ownership;
-mod questions;
 
 use super::{github, paths::Paths, settings};
 use crate::domain::{

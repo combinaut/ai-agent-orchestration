@@ -1,7 +1,7 @@
 use super::{ai_icon, bounded_html, time_tag};
 use crate::{
     domain::remote::agents::{AgentRow, AgentsSnapshot, AiFamily, SourceStatus},
-    external::remote::pages::{Signed, nav_html},
+    external::remote::pages::{Signed, nav_html, page_head},
 };
 use maud::{DOCTYPE, Html, html};
 
@@ -79,16 +79,7 @@ pub(crate) fn page(signed: &Signed<'_>, snap: &AgentsSnapshot) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {
-            head {
-                meta charset="utf-8";
-                meta name="viewport" content="width=device-width, initial-scale=1";
-                meta name="color-scheme" content="light dark";
-                meta name="csrf" content=(signed.csrf);
-                meta http-equiv="refresh" content={ (signed.left.as_secs() + 1) ";url=/" };
-                title { "Agents - orch" }
-                link rel="stylesheet" href="/app.css";
-                script defer src="/app.js" {}
-            }
+            (page_head("Agents", signed.csrf, Some(signed.left)))
             body {
                 div id="app" {
                     div id="l" {

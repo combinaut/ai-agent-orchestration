@@ -143,7 +143,9 @@ pub(super) fn panes(keys: &[String]) -> Result<Value> {
     let (work, _, git) = snapshot(&values)?;
     let selected = panes::select(&work, &git, keys);
     let asking = Paths::from_env().ok().map_or_else(Default::default, |p| {
-        super::questions::asking(&p.claude.root().join("coordinator/worker-signals"))
+        crate::external::agents::signals::asking(
+            &p.claude.root().join("coordinator/worker-signals"),
+        )
     });
     let panes: Map<_, _> = keys
         .iter()
