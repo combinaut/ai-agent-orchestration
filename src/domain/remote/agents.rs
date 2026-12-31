@@ -1,6 +1,6 @@
 mod lookup;
 mod names;
-pub(crate) use names::Names;
+pub(crate) use names::{Names, Owners};
 mod project;
 mod redact;
 use redact::redact_label;

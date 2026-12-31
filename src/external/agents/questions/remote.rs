@@ -5,11 +5,14 @@ use crate::{
     external::status_file,
 };
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::{
     io,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+
+pub(crate) type Cancellations = std::collections::HashSet<[u8; 32]>;
 
 #[derive(Default)]
 pub(crate) struct Context {
@@ -32,17 +35,19 @@ impl Context {
     }
 
     #[cfg(test)]
-    pub(crate) fn for_test(paths: &Paths, bin: String) -> Self {
+    pub(crate) fn for_test(paths: &Paths, bin: String, budget: Duration) -> Self {
         Self {
             status: Some(status_file::directory(paths.claude.root(), "")),
-            budget: Duration::from_secs(5),
+            budget,
             probe: Some((bin, paths.claude.home().join("fake.sock"))),
         }
     }
 
-    pub(crate) fn checks(&self) -> Checks<'_> {
+    pub(crate) fn checks<'a>(&'a self, current: &'a mut Cancellations) -> Checks<'a> {
         Checks {
             context: self,
+            previous: std::mem::take(current),
+            current,
             end: Instant::now() + self.budget,
             remaining: 8,
         }
@@ -51,6 +56,8 @@ impl Context {
 
 pub(crate) struct Checks<'a> {
     context: &'a Context,
+    previous: Cancellations,
+    current: &'a mut Cancellations,
     end: Instant,
     remaining: u8,
 }
@@ -70,33 +77,37 @@ impl Checks<'_> {
         Ok(Source::waits(raw).is_none())
     }
 
-    fn cancelled(&mut self, paths: &Paths, agent: &Value) -> io::Result<bool> {
-        let Some((bin, socket)) = &self.context.probe else {
-            return Ok(false);
-        };
+    pub(crate) fn remaining(&self) -> u8 {
+        self.remaining
+    }
+
+    fn probe(&mut self, paths: &Paths, agent: &Value) -> Option<bool> {
+        let (bin, socket) = self.context.probe.as_ref()?;
         if !matches!(text(agent, "agent_status"), "idle" | "done") {
-            return Ok(false);
+            return None;
         }
         let pane = text(agent, "pane_id");
         let age = state(paths, pane)
-            .metadata()?
-            .modified()?
+            .metadata()
+            .ok()?
+            .modified()
+            .ok()?
             .elapsed()
             .unwrap_or_default();
         if age < Duration::from_secs(2) {
-            return Ok(false);
+            return None;
         }
         let timeout = self.end.saturating_duration_since(Instant::now());
         if timeout.is_zero() || self.remaining == 0 {
-            return Err(io::ErrorKind::TimedOut.into());
+            return None;
         }
         self.remaining -= 1;
         let command = subprocess::Exec::cmd(bin)
             .env("HERDR_SOCKET_PATH", socket)
             .args(["pane", "read", pane, "--source", "visible", "--ansi"]);
-        let bytes = super::super::command::read(command, timeout).map_err(io::Error::other)?;
-        let screen = std::str::from_utf8(&bytes).map_err(io::Error::other)?;
-        Ok(crate::domain::agents::composer::typed(screen).is_some())
+        let bytes = super::super::command::read(command, timeout).ok()?;
+        let screen = std::str::from_utf8(&bytes).ok()?;
+        Some(crate::domain::agents::composer::typed(screen).is_some())
     }
 }
 
@@ -122,7 +133,20 @@ impl Checks<'_> {
         if !id.is_empty() && id != record.session {
             return Ok(vec![]);
         }
-        if !record.is_current(paths)? || self.parked(agent)? || self.cancelled(paths, agent)? {
+        if !record.is_current(paths)? || self.parked(agent)? {
+            return Ok(vec![]);
+        }
+        let key = Sha256::new()
+            .chain_update(pane)
+            .chain_update([0])
+            .chain_update(data)
+            .finalize()
+            .into();
+        if self
+            .probe(paths, agent)
+            .unwrap_or_else(|| self.previous.contains(&key))
+        {
+            self.current.insert(key);
             return Ok(vec![]);
         }
         Ok(record.questions)

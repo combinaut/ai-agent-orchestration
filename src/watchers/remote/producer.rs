@@ -7,7 +7,11 @@ fn step(shared: &Shared, collected: Collected, render: &Renderers, now: u64) {
     let mut view = shared.tx.borrow().as_ref().clone();
     let mut changed = false;
     let read = collected.agents;
-    let mut next = read.unwrap_or_else(|_| agents::mark_stale(&view.snapshot, now));
+    let mut next = match read {
+        Ok(value) => value,
+        Err(_) if view.snapshot.rev == 0 => super::unavailable(now),
+        Err(_) => agents::mark_stale(&view.snapshot, now),
+    };
     if view.snapshot.rev == 0 || !view.snapshot.same_view(&next) {
         next.rev = view.snapshot.rev + 1;
         view.fragment = (render.agents)(&next);
@@ -15,7 +19,11 @@ fn step(shared: &Shared, collected: Collected, render: &Renderers, now: u64) {
         changed = true;
     }
     let read = collected.todo;
-    let mut next = read.unwrap_or_else(|_| todo::mark_stale(&view.todo, now));
+    let mut next = match read {
+        Ok(value) => value,
+        Err(_) if view.todo.rev == 0 => super::todo_unavailable(now),
+        Err(_) => todo::mark_stale(&view.todo, now),
+    };
     if view.todo.rev == 0 || !view.todo.same_view(&next) {
         next.rev = view.todo.rev + 1;
         view.todo_fragment = (render.todo)(&next);

@@ -42,7 +42,7 @@ fn collect_all(readings: &mut Readings, now_utc: u64, include_medium: bool) -> C
         .as_ref()
         .and_then(|v| Some((v, NameFormat::settings(v).ok()?)));
     let settings = config.as_ref().map(|(v, _)| *v);
-    let (agents, raw) = collect_agents(settings, now_utc);
+    let (agents, raw) = collect_agents(settings, now_utc, &mut readings.todo.pane_checks);
     let todo = readings.todo.collect(&paths, config, raw, now_utc);
     let settings = settings.ok_or_else(|| readings.todo.settings_error(now_utc));
     let prs = include_medium.then(|| {
@@ -122,6 +122,7 @@ impl App {
 fn collect_agents(
     values: Option<&crate::domain::settings::Values>,
     now: u64,
+    checks: &mut todo::PaneChecks,
 ) -> (
     Result<crate::domain::remote::agents::AgentsSnapshot, String>,
     Option<todo::Live>,
@@ -129,7 +130,7 @@ fn collect_agents(
     let Some(collector) = values.and_then(Collector::from_env) else {
         return (Err("Settings unavailable".into()), None);
     };
-    match collector.collect_with_raw(now) {
+    match collector.collect_with_raw(now, checks) {
         Ok((snap, raw)) => (Ok(snap), Some(raw)),
         Err(err) => (Err(err), None),
     }

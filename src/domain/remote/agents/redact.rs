@@ -7,12 +7,6 @@ use std::sync::LazyLock;
 /// underscore blocks a match, as does a hyphen for `sk-`.
 /// The `sk-` suffix also requires an ASCII digit and an uppercase ASCII letter.
 pub(super) fn redact_label(raw: &str) -> String {
-    static TOKENS: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
-        Regex::new(concat!(
-            r"(?:(^|[^\pL\d_-])sk-|(^|[^\pL\d_])(?:gh[posu]_|github_pat_|xox[bp]-|AKIA))",
-            r"([A-Za-z0-9_-]{16,})"
-        ))
-    });
     let mut label = String::with_capacity(raw.len());
     for part in raw.split_inclusive(char::is_whitespace) {
         let word = part.trim_end();
@@ -33,23 +27,33 @@ pub(super) fn redact_label(raw: &str) -> String {
         }
         label.push_str(&part[word.len()..]);
     }
-    match &*TOKENS {
-        Ok(tokens) if tokens.is_match(&label) => {
-            tokens.replace_all(&label, mask_token).into_owned()
-        }
-        Ok(_) => label,
-        Err(_) => "[hidden]".into(),
-    }
+    mask_tokens(label)
 }
 
-fn mask_token(token: &Captures<'_>) -> String {
-    let suffix = token[3].as_bytes();
-    if token.get(1).is_some()
-        && !(suffix.iter().any(u8::is_ascii_digit) && suffix.iter().any(u8::is_ascii_uppercase))
-    {
-        return token[0].to_owned();
+fn mask_tokens(label: String) -> String {
+    static SK: LazyLock<Result<Regex, regex::Error>> =
+        LazyLock::new(|| Regex::new(r"(^|[^\pL\d_-])sk-([A-Za-z0-9_-]{16,})"));
+    static OTHERS: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
+        Regex::new(r"(^|[^\pL\d_])(?:gh[posu]_|github_pat_|xox[bp]-|AKIA)[A-Za-z0-9_-]{16,}")
+    });
+    let (Ok(sk), Ok(others)) = (&*SK, &*OTHERS) else {
+        return "[hidden]".into();
+    };
+    let label = if sk.is_match(&label) {
+        sk.replace_all(&label, mask_sk).into_owned()
+    } else {
+        label
+    };
+    if others.is_match(&label) {
+        return others.replace_all(&label, "$1[hidden]").into_owned();
     }
-    let mut masked = String::new();
-    token.expand("$1$2[hidden]", &mut masked);
-    masked
+    label
+}
+
+fn mask_sk(token: &Captures<'_>) -> String {
+    let suffix = token[2].as_bytes();
+    if suffix.iter().any(u8::is_ascii_digit) && suffix.iter().any(u8::is_ascii_uppercase) {
+        return format!("{}[hidden]", &token[1]);
+    }
+    token[0].to_owned()
 }

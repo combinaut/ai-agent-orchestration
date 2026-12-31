@@ -13,7 +13,7 @@ use crate::{
     },
     paths::Paths,
 };
-pub(super) use live::Live;
+pub(super) use live::{Live, PaneChecks};
 use std::{
     collections::{BTreeMap, HashSet},
     path::Path,
@@ -24,6 +24,7 @@ use super::reading::Reading;
 
 #[derive(Default)]
 pub(super) struct Readings {
+    pub(super) pane_checks: PaneChecks,
     settings: Reading<NameFormat>,
     waits: Reading<ReadRows>,
     todo: Reading<bool>,
@@ -179,6 +180,21 @@ fn heartbeat(path: &Path, now: u64) -> Option<bool> {
         .ok()?
         .as_secs();
     (meta.is_file() && now.saturating_sub(stamp) <= 900).then_some(true)
+}
+
+#[cfg(test)]
+pub(super) fn poll(
+    cache: &mut Readings,
+    paths: &Paths,
+    live: Option<Live>,
+    now: u64,
+) -> TodoSnapshot {
+    cache.collect(
+        paths,
+        Some((&Values::default(), NameFormat::default())),
+        live,
+        now,
+    )
 }
 
 #[cfg(test)]

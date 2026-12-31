@@ -17,6 +17,8 @@ pub(super) struct AgentRow {
     #[serde(skip)]
     pub owner: String,
     #[serde(default)]
+    workspace_id: String,
+    #[serde(default)]
     pub agent_status: String,
 }
 
@@ -124,7 +126,7 @@ fn item(pane: &str, name: &str, owner: &str, reason: StuckReason) -> StuckInput 
 
 pub(super) struct Panes {
     pub rows: Vec<AgentRow>,
-    pub owners: std::collections::HashMap<String, String>,
+    pub owners: crate::domain::remote::agents::Owners,
 }
 
 pub(super) fn collect(
@@ -164,7 +166,8 @@ impl Panes {
         let owner = self
             .owners
             .get(&p.owner)
-            .or_else(|| self.owners.get(&alert?.owner));
+            .or_else(|| self.owners.get(&alert?.owner))
+            .or_else(|| self.owners.workspaces.get(&p.workspace_id));
         let mut input = item(
             &p.pane_id,
             &p.name,
