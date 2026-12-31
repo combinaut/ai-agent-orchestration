@@ -99,17 +99,13 @@ fn paths_and_private_text_stay_out_of_remote_labels() {
 #[test]
 fn tagged_coordinator_wins_over_earlier_roleless_name_match() {
     let data = snapshot_of(json!({
-        "workspaces": [
-            {"workspace_id": "w-fake", "label": "Other"},
-            {"workspace_id": "w-real", "label": "Coordinator"}
-        ],
+        "workspaces": [{"workspace_id": "w-coord", "label": "Coordinator"}],
         "panes": [
-            {"workspace_id": "w-fake", "pane_id": "p-fake", "tokens": {"role": "worker"}},
-            {"workspace_id": "w-real", "pane_id": "p-real", "tokens": {"role": "coordinator"}}
+            {"workspace_id": "w-coord", "pane_id": "p-real", "tokens": {"role": "coordinator"}}
         ],
         "agents": [
-            {"workspace_id": "w-fake", "pane_id": "p-fake", "name": "Coordinator", "agent": "claude", "agent_status": "idle", "tokens": {}},
-            {"workspace_id": "w-real", "pane_id": "p-real", "name": "Coordinator", "agent": "claude", "agent_status": "working", "tokens": {"role": "coordinator"}}
+            {"workspace_id": "w-coord", "pane_id": "p-fake", "name": "Coordinator", "agent": "claude", "agent_status": "idle", "tokens": {}},
+            {"workspace_id": "w-coord", "pane_id": "p-real", "name": "Lead", "agent": "claude", "agent_status": "working", "tokens": {"role": "coordinator"}}
         ]
     }));
     let models = HashMap::from([
