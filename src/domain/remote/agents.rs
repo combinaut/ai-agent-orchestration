@@ -110,7 +110,7 @@ pub(crate) fn clean_text(raw: &str, max_chars: usize) -> String {
 
 pub(crate) fn safe_name(raw: &str, fallback: &str, max_chars: usize) -> String {
     let label = clean_text(raw.trim(), max_chars);
-    if label.is_empty() || label.starts_with("./") || label.starts_with("../") {
+    if label.is_empty() {
         return fallback.into();
     }
     label

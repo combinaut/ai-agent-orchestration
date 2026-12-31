@@ -7,7 +7,7 @@ pub(super) const PUNCT: &[char] = &[
 ];
 const DELIMS: &[char] = &['(', ')', '[', ']', '{', '}', '"', '\'', ',', ';'];
 
-pub(crate) fn redact_label(raw: &str) -> String {
+pub(super) fn redact_label(raw: &str) -> String {
     let words: Vec<&str> = raw.split_whitespace().collect();
     let mut kept = Vec::with_capacity(words.len());
     let mut changed = false;
@@ -119,11 +119,7 @@ fn is_secret_kv(text: &str) -> bool {
     let (key, val) = (trim_punct(key), trim_punct(val));
     !key.is_empty()
         && !val.is_empty()
-        && (is_secret_key(key)
-            || is_env(key)
-            || is_path(val)
-            || is_token_shape(val)
-            || has_url_creds(val))
+        && (is_secret_key(key) || is_path(val) || is_token_shape(val) || has_url_creds(val))
 }
 
 fn has_url_creds(text: &str) -> bool {
@@ -135,11 +131,4 @@ fn has_url_creds(text: &str) -> bool {
         .unwrap_or("")
         .split_once('@')
         .is_some_and(|(user, host)| user.contains(':') && !host.is_empty())
-}
-
-fn is_env(key: &str) -> bool {
-    key.starts_with(|c: char| c.is_ascii_uppercase())
-        && key
-            .bytes()
-            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
 }
