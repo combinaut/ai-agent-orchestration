@@ -86,7 +86,7 @@ impl Sessions {
         self.remaining(id, now)
     }
 
-    /// Starts the time of a signed-out browser again. Returns whether the session is live.
+    /// Restarts the time of a signed-out browser only. Returns whether the session is live.
     pub(super) fn renew(&mut self, id: Id, now: Duration) -> bool {
         let Some(row) = self.live(id, now) else {
             return false;

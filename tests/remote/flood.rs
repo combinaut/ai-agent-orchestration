@@ -11,9 +11,9 @@ use std::{
 
 const CLIENTS: usize = 300;
 
-/// Clients that connect all at once, over and over.
+/// Clients that connect in batches of up to 300, over and over.
 pub(crate) struct Flood {
-    /// The most connections that were open at the same time.
+    /// The most sockets that one batch had open.
     most: Arc<AtomicUsize>,
     over: Arc<AtomicBool>,
     clients: JoinHandle<()>,
@@ -29,7 +29,7 @@ fn allow_open_files(count: u64) {
 }
 
 impl Flood {
-    /// Returns when all clients are connected at the same time. `shown` names the port at its end.
+    /// Returns after a batch of 300 open sockets or after 20 seconds. `shown` names the port at its end.
     pub(crate) fn start(shown: &str) -> Self {
         let port: u16 = shown
             .trim_end()
@@ -60,7 +60,7 @@ impl Flood {
         }
     }
 
-    /// Returns how many clients were connected at the same time.
+    /// Returns the most sockets that one batch had open.
     pub(crate) fn stop(self) -> usize {
         self.over.store(true, SeqCst);
         self.clients.join().unwrap();

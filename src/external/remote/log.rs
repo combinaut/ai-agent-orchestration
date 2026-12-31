@@ -40,7 +40,7 @@ pub(super) struct Glance {
     pub(super) entries: Vec<Entry>,
     /// The used part of the room for events.
     pub(super) percent: u32,
-    /// Whether the next event finds no room.
+    /// Whether a sign-in event finds no room.
     pub(super) full: bool,
 }
 
