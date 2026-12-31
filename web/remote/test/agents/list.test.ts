@@ -1,7 +1,14 @@
 import AgentsDetail from "#app/agents/AgentsDetail.vue";
 import AgentsList from "#app/agents/AgentsList.vue";
-import { aiText, bandOf, familyOf, roleText, stateOf } from "#app/agents/words.ts";
-import type { AgentRow } from "#app/types/AgentRow.ts";
+import {
+  type AgentRowWithTask,
+  aiText,
+  bandOf,
+  familyOf,
+  roleText,
+  stateOf,
+  taskOf,
+} from "#app/agents/words.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { AgentState } from "#app/types/AgentState.ts";
 import type { AiFamily } from "#app/types/AiFamily.ts";
@@ -18,7 +25,7 @@ const ROOT = resolve(process.cwd(), "../..");
 const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8");
 const listOf = (list: AgentsSnapshot, paused = false) =>
   mountInApp(() => h(AgentsList, { list, paused }));
-const detailOf = (item: AgentRow, list = full, paused = false) =>
+const detailOf = (item: AgentRowWithTask, list = full, paused = false) =>
   mountInApp(() => h(AgentsDetail, { list, item, paused }));
 
 test("the list groups agents like the sidebar and counts working rows", () => {
@@ -119,11 +126,12 @@ test("the detail shows role, state, AI, and update time only when known", () => 
 });
 
 test("hostile text in every field stays text", () => {
-  const bad: AgentRow = {
+  const bad: AgentRowWithTask = {
     ...tide,
     name: HOSTILE,
     owner_name: HOSTILE,
     model: HOSTILE,
+    task: HOSTILE,
     family: { kind: "Other", data: HOSTILE },
   };
   const snap: AgentsSnapshot = { ...empty, coordinator: bad };
@@ -132,6 +140,16 @@ test("hostile text in every field stays text", () => {
     assert.equal(view.find("img").exists(), false);
     assert.ok(view.text().includes(HOSTILE));
   }
+});
+
+test("agent task renders when present and leaves no line or gap when missing", () => {
+  const list = listOf(full);
+  assert.equal(list.findAll(".agent-task").length, 4);
+  assert.match(list.text(), /Waiting for a date picker choice/);
+
+  assert.equal(detailOf(tide).find(".agent-task-card").text(), "Waiting for a date picker choice");
+  assert.equal(detailOf(meadow).find(".agent-task-card").exists(), false);
+  assert.equal(taskOf({ ...meadow, task: "   " }), undefined);
 });
 
 const STATES: [AgentState["kind"], string, string][] = [

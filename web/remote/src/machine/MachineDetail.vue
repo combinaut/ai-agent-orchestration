@@ -22,8 +22,8 @@ const dot = computed(() => watcherDot(list.watchers, stale.value));
 
 <template>
   <kit-source name="Machine data" :status="list.status" :failures="list.failures" />
-  <div class="px-safe-4 pb-4">
-    <dl v-if="item" class="@container mt-3" :class="{ 'kit-stale rounded-xl px-3': stale }">
+  <div class="px-safe-4 pb-2">
+    <dl v-if="item" class="kit-facts @container" :class="{ 'kit-stale': stale }">
       <template v-if="item.kind === 'usage'">
         <kit-fact label="Provider">{{ item.row.provider }}</kit-fact>
         <kit-fact label="Window">{{ item.row.window_label }}</kit-fact>
@@ -64,7 +64,7 @@ const dot = computed(() => watcherDot(list.watchers, stale.value));
         <kit-time :utc="updated" />
       </kit-fact>
     </dl>
-    <p class="kit-soft mt-3 text-sm">
+    <p class="kit-soft mt-3 px-2 text-sm">
       Read-only view. Run orch doctor on the Mac to inspect or repair.
     </p>
   </div>

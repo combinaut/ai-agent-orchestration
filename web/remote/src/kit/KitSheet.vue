@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { kSheet } from "konsta/vue";
-import { nextTick, ref, useId, useTemplateRef, watch } from "vue";
+import { nextTick, onScopeDispose, ref, useId, useTemplateRef, watch } from "vue";
 
 const CLOSE_AFTER_PX = 80;
+const LIGHT_SURFACE = "#f2f2f7";
+const LIGHT_DIMMED = "#858588";
 
 const props = defineProps<{ opened: boolean; title: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -12,14 +14,25 @@ const id = useId();
 const grabbedAt = ref<number>();
 let back: Element | null = null;
 
+function syncChrome(opened: boolean) {
+  document.documentElement.classList.toggle("kit-sheet-open", opened);
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][media*="light"]');
+
+  if (meta) {
+    meta.content = opened ? LIGHT_DIMMED : LIGHT_SURFACE;
+  }
+}
+
 async function open() {
   back = document.activeElement;
+  syncChrome(true);
   await nextTick();
   body.value?.scrollTo(0, 0);
   heading.value?.focus();
 }
 
 async function close() {
+  syncChrome(false);
   await nextTick();
 
   if (back instanceof HTMLElement && back.isConnected) {
@@ -36,6 +49,8 @@ watch(
   },
   { immediate: true },
 );
+
+onScopeDispose(() => syncChrome(false));
 
 function grab(event: PointerEvent) {
   grabbedAt.value = event.clientY;
@@ -68,32 +83,39 @@ function release(event: PointerEvent) {
   >
     <k-sheet
       :opened="opened"
-      class="flex max-h-[85dvh] flex-col pb-safe-4 min-[700px]:mx-auto min-[700px]:max-w-xl"
+      class="kit-sheet-card flex max-h-[85dvh] flex-col min-[700px]:mx-auto min-[700px]:max-w-xl"
       @backdropclick="emit('close')"
     >
-      <div class="relative flex-none px-safe-4 text-end">
-        <div
-          class="kit-grab absolute inset-y-0 left-1/2 w-24 -translate-x-1/2 touch-none pt-2"
-          aria-hidden="true"
-          @pointerdown="grab"
-          @pointerup="release"
-          @pointercancel="grabbedAt = undefined"
-        >
-          <div class="mx-auto h-1 w-9 rounded-full bg-black/30 dark:bg-white/40" />
-        </div>
-        <button type="button" class="kit-link min-h-11 min-w-11" @click="emit('close')">
-          Close
-        </button>
+      <div
+        class="kit-grab flex-none touch-none pt-2 pb-1"
+        aria-hidden="true"
+        @pointerdown="grab"
+        @pointerup="release"
+        @pointercancel="grabbedAt = undefined"
+      >
+        <div class="mx-auto h-[5px] w-9 rounded-full bg-black/20 dark:bg-white/30" />
       </div>
-      <div ref="body" class="min-h-0 overflow-y-auto">
+      <div class="flex flex-none items-start justify-between gap-3 pt-1 px-safe-4 pb-2.5">
         <h2
           :id="id"
           ref="heading"
           tabindex="-1"
-          class="px-safe-4 text-xl font-bold wrap-anywhere outline-none"
+          class="kit-focus-target min-w-0 flex-1 pt-1.5 text-[1.25rem] leading-snug font-bold wrap-anywhere"
         >
           {{ title }}
         </h2>
+        <button type="button" aria-label="Close" class="kit-close" @click="emit('close')">
+          <span class="kit-close-pill" aria-hidden="true">
+            <svg
+              viewBox="0 0 16 16"
+              class="size-3.5 stroke-current stroke-[2.2] [stroke-linecap:round]"
+            >
+              <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+            </svg>
+          </span>
+        </button>
+      </div>
+      <div ref="body" class="kit-sheet-body min-h-0 overflow-y-auto">
         <slot />
       </div>
     </k-sheet>

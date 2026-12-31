@@ -32,20 +32,21 @@ test("a wide page shows the first agent, keeps the picked one and falls back whe
   assert.equal(page.detail(), meadow.name);
 });
 
-test("a narrow page opens the picked agent in the sheet and closes it when the agent is gone", async () => {
+test("a narrow page pushes the picked agent as a full page and closes it when the agent is gone", async () => {
   const page = await open(false);
-  assert.notEqual(page.sheet().attributes("inert"), undefined);
+  assert.notEqual(page.push().attributes("inert"), undefined);
   assert.equal(page.marked().length, 0);
 
   await page.pick(2);
-  assert.equal(page.sheet().attributes("inert"), undefined);
-  assert.match(page.sheet().text(), /tide.*Worker of Harbor.*gpt-5\.4/s);
+  assert.equal(page.push().attributes("inert"), undefined);
+  assert.notEqual(page.sheet().attributes("inert"), undefined);
+  assert.match(page.push().text(), /Agents.*tide.*Worker of Harbor.*gpt-5\.4/s);
 
   await page.send({ ...full, groups: [{ band: 3, architect: harbor, workers: [] }] });
-  assert.notEqual(page.sheet().attributes("inert"), undefined);
+  assert.notEqual(page.push().attributes("inert"), undefined);
 
   await page.send(full);
-  assert.notEqual(page.sheet().attributes("inert"), undefined);
+  assert.notEqual(page.push().attributes("inert"), undefined);
 });
 
 test("opening Agents while the stream is down shows the pause banner and never an empty list", async () => {

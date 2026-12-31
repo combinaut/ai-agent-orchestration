@@ -76,6 +76,8 @@ const large = (page: Page) =>
     document.documentElement.style.fontSize = "200%";
   });
 
+const PUSH_SCREENS = new Set(["Agents", "PRs"]);
+
 async function readLongDetails(page: Page) {
   await page.getByText("Merges to approve").waitFor();
   await large(page);
@@ -86,22 +88,30 @@ async function readLongDetails(page: Page) {
   await sheet.getByRole("button", { name: "Close" }).click();
   await button(page, "PRs").click();
   await page.locator(".kit-row button").first().click();
-  await sheet.getByRole("link", { name: "Open on GitHub" }).click({ trial: true });
-  await sheet.getByRole("button", { name: "Close" }).click();
-  await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
+  const push = page.locator(".kit-push");
+  await push.getByRole("link", { name: "Open on GitHub" }).click({ trial: true });
+  await push.locator("button.kit-push-back").click();
+  await page.locator(".kit-push[inert]").waitFor({ state: "attached" });
 }
 
 async function findsNoCut(page: Page, tab: string) {
   await openTab(page, tab);
   await page.locator(".kit-row button").last().click();
-  if (tab === "Agents") {
-    const detail = await page.getByRole("dialog").innerText();
-    assert.ok(detail.includes(LONG_OWNER), "long owner");
+
+  if (PUSH_SCREENS.has(tab)) {
+    const push = page.locator(".kit-push");
+    if (tab === "Agents") {
+      assert.ok((await push.innerText()).includes(LONG_OWNER), "long owner");
+    }
+    assert.deepEqual(await cutOff(page), [], tab);
+    await push.locator("button.kit-push-back").click();
+    await page.locator(".kit-push[inert]").waitFor({ state: "attached" });
+  } else {
+    assert.deepEqual(await cutOff(page), [], tab);
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
   }
 
-  assert.deepEqual(await cutOff(page), [], tab);
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-  await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
   assert.deepEqual(await cutOff(page), [], tab);
 }
 
@@ -131,9 +141,9 @@ async function openWithoutMotion(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByText("Merges to approve").waitFor();
   const times = await page
-    .locator("[role=dialog] > *")
+    .locator("[role=dialog] > *, .kit-push")
     .evaluateAll((parts) => parts.map((part) => getComputedStyle(part).transitionDuration));
-  assert.deepEqual(times, ["0s", "0s"]);
+  assert.deepEqual(times, ["0s", "0s", "0s"]);
 }
 
 async function visitWithNotch(page: Page) {

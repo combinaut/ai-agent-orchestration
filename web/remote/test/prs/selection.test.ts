@@ -28,19 +28,20 @@ test("a wide page shows the first PR, keeps the picked one and falls back when i
   assert.equal(page.detail(), approved.title);
 });
 
-test("a narrow page opens the picked PR in the sheet and closes it when the PR is gone", async () => {
+test("a narrow page pushes the picked PR as a full page and closes it when the PR is gone", async () => {
   const page = await open(false);
-  assert.notEqual(page.sheet().attributes("inert"), undefined);
+  assert.notEqual(page.push().attributes("inert"), undefined);
 
   await page.pick(0);
-  assert.equal(page.sheet().attributes("inert"), undefined);
-  assert.match(page.sheet().text(), /lint, unit-tests/);
+  assert.equal(page.push().attributes("inert"), undefined);
+  assert.notEqual(page.sheet().attributes("inert"), undefined);
+  assert.match(page.push().text(), /PRs.*example\/shop#214.*lint, unit-tests/s);
 
   await page.send({ ...full, items: [threads] });
-  assert.notEqual(page.sheet().attributes("inert"), undefined);
+  assert.notEqual(page.push().attributes("inert"), undefined);
 
   await page.send(full);
-  assert.notEqual(page.sheet().attributes("inert"), undefined);
+  assert.notEqual(page.push().attributes("inert"), undefined);
 });
 
 test("opening PRs while the stream is down shows the pause banner and drops green marks", async () => {

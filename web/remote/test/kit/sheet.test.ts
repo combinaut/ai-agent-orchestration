@@ -21,11 +21,13 @@ test("focus goes into the sheet and back to the row", async () => {
   await view.setProps({ opened: true });
   await view.vm.$nextTick();
   assert.equal(document.activeElement, view.find("h2").element);
+  assert.equal(document.documentElement.classList.contains("kit-sheet-open"), true);
   assert.notEqual(opener.closest("[inert]"), null);
 
   await view.setProps({ opened: false });
   await view.vm.$nextTick();
   assert.equal(document.activeElement, opener);
+  assert.equal(document.documentElement.classList.contains("kit-sheet-open"), false);
   assert.notEqual(view.find("[role=dialog]").attributes("inert"), undefined);
 });
 

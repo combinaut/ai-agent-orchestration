@@ -1,23 +1,31 @@
 <script setup lang="ts">
 import AiIcon from "#app/agents/AiIcon.vue";
-import { aiText, bandOf, roleText, stateOf } from "#app/agents/words.ts";
+import {
+  type AgentRowWithTask,
+  aiText,
+  bandOf,
+  roleText,
+  stateOf,
+  taskOf,
+} from "#app/agents/words.ts";
 import KitFact from "#app/kit/KitFact.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { isStale, updatedOf } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
-import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import { computed } from "vue";
 
-const { list, item, paused } = defineProps<{
+const { list, item, paused, inPush } = defineProps<{
   list: AgentsSnapshot;
-  item?: AgentRow;
+  item?: AgentRowWithTask;
   paused?: boolean;
+  inPush?: boolean;
 }>();
 
 const stale = computed(() => paused || isStale(list));
 const updated = computed(() => updatedOf(list));
 const state = computed(() => (item ? stateOf(item.state) : undefined));
+const task = computed(() => (item ? taskOf(item) : undefined));
 </script>
 
 <template>
@@ -26,15 +34,14 @@ const state = computed(() => (item ? stateOf(item.state) : undefined));
     Sidebar order unavailable; showing default colours.
   </p>
   <div class="px-safe-4 pb-4">
-    <p v-if="item" class="mt-1 flex items-center gap-2 wrap-anywhere">
+    <p v-if="item && !inPush" class="mt-1 flex items-center gap-2 wrap-anywhere">
       <span class="kit-dot" :class="`band-${bandOf(item)}`" aria-hidden="true" />
       {{ roleText(item) }}
     </p>
-    <dl
-      v-if="item && state"
-      class="@container mt-3"
-      :class="{ 'kit-stale rounded-xl px-3': stale }"
-    >
+    <p v-if="task" class="agent-task-card" :class="{ 'kit-stale': stale }">
+      {{ task }}
+    </p>
+    <dl v-if="item && state" class="kit-facts @container" :class="{ 'kit-stale': stale }">
       <kit-fact label="State">
         <span class="inline-flex items-center gap-2">
           <span class="agent-state-dot" :class="`state-${state.dot}`" aria-hidden="true" />
@@ -51,7 +58,7 @@ const state = computed(() => (item ? stateOf(item.state) : undefined));
         <kit-time :utc="updated" />
       </kit-fact>
     </dl>
-    <p class="kit-soft mt-3 text-sm">
+    <p class="kit-soft mt-3 px-2 text-sm">
       Read-only view. Live updates pause when you lock or leave this screen.
     </p>
   </div>

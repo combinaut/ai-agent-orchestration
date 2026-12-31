@@ -8,7 +8,12 @@ import type { PrItem } from "#app/types/PrItem.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import { computed } from "vue";
 
-const { list, paused } = defineProps<{ list: PrsSnapshot; item?: PrItem; paused?: boolean }>();
+const { list, paused, inPush } = defineProps<{
+  list: PrsSnapshot;
+  item?: PrItem;
+  paused?: boolean;
+  inPush?: boolean;
+}>();
 
 const fresh = computed(() => isFresh(list, paused));
 const updated = computed(() => updatedOf(list));
@@ -20,11 +25,14 @@ const updated = computed(() => updatedOf(list));
     {{ list.unreadable }} unreadable · excluded from the list
   </p>
   <div class="px-safe-4 pb-4">
-    <p v-if="item" class="mt-1 flex items-center gap-2 wrap-anywhere">
+    <h3 v-if="item && inPush" class="mt-3 px-1 text-[1.25rem] leading-snug font-bold wrap-anywhere">
+      {{ item.title }}
+    </h3>
+    <p v-if="item && !inPush" class="mt-1 flex items-center gap-2 wrap-anywhere">
       <span class="kit-dot" :class="`band-${bandFor(item, fresh)}`" aria-hidden="true" />
       {{ subtitleOf(item) }}
     </p>
-    <dl v-if="item" class="@container mt-3" :class="{ 'kit-stale rounded-xl px-3': !fresh }">
+    <dl v-if="item" class="kit-facts @container" :class="{ 'kit-stale': !fresh }">
       <kit-fact label="Pull request">{{ refOf(item) }}</kit-fact>
       <kit-fact label="Status">
         <span class="inline-flex items-center gap-2">
@@ -53,6 +61,6 @@ const updated = computed(() => updatedOf(list));
         <kit-time :utc="updated" />
       </kit-fact>
     </dl>
-    <p class="kit-soft mt-3 text-sm">CI and the sweep are checked again at the merge.</p>
+    <p class="kit-soft mt-3 px-2 text-sm">CI and the sweep are checked again at the merge.</p>
   </div>
 </template>

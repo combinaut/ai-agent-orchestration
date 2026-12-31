@@ -2,9 +2,17 @@
 import { showAddress, type TabName, tabHere } from "#app/address.ts";
 import AgentsDetail from "#app/agents/AgentsDetail.vue";
 import AgentsList from "#app/agents/AgentsList.vue";
-import { emptyTitle as agentsEmptyTitle, rowsOf as agentRowsOf } from "#app/agents/words.ts";
+import AiIcon from "#app/agents/AiIcon.vue";
+import {
+  aiText,
+  bandOf as agentBandOf,
+  emptyTitle as agentsEmptyTitle,
+  roleText,
+  rowsOf as agentRowsOf,
+} from "#app/agents/words.ts";
 import type { IconName } from "#app/kit/icons.ts";
 import KitDetail from "#app/kit/KitDetail.vue";
+import KitPush from "#app/kit/KitPush.vue";
 import KitScreen from "#app/kit/KitScreen.vue";
 import KitSheet from "#app/kit/KitSheet.vue";
 import KitSplit from "#app/kit/KitSplit.vue";
@@ -20,7 +28,7 @@ import MoreList from "#app/more/MoreList.vue";
 import { moreHasProblem } from "#app/more/words.ts";
 import PrsDetail from "#app/prs/PrsDetail.vue";
 import PrsList from "#app/prs/PrsList.vue";
-import { emptyTitle as prsEmptyTitle } from "#app/prs/words.ts";
+import { emptyTitle as prsEmptyTitle, refOf as prRefOf } from "#app/prs/words.ts";
 import SafetyDetail from "#app/safety/SafetyDetail.vue";
 import SafetyList from "#app/safety/SafetyList.vue";
 import { useSafety } from "#app/safety/useSafety.ts";
@@ -157,19 +165,34 @@ const safetyPick = useSelection(() =>
 );
 
 const sheetTitle = computed(() => {
-  const titles: Record<View, string | undefined> = {
+  const titles: Partial<Record<View, string | undefined>> = {
     todo: todoPick.picked.value?.title,
-    agents: agentPick.picked.value?.name,
-    prs: prPick.picked.value?.title,
     machine: machinePick.picked.value?.title,
     safety: safetyPick.picked.value?.title,
-    more: undefined,
   };
 
   return titles[active.value];
 });
 
-function closeSheet() {
+const pushedAgent = computed(() =>
+  !wide.value && active.value === "agents" ? agentPick.picked.value : undefined,
+);
+const pushedPr = computed(() =>
+  !wide.value && active.value === "prs" ? prPick.picked.value : undefined,
+);
+const pushOpened = computed(() => pushedAgent.value !== undefined || pushedPr.value !== undefined);
+const pushBack = computed(() => (pushedAgent.value ? "Agents" : "PRs"));
+const pushTitle = computed(() => {
+  if (pushedAgent.value) {
+    return pushedAgent.value.name;
+  }
+
+  return pushedPr.value ? prRefOf(pushedPr.value) : "";
+});
+const pushSubtitle = computed(() => (pushedAgent.value ? roleText(pushedAgent.value) : undefined));
+const pushBand = computed(() => (pushedAgent.value ? agentBandOf(pushedAgent.value) : undefined));
+
+function closeDetail() {
   todoPick.pick();
   agentPick.pick();
   prPick.pick();
@@ -178,7 +201,7 @@ function closeSheet() {
 }
 
 function pickTab(next: View) {
-  closeSheet();
+  closeDetail();
   active.value = next;
 }
 </script>
@@ -188,10 +211,10 @@ function pickTab(next: View) {
     <kit-sheet
       :opened="!wide && sheetTitle !== undefined"
       :title="sheetTitle ?? ''"
-      @close="closeSheet"
+      @close="closeDetail"
     >
       <template #page>
-        <kit-split :label="label" detail-label="Selected item">
+        <kit-split :label="label" detail-label="Selected item" :pushed="pushOpened">
           <template #list>
             <kit-screen
               :key="active"
@@ -253,6 +276,37 @@ function pickTab(next: View) {
                 />
               </template>
             </kit-screen>
+          </template>
+          <template #push>
+            <kit-push
+              v-if="!wide"
+              :opened="pushOpened"
+              :back-label="pushBack"
+              :title="pushTitle"
+              :subtitle="pushSubtitle"
+              :band="pushBand"
+              @close="closeDetail"
+            >
+              <template v-if="pushedAgent" #sub>
+                <ai-icon :family="pushedAgent.family" />
+                <span class="truncate">{{ aiText(pushedAgent) }}</span>
+              </template>
+              <live-pause v-if="pause && pushOpened" :pause="pause" :data-from="dataFrom" />
+              <agents-detail
+                v-if="pushedAgent && agents"
+                :list="agents"
+                :item="pushedAgent"
+                :paused="pause !== undefined"
+                in-push
+              />
+              <prs-detail
+                v-else-if="pushedPr && prs"
+                :list="prs"
+                :item="pushedPr"
+                :paused="pause !== undefined"
+                in-push
+              />
+            </kit-push>
           </template>
           <template #tabs>
             <kit-tabs :tabs="tabs" :active="activeTab" @pick="pickTab" />
@@ -324,18 +378,6 @@ function pickTab(next: View) {
         v-if="active === 'todo' && todo && todoPick.picked.value"
         :list="todo"
         :item="todoPick.picked.value"
-        :paused="pause !== undefined"
-      />
-      <agents-detail
-        v-else-if="active === 'agents' && agents && agentPick.picked.value"
-        :list="agents"
-        :item="agentPick.picked.value"
-        :paused="pause !== undefined"
-      />
-      <prs-detail
-        v-else-if="active === 'prs' && prs && prPick.picked.value"
-        :list="prs"
-        :item="prPick.picked.value"
         :paused="pause !== undefined"
       />
       <machine-detail

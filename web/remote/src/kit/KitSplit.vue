@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useWide } from "#app/kit/useWide.ts";
 
-defineProps<{ label: string; detailLabel: string }>();
+defineProps<{ label: string; detailLabel: string; pushed?: boolean }>();
 const wide = useWide();
 </script>
 
@@ -10,7 +10,12 @@ const wide = useWide();
     <div
       class="kit-split-left relative flex min-h-0 min-w-0 flex-col overflow-hidden min-[700px]:no-safe-areas-right"
     >
-      <main class="relative min-h-0 flex-1" :aria-label="label"><slot name="list" /></main>
+      <main class="relative min-h-0 flex-1" :aria-label="label">
+        <div class="h-full" :inert="pushed">
+          <slot name="list" />
+        </div>
+        <slot name="push" />
+      </main>
       <slot name="tabs" />
     </div>
     <section

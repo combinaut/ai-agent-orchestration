@@ -16,12 +16,12 @@ const updated = computed(() => updatedOf(list));
 
 <template>
   <kit-source name="To-do data" :status="list.status" :failures="list.failures" />
-  <div class="px-safe-4 pb-4">
-    <p v-if="item" class="mt-1 flex items-center gap-2">
+  <div class="px-safe-4 pb-2">
+    <p v-if="item" class="mt-0.5 flex items-center gap-2 px-1 text-[15px]">
       <span class="kit-dot" :class="`band-${stale ? 14 : bandOf(item)}`" />
       {{ labelOf(item) }}
     </p>
-    <dl v-if="item" class="@container mt-3" :class="{ 'kit-stale rounded-xl px-3': stale }">
+    <dl v-if="item" class="kit-facts @container" :class="{ 'kit-stale': stale }">
       <kit-fact label="Owner">{{ item.owner }}</kit-fact>
       <kit-fact v-if="item.age" label="Waiting">{{ item.age }}</kit-fact>
       <kit-fact v-if="item.reminder_due" label="Reminder">Due</kit-fact>
@@ -58,7 +58,7 @@ const updated = computed(() => updatedOf(list));
         <kit-time :utc="updated" />
       </kit-fact>
     </dl>
-    <p class="kit-soft mt-3 text-sm">
+    <p class="kit-soft mt-3 px-2 text-sm">
       Read-only view. Answer questions or approve merges on the Mac.
     </p>
   </div>

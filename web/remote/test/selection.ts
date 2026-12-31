@@ -59,5 +59,6 @@ export async function openFeed<Feed extends keyof Snapshots>(
     marked: () => app.findAll('.kit-row [aria-current="true"]').map((row) => row.text()),
     detail: () => app.find("section h2").text(),
     sheet: () => app.find("[role=dialog]"),
+    push: () => app.find(".kit-push"),
   };
 }

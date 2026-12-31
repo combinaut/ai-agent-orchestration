@@ -30,18 +30,28 @@ async function checkLook(page: Page, dark: boolean, headings = true) {
   assert.deepEqual(await cutOff(page), []);
 }
 
-async function openRow(page: Page, { width, colorScheme }: Setting, { row, detail }: ScreenCheck) {
-  await page.getByRole("button", { name: row }).click();
+async function openRow(page: Page, { width, colorScheme }: Setting, screen: ScreenCheck) {
+  await page.getByRole("button", { name: screen.row }).click();
 
-  if (width < 700) {
-    const sheet = page.getByRole("dialog");
-    await sheet.getByText(detail, { exact: true }).click();
-    await checkLook(page, colorScheme === "dark");
-    await page.keyboard.press("Escape");
-    await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
-  } else {
-    await page.locator("section").getByText(detail, { exact: true }).waitFor();
+  if (width >= 700) {
+    await page.locator("section").getByText(screen.detail, { exact: true }).waitFor();
+    return;
   }
+
+  if (screen.push) {
+    const push = page.locator(".kit-push");
+    await push.getByText(screen.detail, { exact: true }).waitFor();
+    await checkLook(page, colorScheme === "dark");
+    await push.locator("button.kit-push-back").click();
+    await page.locator(".kit-push[inert]").waitFor({ state: "attached" });
+    return;
+  }
+
+  const sheet = page.getByRole("dialog");
+  await sheet.getByText(screen.detail, { exact: true }).click();
+  await checkLook(page, colorScheme === "dark");
+  await page.keyboard.press("Escape");
+  await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
 }
 
 async function checkFrameDetails(page: Page, { look, width }: Setting) {
@@ -88,6 +98,7 @@ async function visitScreen(page: Page, setting: Setting, screen: ScreenCheck) {
 interface ScreenCheck {
   tab?: string;
   viaMore?: boolean;
+  push?: boolean;
   ready: string;
   row: RegExp;
   detail: string;
@@ -95,8 +106,20 @@ interface ScreenCheck {
 
 const SCREENS: ScreenCheck[] = [
   { ready: "Merges to approve", row: /date picker/, detail: "First free day" },
-  { tab: "Agents", ready: "Architects and their workers", row: /tide/, detail: "Worker of Harbor" },
-  { tab: "PRs", ready: "Open pull requests", row: /Keep the theme/, detail: "Open on GitHub" },
+  {
+    tab: "Agents",
+    push: true,
+    ready: "Architects and their workers",
+    row: /tide/,
+    detail: "Worker of Harbor",
+  },
+  {
+    tab: "PRs",
+    push: true,
+    ready: "Open pull requests",
+    row: /Keep the theme/,
+    detail: "Open on GitHub",
+  },
   {
     tab: "Machine",
     viaMore: true,

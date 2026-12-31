@@ -94,6 +94,12 @@ export const rootFilled = (page: Page) =>
   page.evaluate(() => {
     const html = getComputedStyle(document.documentElement).backgroundColor;
     const body = getComputedStyle(document.body).backgroundColor;
+    const sheetOpen = document.documentElement.classList.contains("kit-sheet-open");
+
+    if (sheetOpen) {
+      return html === body && html !== "rgba(0, 0, 0, 0)";
+    }
+
     const pageEl = document.querySelector(".k-page");
     const pageBg = pageEl ? getComputedStyle(pageEl).backgroundColor : body;
 
@@ -104,27 +110,26 @@ export const rootFilled = (page: Page) =>
 export const brightness = (page: Page) =>
   page.evaluate(() => {
     const canvas = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
-
     if (!canvas) {
       throw new Error("no canvas");
     }
 
-    const brush = canvas;
-
-    function measure(color: string) {
-      brush.clearRect(0, 0, 1, 1);
-      brush.fillStyle = color;
-      brush.fillRect(0, 0, 1, 1);
-      const [red = 0, green = 0, blue = 0, alpha = 0] = brush.getImageData(0, 0, 1, 1).data;
+    const measure = (color: string) => {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+      const [red = 0, green = 0, blue = 0, alpha = 0] = canvas.getImageData(0, 0, 1, 1).data;
 
       return { light: (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255, alpha };
-    }
+    };
 
     const shown = [...document.querySelectorAll("#app *")].filter(
       (part) => part.checkVisibility() && !part.closest("[inert]"),
     );
     const large = shown.filter((part) => part.clientWidth * part.clientHeight > 20_000);
-    large.push(document.documentElement, document.body);
+    if (!document.documentElement.classList.contains("kit-sheet-open")) {
+      large.push(document.documentElement, document.body);
+    }
 
     return {
       backgrounds: large
