@@ -9,7 +9,7 @@ import {
 import { LOOKS, onPhone, type Setting } from "#browser/phone.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import type { Browser, Page, Route } from "playwright-core";
+import type { Browser, Locator, Page, Route } from "playwright-core";
 
 const WIDTHS = [390, 820];
 const SCHEMES = ["light", "dark"] as const;
@@ -117,50 +117,88 @@ async function visitSignIn(page: Page, { colorScheme }: Setting) {
 
 const ROW = "date picker";
 
-/** Sends the event of the back cache by script and returns the text that the page then shows. */
-async function move(page: Page, step: "pagehide" | "pageshow") {
-  await page.evaluate(
-    (name) => dispatchEvent(new PageTransitionEvent(name, { persisted: true })),
-    step,
-  );
-
-  return page.evaluate(() => document.body.innerText);
+interface Return {
+  name: string;
+  answer: (route: Route) => Promise<void>;
+  awayMs?: number;
+  /** Rows on the page before the check has answered. */
+  stays: boolean;
+  shows: string;
+  rows: boolean;
 }
 
-async function returnsTo(page: Page, answer: (route: Route) => Promise<void>) {
+const RETURNS: Return[] = [
+  {
+    name: "a confirmed session",
+    answer: (route) => route.continue(),
+    stays: true,
+    shows: "Merges to approve",
+    rows: true,
+  },
+  {
+    name: "an ended session",
+    answer: (route) => route.fulfill({ json: { signed_in: false, csrf: "t", seconds_left: 0 } }),
+    stays: true,
+    shows: "Sign in with the passkey of this device.",
+    rows: false,
+  },
+  {
+    name: "no network",
+    answer: (route) => route.abort(),
+    stays: true,
+    shows: "Showing data from",
+    rows: true,
+  },
+  {
+    name: "no network after the limit",
+    answer: (route) => route.abort(),
+    awayMs: 301_000,
+    stays: false,
+    shows: "The Mac does not answer.",
+    rows: false,
+  },
+];
+
+/** Sends the events of the back cache by script, with the wall clock moved in between. */
+function leaveAndReturn(page: Page, awayMs: number) {
+  return page.evaluate(async (ms) => {
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    const now = Date.now() + ms;
+    Date.now = () => now;
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    await Promise.resolve();
+
+    return document.body.innerText;
+  }, awayMs);
+}
+
+const topOf = async (row: Locator) => (await row.boundingBox())?.y ?? NaN;
+
+async function returnsTo(page: Page, { answer, awayMs = 0, stays }: Return) {
   await page.getByText(ROW).first().waitFor();
+  await page.setViewportSize({ width: 390, height: 500 });
+  const last = page.getByText("snoozed on Mac");
+  const topBefore = await topOf(last);
+  await last.scrollIntoViewIfNeeded();
+  const top = await topOf(last);
+  assert.ok(top < topBefore);
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
   await page.route("**/api/session", async (route) => {
     await held;
     await answer(route);
   });
 
-  assert.equal(await move(page, "pagehide"), "Connecting…");
-  assert.equal(await move(page, "pageshow"), "Connecting…");
+  const text = await leaveAndReturn(page, awayMs);
+  assert.equal(text.includes(ROW), stays);
+  assert.equal(text.includes("Live updates paused."), stays);
+
+  if (stays) {
+    const moved = (await topOf(last)) - top;
+    assert.ok(Math.abs(moved) <= 1, `the row moved by ${moved}`);
+  }
+
   release();
 }
-
-const RETURNS = [
-  {
-    name: "a confirmed session",
-    answer: (route: Route) => route.continue(),
-    shows: "Merges to approve",
-    rows: true,
-  },
-  {
-    name: "an ended session",
-    answer: (route: Route) =>
-      route.fulfill({ json: { signed_in: false, csrf: "t", seconds_left: 0 } }),
-    shows: "Sign in with the passkey of this device.",
-    rows: false,
-  },
-  {
-    name: "no network",
-    answer: (route: Route) => route.abort(),
-    shows: "The Mac does not answer.",
-    rows: false,
-  },
-];
 
 const VISITS = [
   { name: "all five screens", signedIn: true, visit: visitAllScreens },
@@ -171,11 +209,13 @@ const PAGES = WIDTHS.flatMap((width) => SCHEMES.map((colorScheme) => ({ width, c
 function testReturns(look: Setting["look"], browser: () => Browser) {
   const setting = { look, width: 390, colorScheme: "light", signedIn: true } as const;
 
-  for (const { name, answer, shows, rows } of RETURNS) {
+  for (const visit of RETURNS) {
+    const { name, shows, rows } = visit;
+
     test(`a simulated return from the back cache meets ${name}`, async () => {
       const faults = await onPhone(browser(), setting, async (page) => {
-        await returnsTo(page, answer);
-        await page.getByText(shows).waitFor();
+        await returnsTo(page, visit);
+        await page.getByText(shows).first().waitFor();
         assert.equal((await page.getByText(ROW).count()) > 0, rows);
       });
       assert.deepEqual(

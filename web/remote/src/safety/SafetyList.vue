@@ -17,7 +17,7 @@ import type { Session } from "#app/session/Session.ts";
 import SignOut from "#app/session/SignOut.vue";
 import { kBlock, kBlockTitle, kList, kListItem } from "konsta/vue";
 
-defineProps<{ state: SafetyLoad; session: Session; selected?: string }>();
+defineProps<{ state: SafetyLoad; session: Session; selected?: string; paused: boolean }>();
 const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
 </script>
 
@@ -65,7 +65,11 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
       >
         <template #footer>
           <span class="inline-flex items-center gap-1.5 text-sm">
-            <span v-if="device.current" class="safety-dot safety-dot-ok" aria-hidden="true" />
+            <span
+              v-if="device.current && !paused"
+              class="safety-dot safety-dot-ok"
+              aria-hidden="true"
+            />
             <span>{{ device.current ? "This device" : "Paired" }}</span>
           </span>
         </template>
@@ -95,7 +99,7 @@ const emit = defineEmits<{ pick: [id: string]; reload: [] }>();
       >
         <template #footer>
           <span class="inline-flex items-center gap-1.5 text-sm">
-            <span class="safety-dot safety-dot-ok" aria-hidden="true" />
+            <span v-if="!paused" class="safety-dot safety-dot-ok" aria-hidden="true" />
             <span>Running</span>
           </span>
         </template>

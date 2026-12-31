@@ -6,6 +6,7 @@ import { ref, shallowRef } from "vue";
 
 const RETRY_AFTER_MS = [1_500, 3_000, 6_000];
 const OPEN_LIMIT_MS = 8_000;
+const PAUSED = "Live updates paused.";
 const TIMED_OUT = "Live updates timed out while connecting.";
 const SCREENS = ["todo", "agents", "prs", "machine"] as const;
 type Screen = (typeof SCREENS)[number];
@@ -66,6 +67,12 @@ export class Live {
     this.stopOpenTimer();
     this.source?.close();
     this.source = undefined;
+  }
+
+  /** Marks what is shown as old until `start` brings new data. */
+  pause() {
+    this.close();
+    this.say(PAUSED);
   }
 
   clear() {
@@ -169,7 +176,7 @@ export class Live {
     this.openTimer = undefined;
   }
 
-  private async lost(reason = "Live updates paused.") {
+  private async lost(reason = PAUSED) {
     this.close();
     this.waiting = true;
     this.say(reason);

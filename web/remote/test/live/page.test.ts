@@ -1,5 +1,5 @@
 import App from "#app/App.vue";
-import { fakeMac, signedIn, signedOut } from "#test/fakeMac.ts";
+import { fakeMac, type Reply, signedIn, signedOut } from "#test/fakeMac.ts";
 import { FakeStream, fakeStreams } from "#test/fakeStream.ts";
 import { full as fullPrs } from "#test/prs/sample.ts";
 import { empty, full } from "#test/todo/sample.ts";
@@ -121,75 +121,156 @@ test("rows and an open detail go when the session time ends, also without a netw
   assert.equal(app.find("[role=dialog]").exists(), false);
 });
 
-const ROW = /Harbor/;
-
-/** The next session check stays pending until resolve or reject is called. */
-async function openWithRows() {
-  const { promise, resolve, reject } = Promise.withResolvers<Response>();
-  const { app, newest } = await openApp({ [CHECK]: [signedIn(), promise] });
+/** A narrow page with a check mark, a badge, an open detail and its focus. */
+async function openPrDetail(answers: Reply[], secondsLeft?: number) {
+  history.replaceState(null, "", "/prs");
+  const { app, newest } = await openApp(
+    { [CHECK]: [signedIn(secondsLeft), ...answers] },
+    { wide: false, attachTo: document.body },
+  );
   newest().send("todo", list);
+  newest().send("prs", fullPrs);
   await flushPromises();
-  assert.match(app.text(), ROW);
+  await app.find(".kit-row button").trigger("click");
+  await flushPromises();
+  assert.match(app.text(), /✓/);
+  assert.match(app.find("nav button").text(), /99\+/);
+  const focused = document.activeElement;
+  assert.equal(focused?.tagName, "H2");
 
-  return { app, newest, resolve, reject };
+  /** What of the first snapshots is still on the page. */
+  function look() {
+    const dialog = app.find("[role=dialog]");
+
+    return {
+      rows: app.find(".kit-row").exists(),
+      detail: dialog.exists() && dialog.attributes("inert") === undefined,
+      focus: document.activeElement === focused,
+      mark: /Showing data from/.test(app.text()),
+      checks: app.text().includes("✓"),
+      badge: /99\+/.test(app.text()),
+      signIn: app.text().includes("Sign in"),
+    };
+  }
+
+  return { app, newest, look };
 }
 
-async function leaveAndReturn() {
-  const { app, newest, ...answer } = await openWithRows();
+const OLD = {
+  rows: true,
+  detail: true,
+  focus: true,
+  mark: true,
+  checks: false,
+  badge: false,
+  signIn: false,
+};
+const CLEARED = { ...OLD, rows: false, detail: false, focus: false, mark: false, signIn: true };
+
+/** Moves the wall clock alone, as a sleeping phone does. */
+function moveClock(ms: number) {
+  const now = Date.now() + ms;
+  vi.spyOn(Date, "now").mockReturnValue(now);
+}
+
+test("a return in time keeps rows, detail and focus, marked until new data", async () => {
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const { app, newest, look } = await openPrDetail([promise]);
 
   await show("hidden");
   assert.equal(newest().readyState, FakeStream.CLOSED);
-  assert.equal(app.text(), "Connecting…");
+  assert.deepEqual(look(), OLD);
+  moveClock(299_000);
   await show("visible");
-  assert.equal(app.text(), "Connecting…");
+  assert.deepEqual(look(), OLD);
   assert.equal(FakeStream.all.length, 1);
-
-  return { app, newest, ...answer };
-}
-
-test("a return shows new rows only once the Mac confirms the session", async () => {
-  const { app, newest, resolve } = await leaveAndReturn();
 
   resolve(signedIn());
   await flushPromises();
   assert.equal(FakeStream.all.length, 2);
-  assert.equal(app.find("nav").exists(), true);
-  assert.doesNotMatch(app.text(), ROW);
+  assert.deepEqual(look(), OLD);
 
+  newest().send("prs", fullPrs);
+  await flushPromises();
+  assert.match(app.text(), /✓/);
+  assert.equal(app.find("nav button").text(), "To do");
   newest().send("todo", list);
   await flushPromises();
-  assert.match(app.text(), ROW);
+  assert.match(app.find("nav button").text(), /99\+/);
 });
 
-test("a return to an ended session shows the sign-in without rows", async () => {
-  const { app, resolve } = await leaveAndReturn();
+test.each([
+  ["after the limit", 301_000],
+  ["with a clock that went backwards", -60_000],
+])("a return %s is cleared at once, before the check answers", async (_, ms) => {
+  const { app, look } = await openPrDetail(["silent"]);
+  await show("hidden");
+  moveClock(ms);
+  vi.mocked(fetch).mockClear();
+  const streams = FakeStream.all.length;
 
-  resolve(signedOut());
-  await flushPromises();
-  assert.equal(app.find("nav").exists(), false);
-  assert.match(app.text(), /Sign in/);
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+  await app.vm.$nextTick();
+  assert.deepEqual(look(), CLEARED);
+  assert.equal(vi.mocked(fetch).mock.calls.length, 1);
+  assert.equal(FakeStream.all.length, streams);
+});
+
+test("a return to a session that ended meanwhile, as by a sign-out in another tab, clears", async () => {
+  const { look } = await openPrDetail([signedOut()]);
+  await show("hidden");
+  await show("visible");
+  assert.deepEqual(look(), CLEARED);
   assert.equal(FakeStream.all.length, 1);
 });
 
-test("a return without a network says so and shows no rows", async () => {
-  const { app, reject } = await leaveAndReturn();
+test("a return without a network keeps the marked rows until the limit is over", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { newest, look } = await openPrDetail([], 60);
+  await show("hidden");
+  vi.setSystemTime(Date.now() + 40_000);
+  await show("visible");
+  assert.deepEqual(look(), OLD);
 
-  reject(new Error("offline"));
-  await flushPromises();
-  assert.equal(app.find("nav").exists(), false);
-  assert.match(app.text(), /The Mac does not answer/);
-  assert.equal(FakeStream.all.length, 1);
+  newest().fail();
+  await vi.advanceTimersByTimeAsync(20_999);
+  assert.deepEqual(look(), OLD);
+  await vi.advanceTimersByTimeAsync(1);
+  assert.deepEqual(look(), CLEARED);
 });
 
-test("a page from the back cache holds no rows", async () => {
-  const { app } = await openWithRows();
+test("two quick hops end with one open stream and fresh data", async () => {
+  const { app, newest, look } = await openPrDetail(["silent", signedIn()]);
+  const first = newest();
+  await show("hidden");
+  await show("visible");
+  await show("hidden");
+  await show("visible");
+  assert.deepEqual(look(), OLD);
+  assert.equal(FakeStream.all.filter((one) => one.readyState !== FakeStream.CLOSED).length, 1);
 
+  first.send("prs", fullPrs);
+  first.send("locked");
+  await flushPromises();
+  assert.deepEqual(look(), OLD);
+  newest().send("prs", fullPrs);
+  await flushPromises();
+  assert.match(app.text(), /✓/);
+});
+
+test("a page from the back cache after a lock-out holds no rows", async () => {
+  const { app, newest } = await openApp({ [CHECK]: [signedIn(), signedOut(), "silent"] });
+  newest().send("todo", list);
+  await flushPromises();
+  newest().send("locked");
+  await flushPromises();
   dispatchEvent(new Event("pagehide"));
-  await flushPromises();
-  assert.equal(app.text(), "Connecting…");
   dispatchEvent(new Event("pageshow"));
   await flushPromises();
-  assert.equal(app.text(), "Connecting…");
+  assert.doesNotMatch(app.text(), /Harbor/);
+  assert.match(app.text(), /Sign in/);
 });
 
 test("a lock-out shows the sign-in at once", async () => {

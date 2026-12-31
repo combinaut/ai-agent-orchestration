@@ -40,6 +40,7 @@ const TABS = [
 ] as const satisfies { name: TabName; label: string; icon: string }[];
 
 const active = ref<TabName>(tabHere());
+const safety = useSafety(session);
 const todoCount = computed(() =>
   todo.value && !live.pauses.todo.value ? openCount(todo.value) : 0,
 );
@@ -50,15 +51,17 @@ const tabs = computed(() =>
   })),
 );
 const pause = computed(() =>
-  active.value === "safety" ? undefined : live.pauses[active.value].value,
+  active.value === "safety" ? safety.pause.value : live.pauses[active.value].value,
+);
+const safetyFrom = computed(() =>
+  safety.state.value.kind === "Loaded" ? safety.state.value.data.captured_utc : undefined,
 );
 const dataFrom = computed(() =>
-  active.value === "safety" ? undefined : live.data[active.value].value?.captured_utc,
+  active.value === "safety" ? safetyFrom.value : live.data[active.value].value?.captured_utc,
 );
 const label = computed(() => TABS.find((tab) => tab.name === active.value)?.label ?? "");
 
 const wide = useWide();
-const safety = useSafety(session);
 
 function openTab(next: TabName) {
   showAddress(next);
@@ -124,8 +127,9 @@ function closeSheet() {
                 :state="safety.state.value"
                 :session="session"
                 :selected="wide ? safetyPick.picked.value?.id : undefined"
+                :paused="pause !== undefined"
                 @pick="safetyPick.pick"
-                @reload="safety.load"
+                @reload="safety.load()"
               />
               <template v-else-if="active === 'todo'">
                 <todo-list

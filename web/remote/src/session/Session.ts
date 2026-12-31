@@ -14,6 +14,8 @@ export type Answer = "in" | "out" | "unreachable" | "dropped";
 export class Session {
   readonly phase = ref<Phase>("checking");
   readonly unreachable = ref(false);
+  /** The Mac has answered "signed in" since the page came into view. */
+  readonly isConfirmed = ref(false);
   /** The answer of a session check can replace the cookie of a sign-in beside it. */
   readonly isChecking = ref(false);
   private readonly clearData: () => void;
@@ -23,6 +25,9 @@ export class Session {
   private running?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
   private endsAt = Infinity;
+  /** The latest wall time that is known to be in the past. */
+  private seenAt = -Infinity;
+  private visit = 0;
   private lastActivity = -Infinity;
   private generation = 0;
 
@@ -61,29 +66,27 @@ export class Session {
     void this.check();
   }
 
-  /** The page is out of view. Nobody counts as signed in until the next visit is confirmed. */
+  /** The page is out of view. What it shows stays until the time left is over. */
   leave() {
     this.away = true;
+    this.visit += 1;
+    this.isConfirmed.value = false;
+    this.seenAt = Math.max(this.seenAt, Date.now());
     this.stopCheck();
     clearTimeout(this.timer);
-    this.withhold();
   }
 
-  /** The page is in view again. Timers stand still while a phone sleeps. */
+  /** The page is in view again. Timers stand still while a phone sleeps, so wall time decides. */
   arrive(): Promise<Answer> | undefined {
     this.away = false;
 
-    if (this.asking) {
-      return undefined;
-    }
-
-    if (Date.now() >= this.endsAt) {
+    if (this.isOver()) {
       this.clear();
     }
 
-    this.withhold();
+    this.startTimer();
 
-    return this.check();
+    return this.asking ? undefined : this.check();
   }
 
   /** A check beside a sign-in could replace its new cookie, and a passkey prompt can hide the page. */
@@ -99,9 +102,10 @@ export class Session {
 
   /** Gets a new token once when the Mac calls the token old. */
   async post(path: string, body: unknown): Promise<Response> {
+    const { visit } = this;
     const response = await this.send(path, body);
 
-    if (response.status !== TOKEN_IS_OLD || (this.away && !this.asking)) {
+    if (response.status !== TOKEN_IS_OLD || (visit !== this.visit && !this.asking)) {
       return response;
     }
 
@@ -120,19 +124,21 @@ export class Session {
     }
 
     this.lastActivity = Date.now();
-    const { generation } = this;
-    const response = await this.post("/api/activity", null).catch(() => undefined);
-
-    if (response && generation === this.generation) {
-      this.extend(response.status, await response.text());
-    }
+    await this.sendActivity();
   }
 
-  private extend(status: number, seconds: string) {
-    if (status === 200) {
-      this.keepFor(Number(seconds));
-    } else if (status === 401) {
+  private async sendActivity() {
+    const { generation, visit } = this;
+    const response = await this.post("/api/activity", null).catch(() => undefined);
+
+    if (generation !== this.generation) {
+      return;
+    }
+
+    if (response?.status === 401) {
       this.lock();
+    } else if (response?.status === 200 && visit === this.visit) {
+      this.keepFor(Number(await response.text()));
     }
   }
 
@@ -158,6 +164,7 @@ export class Session {
 
     this.keepFor(info.seconds_left);
     this.phase.value = "in";
+    this.isConfirmed.value = !this.away;
 
     return "in";
   }
@@ -170,19 +177,24 @@ export class Session {
     return "unreachable";
   }
 
-  private withhold() {
-    if (this.phase.value === "in") {
-      this.phase.value = "checking";
-    }
+  /** A clock that went backwards cannot tell the time left. */
+  private isOver() {
+    const now = Date.now();
+
+    return this.endsAt !== Infinity && (now >= this.endsAt || now < this.seenAt);
   }
 
   private keepFor(seconds: number) {
-    const left = (seconds + 1) * 1_000;
-    clearTimeout(this.timer);
-    this.endsAt = Date.now() + left;
+    this.seenAt = Date.now();
+    this.endsAt = this.seenAt + (seconds + 1) * 1_000;
+    this.startTimer();
+  }
 
-    if (!this.away) {
-      this.timer = setTimeout(() => this.lock(), left);
+  private startTimer() {
+    clearTimeout(this.timer);
+
+    if (!this.away && this.endsAt !== Infinity) {
+      this.timer = setTimeout(() => this.lock(), this.endsAt - Date.now());
     }
   }
 
@@ -191,6 +203,8 @@ export class Session {
     this.stopCheck();
     clearTimeout(this.timer);
     this.endsAt = Infinity;
+    this.seenAt = -Infinity;
+    this.isConfirmed.value = false;
     this.lastActivity = -Infinity;
     this.csrf = "";
     this.phase.value = "out";

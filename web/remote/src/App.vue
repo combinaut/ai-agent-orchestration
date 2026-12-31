@@ -22,12 +22,11 @@ function follow(now: Phase) {
 watch(phase, follow);
 usePageVisits({
   async come() {
-    if ((await session.arrive()) === "in") {
-      follow("in");
-    }
+    await session.arrive();
+    follow(phase.value);
   },
   leave() {
-    live.clear();
+    live.pause();
     session.leave();
   },
 });

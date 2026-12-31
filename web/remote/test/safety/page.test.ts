@@ -7,7 +7,7 @@ import { afterEach, test, vi } from "vitest";
 import { openApp } from "#test/openApp.ts";
 
 enableAutoUnmount(afterEach);
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => vi.restoreAllMocks());
 
 async function open(wide: boolean, replies: Parameters<typeof fakeMac>[0]) {
   const { app, newest } = await openApp(
@@ -87,7 +87,6 @@ test("a gone device leaves the list, and a tab return resets the selection", asy
   assert.notEqual(narrow.sheet().attributes("inert"), undefined);
 
   const wide = await open(true, {
-    "/api/session": [signedIn(), signedIn(), signedOut()],
     "/api/safety": [json(full), json(onlyPhone)],
   });
   await wide.goTab(4);
@@ -100,4 +99,60 @@ test("a gone device leaves the list, and a tab return resets the selection", asy
   await wide.goTab(4);
   assert.doesNotMatch(wide.rows(), /Studio iPad/);
   assert.equal(wide.detail(), "Safety overview");
+});
+
+async function hop() {
+  const state = vi.spyOn(document, "visibilityState", "get");
+
+  for (const next of ["hidden", "visible"] as const) {
+    state.mockReturnValue(next);
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+
+  await flushPromises();
+}
+
+test("a return to Safety keeps its rows without green dots until it is read again", async () => {
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const { promise: safety, resolve: sendSafety } = Promise.withResolvers<Response>();
+  const page = await open(false, {
+    "/api/session": [signedIn(), promise, signedIn()],
+    "/api/safety": [json(full), safety, json(null, 500)],
+  });
+  const dots = () => page.app.findAll(".safety-dot-ok").length;
+  await page.goTab(4);
+  await page.pick(1);
+  assert.equal(dots(), 2);
+
+  function assertMarkedAsOld(text: RegExp) {
+    assert.match(page.rows(), /Studio iPad/);
+    assert.match(page.sheet().text(), /Studio iPad/);
+    assert.match(page.sheet().text(), text);
+    assert.equal(dots(), 0);
+  }
+
+  await hop();
+  assertMarkedAsOld(/Paused until the Mac answers\..*Showing data from/s);
+  assert.equal(vi.mocked(fetch).mock.calls.filter(([path]) => path === "/api/safety").length, 1);
+  resolve(signedIn());
+  await flushPromises();
+  assertMarkedAsOld(/Paused/);
+  sendSafety(json(full));
+  await flushPromises();
+  assert.equal(dots(), 2);
+  assert.doesNotMatch(page.sheet().text(), /Paused/);
+
+  await hop();
+  assertMarkedAsOld(/Could not update safety data\./);
+});
+
+test("a return to Safety without a network offers a reload beside the old rows", async () => {
+  const page = await open(false, {
+    "/api/session": [signedIn()],
+    "/api/safety": [json(full)],
+  });
+  await page.goTab(4);
+  await hop();
+  assert.match(page.rows(), /Studio iPad/);
+  assert.match(page.app.text(), /Paused until the Mac answers\..*Reload/s);
 });

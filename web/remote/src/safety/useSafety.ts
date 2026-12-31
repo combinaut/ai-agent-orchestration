@@ -1,9 +1,12 @@
+import type { Pause } from "#app/live/Live.ts";
 import type { SafetyLoad } from "#app/safety/words.ts";
 import { limited } from "#app/session/limited.ts";
 import type { Session } from "#app/session/Session.ts";
-import { onScopeDispose, ref } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 
 const SAFETY_LIMIT_MS = 4_000;
+const PAUSED: Pause = { text: "Paused until the Mac answers.", reload: false };
+const FAILED: Pause = { text: "Could not update safety data.", reload: true };
 
 async function fetchSafety(control: AbortController, session: Session): Promise<SafetyLoad> {
   try {
@@ -21,32 +24,82 @@ async function fetchSafety(control: AbortController, session: Session): Promise<
 }
 
 /** Loads `/api/safety` on demand with a single in-flight request and timeout. */
-export function useSafety(session: Session) {
-  const state = ref<SafetyLoad>({ kind: "Loading" });
-  let control: AbortController | undefined;
-  let generation = 0;
+class SafetyFeed {
+  readonly state = ref<SafetyLoad>({ kind: "Loading" });
+  readonly pause = computed(() => this.pauseNow());
+  private readonly note = ref<Pause>();
+  private readonly session: Session;
+  private isOpen = false;
+  private control?: AbortController;
 
-  function stop() {
-    generation += 1;
-    control?.abort();
-    control = undefined;
+  constructor(session: Session) {
+    this.session = session;
   }
 
-  async function load() {
-    stop();
-    state.value = { kind: "Loading" };
-    const current = generation;
-    const next = new AbortController();
-    control = next;
-    const result = await fetchSafety(next, session);
+  load() {
+    this.isOpen = true;
+    this.state.value = { kind: "Loading" };
+    this.note.value = undefined;
 
-    if (current === generation) {
-      control = undefined;
-      state.value = result;
+    return this.read();
+  }
+
+  stop() {
+    this.isOpen = false;
+    this.abort();
+  }
+
+  /** What is shown stays, marked as old, until the Mac has confirmed the session and answered. */
+  follow(isConfirmed: boolean) {
+    if (!this.isOpen) {
+      return;
+    }
+
+    if (isConfirmed) {
+      void this.read();
+    } else {
+      this.abort();
+      this.note.value = PAUSED;
     }
   }
 
-  onScopeDispose(stop);
+  private pauseNow(): Pause | undefined {
+    const note = this.note.value;
 
-  return { state, load, stop };
+    return note && { ...note, reload: note.reload || this.session.unreachable.value };
+  }
+
+  private abort() {
+    this.control?.abort();
+    this.control = undefined;
+  }
+
+  private async read() {
+    this.abort();
+    const control = new AbortController();
+    this.control = control;
+    const result = await fetchSafety(control, this.session);
+
+    if (this.control === control) {
+      this.control = undefined;
+      this.show(result);
+    }
+  }
+
+  private show(result: SafetyLoad) {
+    if (result.kind === "Failed" && this.state.value.kind === "Loaded") {
+      this.note.value = FAILED;
+    } else {
+      this.state.value = result;
+      this.note.value = undefined;
+    }
+  }
+}
+
+export function useSafety(session: Session) {
+  const feed = new SafetyFeed(session);
+  watch(session.isConfirmed, (now) => feed.follow(now), { flush: "sync" });
+  onScopeDispose(() => feed.stop());
+
+  return feed;
 }

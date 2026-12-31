@@ -11,7 +11,8 @@ import { h } from "vue";
 
 const HOSTILE = "<img src=x onerror=alert(1)>";
 const session = new Session(() => {});
-const listOf = (state: SafetyLoad) => mountInApp(() => h(SafetyList, { state, session }));
+const listOf = (state: SafetyLoad) =>
+  mountInApp(() => h(SafetyList, { state, session, paused: false }));
 const detailOf = (state: SafetyLoad, index?: number) => {
   const item = index === undefined ? undefined : itemsOf(state)[index];
 

@@ -54,7 +54,7 @@ test("a cancelled passkey says so and lets the person try again", async () => {
   assert.equal(page.app.find("button").attributes("disabled"), undefined);
 });
 
-test("a sign-in that ends while the page is hidden waits for the check of the return", async () => {
+test("a sign-in that ends while the page is hidden shows no data before its own stream", async () => {
   const { promise, resolve } = Promise.withResolvers<Response>();
   const page = await open({
     [CHECK]: [signedOut(), signedIn(), "silent"],
@@ -71,7 +71,9 @@ test("a sign-in that ends while the page is hidden waits for the check of the re
   state.mockReturnValue("visible");
   document.dispatchEvent(new Event("visibilitychange"));
   await flushPromises();
-  assert.equal(page.app.text(), "Connecting…");
+  assert.equal(page.app.find("nav").exists(), true);
+  assert.match(page.app.text(), /Connecting…/);
+  assert.equal(page.app.find(".kit-row").exists(), false);
 });
 
 test("a button is off while its request runs", async () => {
