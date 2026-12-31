@@ -1,0 +1,75 @@
+import KitRow from "#app/kit/KitRow.vue";
+import KitSource from "#app/kit/KitSource.vue";
+import KitTabs from "#app/kit/KitTabs.vue";
+import { timeText } from "#app/kit/time.ts";
+import type { PrsStatus } from "#app/types/PrsStatus.ts";
+import { mountInApp } from "#test/inApp.ts";
+import { mount } from "@vue/test-utils";
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { h } from "vue";
+
+const TABS = [
+  { name: "todo", label: "To do", icon: "todo", count: 100 },
+  { name: "agents", label: "Agents", icon: "agents", count: 0 },
+] as const;
+
+test("tabs are buttons with the open one marked and a count up to 99", async () => {
+  const picked: string[] = [];
+  const onPick = (name: string) => picked.push(name);
+  const tabs = mountInApp(() => h(KitTabs, { tabs: TABS, active: "todo", onPick }));
+  const [todo, agents] = tabs.findAll("button");
+
+  assert.equal(tabs.find("nav").attributes("aria-label"), "Screens");
+  assert.equal(todo?.attributes("aria-current"), "page");
+  assert.equal(agents?.attributes("aria-current"), undefined);
+  assert.match(todo?.text() ?? "", /99\+\s*open/);
+  assert.doesNotMatch(agents?.text() ?? "", /open/);
+
+  await agents?.trigger("click");
+  assert.deepEqual(picked, ["agents"]);
+});
+
+test("a row is a button, shows hostile text as text and says when it is selected", async () => {
+  const title = "<img src=x onerror=alert(1)>";
+  const props = { title, text: "Coordinator", band: 3, selected: true };
+  const row = mountInApp(() => h(KitRow, props));
+  const button = row.find("button");
+
+  assert.equal(button.attributes("aria-current"), "true");
+  assert.equal(row.find("img").exists(), false);
+  assert.ok(row.text().includes(title));
+  assert.ok(row.find(".band-3").exists());
+
+  await button.trigger("click");
+  assert.equal(row.findComponent(KitRow).emitted("pick")?.length, 1);
+});
+
+const STATES: [PrsStatus, RegExp][] = [
+  [{ kind: "Live" }, /^$/],
+  [{ kind: "Stale", data: { last_ok_utc: 0 } }, /^GitHub unreachable — last updated .*01/],
+  [{ kind: "Unavailable", data: { since_utc: 0 } }, /^GitHub unavailable since .*01/],
+  [{ kind: "Unconfigured" }, /^GitHub is not set up\. Run setup\.$/],
+];
+
+test.each(STATES)("a source says that it is $kind", (status, text) => {
+  const props = { name: "GitHub", status, setup: "Run setup." };
+
+  assert.match(mount(KitSource, { props }).text(), text);
+});
+
+test("a live source names each part that cannot be read", () => {
+  const status: PrsStatus = { kind: "Live" };
+  const failures: [string, number][] = [["Questions", 0]];
+  const source = mount(KitSource, { props: { name: "To do", status, failures } });
+
+  assert.match(source.text(), /^Questions unavailable since .*01/);
+});
+
+test("a time of today has no date", () => {
+  const now = new Date(2026, 11, 31, 12, 0);
+  const seconds = now.getTime() / 1000;
+
+  assert.doesNotMatch(timeText(seconds, now), /31/);
+  assert.match(timeText(seconds - 86_400, now), /30/);
+});

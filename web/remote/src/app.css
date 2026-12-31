@@ -1,3 +1,4 @@
 @import "tailwindcss" source(".");
 @import "konsta/vue/theme.css";
+@import "./kit/kit.css";
 @custom-variant dark (@media (prefers-color-scheme: dark));

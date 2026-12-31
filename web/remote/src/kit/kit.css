@@ -1,0 +1,125 @@
+@layer components {
+  .kit-soft {
+    @apply text-black/60 dark:text-white/65;
+  }
+
+  .kit-link {
+    @apply cursor-pointer font-medium text-[#0065d4] dark:text-[#409cff];
+  }
+
+  .kit-banner {
+    @apply mx-4 mt-3 rounded-xl bg-[#fff4e5] px-3.5 py-2.5 text-sm wrap-anywhere text-[#8a4b00] dark:bg-[#2c2112] dark:text-[#ffb340];
+  }
+
+  .kit-dot {
+    @apply inline-block size-2.5 flex-none rounded-full bg-(--band);
+  }
+
+  .kit-fact {
+    @apply grid grid-cols-1 gap-x-4 gap-y-0.5 py-2 @xs:grid-cols-[6.5rem_minmax(0,1fr)];
+  }
+
+  .kit-detail {
+    @apply border-l border-black/15 dark:border-white/15;
+  }
+
+  .kit-count {
+    @apply absolute -top-1.5 left-3.5 min-w-5 rounded-full bg-[#d70015] px-1 text-center font-semibold text-white;
+  }
+
+  .kit-stale {
+    @apply bg-black/5 dark:bg-white/5;
+  }
+
+  .kit-stale .kit-dot {
+    @apply opacity-45;
+  }
+}
+
+:focus-visible {
+  outline: 3px solid light-dark(#0065d4, #409cff);
+  outline-offset: 2px;
+}
+
+/* A row with side margins must not take the full width as well. */
+.kit-row > button {
+  width: 100%;
+  text-align: start;
+  outline-offset: -3px;
+
+  .k-material & {
+    width: calc(100% - 1rem);
+  }
+
+  &[aria-current="true"] {
+    @apply bg-black/10 dark:bg-white/15;
+  }
+}
+
+.kit-row > button :where(div) {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.kit-tabs * {
+  font-size: clamp(10px, 0.7rem, 13px);
+}
+
+.kit-tabs button {
+  min-width: 44px;
+  flex: 1 1 0;
+  padding-inline: 0;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+.band-0 {
+  --band: #4889d4;
+}
+.band-1 {
+  --band: #a56bdb;
+}
+.band-2 {
+  --band: #b27b36;
+}
+.band-3 {
+  --band: #569737;
+}
+.band-4 {
+  --band: #c831c8;
+}
+.band-5 {
+  --band: #747cdb;
+}
+.band-6 {
+  --band: #318fa8;
+}
+.band-7 {
+  --band: #23867e;
+}
+.band-8 {
+  --band: #df641a;
+}
+.band-9 {
+  --band: #c09b00;
+}
+.band-10 {
+  --band: #7ca814;
+}
+.band-11 {
+  --band: #26a87c;
+}
+.band-12 {
+  --band: #38a4e3;
+}
+.band-13 {
+  --band: #da4888;
+}
+.band-14 {
+  --band: #7a8090;
+}
+.band-15 {
+  --band: #d63535;
+}
