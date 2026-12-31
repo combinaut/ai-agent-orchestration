@@ -109,6 +109,7 @@ fn classifies_merges_questions_choices_and_rejects_unsafe_links() {
         }
     );
     assert!(snap.questions[0].reminder_due);
+    assert_eq!(snap.questions[0].title, "Pick day?");
     assert_question(&snap.questions[0], &["First free", "Today"], false);
     assert_question(&snap.questions[1], &[], true);
 }

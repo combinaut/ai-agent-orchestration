@@ -42,14 +42,25 @@ fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
     let body = strip_target(&row.text);
     let raw_title = body.strip_prefix(PANE).unwrap_or(body);
     let kind = wait_kind(row, inputs);
+    let title_src = match &kind {
+        TodoKind::Question { choices, .. } if !choices.is_empty() => strip_choices(raw_title),
+        _ => raw_title,
+    };
     TodoItem {
         id: stable_id("w", &row.id),
         owner: clean_owner,
-        title: clean_text(raw_title, MAX_TITLE),
+        title: clean_text(title_src, MAX_TITLE),
         age,
         reminder_due: inputs.due_ids.contains(&row.id),
         kind,
     }
+}
+
+fn strip_choices(text: &str) -> &str {
+    text.split_once("[1:")
+        .map(|(head, _)| head.trim_end())
+        .filter(|head| !head.is_empty())
+        .unwrap_or(text)
 }
 
 fn wait_kind(row: &Row, inputs: &TodoInputs<'_>) -> TodoKind {
