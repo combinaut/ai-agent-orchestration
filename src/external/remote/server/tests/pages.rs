@@ -14,20 +14,26 @@ fn make_idle(own: &Own, seconds: u64) {
 }
 
 #[test]
-fn signed_in_pages_show_agents_devices_and_log() {
+fn signed_in_pages_show_todo_agents_and_safety_with_legacy_redirects() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
         let start = browser.get("");
         assert_eq!(status(&start), "303", "{start}");
-        assert!(start.contains("location: /agents\r\n"), "{start}");
+        assert!(start.contains("location: /todo\r\n"), "{start}");
         for (path, shown) in [
+            ("todo", "<h1>To do</h1>"),
             ("agents", "<h1>Agents</h1>"),
-            ("devices", "Phone 1 (this device)"),
-            ("log", "signed in"),
+            ("safety", "Phone 1"),
         ] {
             let page = browser.get(path);
             assert_eq!(status(&page), "200", "{path}");
             assert!(page.contains(shown), "{path}: {page}");
+        }
+        assert!(browser.get("safety").contains("Signed in"));
+        for legacy in ["devices", "log"] {
+            let resp = browser.get(legacy);
+            assert_eq!(status(&resp), "303", "{legacy}");
+            assert!(resp.contains("location: /safety\r\n"), "{legacy}: {resp}");
         }
     });
 }
@@ -36,12 +42,13 @@ fn signed_in_pages_show_agents_devices_and_log() {
 fn signed_out_browsers_see_only_sign_in_and_pairing() {
     run(|addr, _| {
         let browser = Browser::open(addr);
-        for path in ["agents", "devices", "log"] {
+        for path in ["todo", "agents", "safety", "devices", "log"] {
             let page = browser.get(path);
             assert_eq!(status(&page), "303", "{path}");
             assert!(page.contains("location: /\r\n"), "{page}");
         }
         assert_eq!(status(&browser.get("agents/stream")), "401");
+        assert_eq!(status(&browser.get("stream?screen=todo")), "401");
         assert!(browser.get("").contains("id=\"login\""));
         assert!(browser.get("pair").contains("id=\"pair\""));
     });
@@ -53,8 +60,8 @@ fn only_the_start_redirect_leaves_the_idle_time_running() {
         let browser = Browser::signed_in(addr, own);
         make_idle(own, 100);
         assert_eq!(status(&browser.get("")), "303");
-        assert!(refresh(&browser.get_from("same-site", "agents")) <= 201);
-        for path in ["agents", "devices", "log"] {
+        assert!(refresh(&browser.get_from("same-site", "todo")) <= 201);
+        for path in ["todo", "agents", "safety"] {
             make_idle(own, 100);
             assert!(refresh(&browser.get(path)) > 295, "{path}");
         }
@@ -66,12 +73,12 @@ fn only_visits_from_the_own_pages_or_the_owner_count_as_activity() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
         for (site, path, counts) in [
-            ("same-site", "devices", false),
-            ("cross-site", "log", false),
-            ("same-origin", "devices", true),
-            ("same-site", "log", false),
-            ("none", "log", true),
-            ("cross-site", "devices", false),
+            ("same-site", "todo", false),
+            ("cross-site", "safety", false),
+            ("same-origin", "todo", true),
+            ("same-site", "safety", false),
+            ("none", "safety", true),
+            ("cross-site", "agents", false),
         ] {
             make_idle(own, 50);
             let left = refresh(&browser.get_from(site, path));
@@ -94,11 +101,11 @@ fn a_locked_out_device_gets_the_sign_in_page_at_once() {
 }
 
 #[test]
-fn a_broken_log_is_named_on_its_page() {
+fn a_broken_log_is_named_on_safety_page() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
         std::fs::write(own.path.with_file_name("log.db"), "broken".repeat(99)).unwrap();
-        let page = browser.get("log");
+        let page = browser.get("safety");
         assert_eq!(status(&page), "200");
         assert!(page.contains("The log cannot be read"), "{page}");
     });

@@ -1,9 +1,7 @@
-#[cfg(test)]
 mod detail;
 
-use super::agents::time_tag;
+use super::{Signed, agents::time_tag, split_page};
 use crate::domain::remote::todo::{TodoItem, TodoKind, TodoSnapshot, TodoStatus};
-#[cfg(test)]
 pub(crate) use detail::detail_html;
 use maud::{Html, html};
 
@@ -170,9 +168,14 @@ pub(crate) fn fragment(snap: &TodoSnapshot) -> String {
     }
 }
 
-#[cfg(test)]
 pub(crate) fn bounded_html(snap: &TodoSnapshot) -> Html {
     Html::from_already_escaped(fragment(snap))
+}
+
+pub(crate) fn page(signed: &Signed<'_>, snap: &TodoSnapshot) -> Html {
+    let body = bounded_html(snap);
+    let detail = detail_html(snap);
+    split_page("To do", "/todo", signed, snap.total_count(), &body, &detail)
 }
 
 fn shrink(snap: &mut TodoSnapshot) -> bool {

@@ -1,3 +1,4 @@
+use super::{Signed, split_page};
 use crate::{
     domain::remote::DeviceId,
     external::remote::{
@@ -177,6 +178,18 @@ pub(crate) fn detail_html(devices: &[Listed], glance: Option<&Glance>) -> Html {
             p class="ro" { "Device lock-out and remote off from the phone arrive in part 4." }
         }
     }
+}
+
+pub(crate) fn page(
+    signed: &Signed<'_>,
+    devices: &[Listed],
+    own: DeviceId,
+    glance: Option<&Glance>,
+    todo_count: usize,
+) -> Html {
+    let body = fragment(devices, own, glance);
+    let detail = detail_html(devices, glance);
+    split_page("Safety", "/safety", signed, todo_count, &body, &detail)
 }
 
 #[cfg(test)]

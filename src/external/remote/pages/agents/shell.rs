@@ -1,9 +1,9 @@
 use super::{ai_icon, bounded_html, time_tag};
 use crate::{
     domain::remote::agents::{AgentRow, AgentsSnapshot, AiFamily, SourceStatus},
-    external::remote::pages::{Signed, nav_html},
+    external::remote::pages::{Signed, split_page},
 };
-use maud::{DOCTYPE, Html, html};
+use maud::{Html, html};
 
 fn detail_meta(first: Option<&AgentRow>, updated: Option<u64>, stale: bool) -> Html {
     let meta_class = if stale { "meta stale" } else { "meta" };
@@ -74,35 +74,8 @@ fn detail_html(snap: &AgentsSnapshot) -> Html {
     }
 }
 
-pub(crate) fn page(signed: &Signed<'_>, snap: &AgentsSnapshot) -> Html {
+pub(crate) fn page(signed: &Signed<'_>, snap: &AgentsSnapshot, todo_count: usize) -> Html {
     let body = bounded_html(snap);
-    html! {
-        (DOCTYPE)
-        html lang="en" {
-            head {
-                meta charset="utf-8";
-                meta name="viewport" content="width=device-width, initial-scale=1";
-                meta name="color-scheme" content="light dark";
-                meta name="csrf" content=(signed.csrf);
-                meta http-equiv="refresh" content={ (signed.left.as_secs() + 1) ";url=/" };
-                title { "Agents - orch" }
-                link rel="stylesheet" href="/app.css";
-                script defer src="/app.js" {}
-            }
-            body {
-                div id="app" {
-                    div id="l" {
-                        main id="m" {
-                            p class="banner" id="stream-note" role="status" {}
-                            (body)
-                        }
-                        (nav_html("/agents"))
-                    }
-                    div id="r" {
-                        (detail_html(snap))
-                    }
-                }
-            }
-        }
-    }
+    let detail = detail_html(snap);
+    split_page("Agents", "/agents", signed, todo_count, &body, &detail)
 }

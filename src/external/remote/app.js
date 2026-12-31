@@ -82,32 +82,44 @@ for (const [id, action, failure] of [
     };
 }
 
-const agentsRoot = document.getElementById("agents-root");
-if (agentsRoot) {
-    const wide = matchMedia("(min-width:700px)");
-    const $ = (id) => document.getElementById(id);
-    const [note, dTop, dName, dRole, dBanner, dMeta, dDot, dState, dAi, dTime] = [
-        "stream-note", "d-top", "d-name", "d-role", "d-banner", "d-meta", "d-dot", "d-state", "d-ai", "d-time",
-    ].map($);
-    const fmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
-    let selectedId = agentsRoot.querySelector(".row.on")?.dataset.id || null;
-
-    function formatTimes(root) {
-        for (const el of root.querySelectorAll("time[datetime]")) {
-            const parsed = new Date(el.dateTime);
-            if (!Number.isNaN(parsed.getTime())) el.textContent = fmt.format(parsed);
-        }
+const fmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+function formatTimes(root) {
+    for (const el of root.querySelectorAll("time[datetime]")) {
+        const parsed = new Date(el.dateTime);
+        if (!Number.isNaN(parsed.getTime())) el.textContent = fmt.format(parsed);
     }
+}
+formatTimes(document);
 
-    function syncDetail(row) {
-        if (!dTop || !dMeta) return;
-        const stamp = agentsRoot.querySelector("header time[datetime]");
-        const alertBanner = agentsRoot.querySelector('p.banner[role="alert"]');
+const $ = (id) => document.getElementById(id);
+const todoRoot = $("todo-root");
+const agentsRoot = $("agents-root");
+const safetyRoot = $("safety-root");
+const activeRoot = todoRoot || agentsRoot || safetyRoot;
+const screenName = todoRoot ? "todo" : agentsRoot ? "agents" : safetyRoot ? "safety" : null;
+
+if (activeRoot && screenName) {
+    const wide = matchMedia("(min-width:700px)");
+    const [note, badgeEl, dTop, dName, dRole, dBanner, dMeta, dDot, dState, dAi, dTime] = [
+        "stream-note", "todo-badge", "d-top", "d-name", "d-role", "d-banner", "d-meta", "d-dot", "d-state", "d-ai", "d-time",
+    ].map($);
+    const selQuery = todoRoot ? ".card.sel[data-id]" : ".row[data-id]";
+    let selectedId = activeRoot.querySelector(".on[data-id]")?.dataset.id || null;
+
+    function syncBanner(root) {
+        const alertBanner = root.querySelector('p.banner[role="alert"]');
         if (dBanner) {
             const nodes = alertBanner ? Array.from(alertBanner.childNodes, (n) => n.cloneNode(true)) : [];
             dBanner.replaceChildren(...nodes);
         }
-        dMeta.classList.toggle("stale", Boolean(alertBanner));
+        if (dMeta) dMeta.classList.toggle("stale", Boolean(alertBanner));
+        return alertBanner;
+    }
+
+    function syncAgentDetail(row) {
+        if (!dTop || !dMeta) return;
+        const stamp = agentsRoot.querySelector("header time[datetime]");
+        const alertBanner = syncBanner(agentsRoot);
         if (dTime) dTime.replaceChildren(...(stamp ? [stamp.cloneNode(true)] : []));
         if (!row) {
             dTop.className = "top b14";
@@ -128,21 +140,83 @@ if (agentsRoot) {
         dAi.replaceChildren(...(icon ? [icon.cloneNode(true), label] : [label]));
     }
 
-    function selectRow(row) {
-        for (const el of agentsRoot.querySelectorAll(".row.on")) {
-            el.classList.remove("on");
-            el.removeAttribute("aria-current");
-        }
-        selectedId = row ? (row.classList.add("on"), row.setAttribute("aria-current", "true"), row.dataset.id || null) : null;
-        syncDetail(row);
+    function appendMeta(dl, label, node) {
+        const dt = document.createElement("dt");
+        dt.textContent = label;
+        const dd = document.createElement("dd");
+        if (typeof node === "string") dd.textContent = node;
+        else dd.append(node);
+        dl.append(dt, dd);
     }
 
-    agentsRoot.addEventListener("click", (e) => {
-        if (!wide.matches) return;
-        const row = e.target.closest(".row[data-id]");
-        if (row) selectRow(row);
-    });
-    formatTimes(document);
+    function syncTodoDetail(card) {
+        if (!dTop || !dMeta) return;
+        const stamp = todoRoot.querySelector("header time[datetime]");
+        const alertBanner = syncBanner(todoRoot);
+        if (!card) {
+            dTop.className = "top b14";
+            dName.textContent = alertBanner ? "To-do list unavailable" : "Nothing needs you right now";
+            dRole.textContent = alertBanner ? "Check the Mac" : "All clear";
+            dMeta.hidden = true;
+            return;
+        }
+        dMeta.hidden = false;
+        dTop.className = "top " + (card.dataset.band || "b14");
+        dName.textContent = card.dataset.title || "";
+        dRole.textContent = [card.dataset.kind, card.dataset.owner].filter(Boolean).join(" · ");
+        dMeta.replaceChildren();
+        appendMeta(dMeta, "Owner", card.dataset.owner || "");
+        if (card.dataset.age) appendMeta(dMeta, "Waiting", card.dataset.age);
+        const choices = card.querySelector("ol.choices");
+        if (choices) appendMeta(dMeta, "Choices", choices.cloneNode(true));
+        const tag = card.querySelector("p.tag");
+        if (tag) {
+            const span = document.createElement("span");
+            span.className = "tag";
+            span.append(...Array.from(tag.childNodes, (n) => n.cloneNode(true)));
+            appendMeta(dMeta, "State", span);
+        }
+        const ext = card.querySelector("a.ext");
+        if (ext) appendMeta(dMeta, "GitHub", ext.cloneNode(true));
+        if (stamp) appendMeta(dMeta, "Updated", stamp.cloneNode(true));
+    }
+
+    function selectItem(el) {
+        for (const cur of activeRoot.querySelectorAll(".on[data-id]")) {
+            cur.classList.remove("on");
+            cur.removeAttribute("aria-current");
+        }
+        selectedId = el ? (el.classList.add("on"), el.setAttribute("aria-current", "true"), el.dataset.id || null) : null;
+        if (agentsRoot) syncAgentDetail(el);
+        else if (todoRoot) syncTodoDetail(el);
+    }
+
+    if (todoRoot || agentsRoot) {
+        activeRoot.addEventListener("click", (e) => {
+            if (!wide.matches || e.target.closest("a")) return;
+            const item = e.target.closest(selQuery);
+            if (item) selectItem(item);
+        });
+    }
+
+    function updateBadge(raw) {
+        if (!badgeEl) return;
+        const count = Number.parseInt(raw, 10) || 0;
+        badgeEl.hidden = count <= 0;
+        badgeEl.textContent = count > 99 ? "99+" : String(count);
+    }
+
+    function applyFragment(root, id, html) {
+        const next = new DOMParser().parseFromString(html, "text/html").getElementById(id);
+        if (!next) return;
+        retries = 0;
+        root.replaceChildren(...next.childNodes);
+        formatTimes(root);
+        const match = (selectedId && root.querySelector(`[data-id="${CSS.escape(selectedId)}"]`))
+            || root.querySelector(selQuery);
+        selectItem(match);
+        if (note) note.textContent = "";
+    }
 
     const RETRY_DELAYS = [1500, 3000, 6000];
     let es = null, retryTimer = null, retries = 0;
@@ -160,22 +234,21 @@ if (agentsRoot) {
         }, RETRY_DELAYS[retries++]);
     }
 
+    function pausedMessage() {
+        const stamp = activeRoot.querySelector("header time[datetime]")?.textContent?.trim();
+        return stamp
+            ? `Live updates are running in another tab on this device. Showing data from ${stamp}.`
+            : "Live updates are running in another tab on this device.";
+    }
+
     function openStream() {
         if (es && es.readyState !== EventSource.CLOSED) return;
         closeStream();
-        const source = new EventSource("/agents/stream");
+        const source = new EventSource(`/stream?screen=${screenName}`);
         es = source;
-        source.addEventListener("agents", (e) => {
-            const next = new DOMParser().parseFromString(e.data, "text/html").getElementById("agents-root");
-            if (!next) return;
-            retries = 0;
-            agentsRoot.replaceChildren(...next.childNodes);
-            formatTimes(agentsRoot);
-            const match = (selectedId && agentsRoot.querySelector(`.row[data-id="${CSS.escape(selectedId)}"]`))
-                || agentsRoot.querySelector(".row[data-id]");
-            selectRow(match);
-            if (note) note.textContent = "";
-        });
+        source.addEventListener("badge", (e) => { retries = 0; updateBadge(e.data); if (note) note.textContent = ""; });
+        if (agentsRoot) source.addEventListener("agents", (e) => applyFragment(agentsRoot, "agents-root", e.data));
+        if (todoRoot) source.addEventListener("todo", (e) => applyFragment(todoRoot, "todo-root", e.data));
         source.addEventListener("locked", () => { closeStream(); location.replace("/"); });
         source.onerror = async () => {
             if (source !== es || source.readyState !== EventSource.CLOSED) return;
@@ -183,7 +256,7 @@ if (agentsRoot) {
             try {
                 const probe = await fetch("/", { redirect: "manual", cache: "no-store" });
                 if (probe.type !== "opaqueredirect" && probe.status === 200) { location.replace("/"); return; }
-                if (note) note.textContent = "Live updates paused (another tab is open on this device).";
+                if (note) note.textContent = pausedMessage();
             } catch {
                 if (note) note.textContent = "Live updates paused.";
             }
@@ -192,6 +265,9 @@ if (agentsRoot) {
     }
 
     openStream();
+    for (const link of document.querySelectorAll("nav a")) {
+        link.addEventListener("click", closeStream);
+    }
     window.addEventListener("pagehide", closeStream);
     window.addEventListener("pageshow", (e) => { if (e.persisted && !es) { retries = 0; openStream(); } });
 }

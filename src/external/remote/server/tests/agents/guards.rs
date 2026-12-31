@@ -33,7 +33,7 @@ fn first_refresh_after_device_removal_sends_locked_not_agents() {
 
 fn end_session(browser: &mut Browser, own: &Own, sign_out: bool) {
     if sign_out {
-        let page = browser.get("devices");
+        let page = browser.get("safety");
         let token = page
             .split_once("name=\"csrf\" content=\"")
             .unwrap()

@@ -1,10 +1,7 @@
 pub(super) mod agents;
-#[cfg(test)]
 pub(super) mod safety;
 pub(super) mod todo;
 
-use super::{devices::Listed, log::Glance};
-use crate::domain::remote::DeviceId;
 use maud::{DOCTYPE, Html, html};
 use std::time::Duration;
 
@@ -40,10 +37,26 @@ fn page(title: &str, csrf: &str, back: Option<Duration>, content: &Html) -> Html
     }
 }
 
-pub(super) fn nav_html(active: &str) -> Html {
+fn badge_text(count: usize) -> String {
+    if count > 99 {
+        "99+".into()
+    } else {
+        count.to_string()
+    }
+}
+
+pub(super) fn nav_html(active: &str, todo_count: usize) -> Html {
     let current = |href: &str| (active == href).then_some("page");
+    let badge = badge_text(todo_count);
     html! {
         nav aria-label="Screens" {
+            a href="/todo" aria-current=[current("/todo")] {
+                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
+                    path d="M3 6l2 2 3-4M3 13l2 2 3-4M3 20l2 2 3-4M12 6h9M12 13h9M12 20h9" {}
+                }
+                "To do"
+                i id="todo-badge" hidden[todo_count == 0] { (badge) }
+            }
             a href="/agents" aria-current=[current("/agents")] {
                 svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
                     circle cx="8" cy="8" r="4" {}
@@ -52,23 +65,24 @@ pub(super) fn nav_html(active: &str) -> Html {
                 }
                 "Agents"
             }
-            a href="/devices" aria-current=[current("/devices")] {
+            a href="/safety" aria-current=[current("/safety")] {
                 svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
                     path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" {}
                 }
-                "Devices"
-            }
-            a href="/log" aria-current=[current("/log")] {
-                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
-                    path d="M4 6h16M4 12h16M4 18h10" {}
-                }
-                "Log"
+                "Safety"
             }
         }
     }
 }
 
-fn signed_in(title: &str, active: &str, signed: &Signed<'_>, content: &Html) -> Html {
+pub(super) fn split_page(
+    title: &str,
+    active: &str,
+    signed: &Signed<'_>,
+    todo_count: usize,
+    body: &Html,
+    detail: &Html,
+) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {
@@ -83,15 +97,16 @@ fn signed_in(title: &str, active: &str, signed: &Signed<'_>, content: &Html) -> 
                 script defer src="/app.js" {}
             }
             body {
-                div id="app" class="single" {
+                div id="app" {
                     div id="l" {
                         main id="m" {
-                            header { h1 { (title) } }
-                            (content)
-                            button id="signout" class="btn" { "Sign out" }
-                            p class="s" role="status" {}
+                            p class="banner" id="stream-note" role="status" {}
+                            (body)
                         }
-                        (nav_html(active))
+                        (nav_html(active, todo_count))
+                    }
+                    div id="r" {
+                        (detail)
                     }
                 }
             }
@@ -118,59 +133,6 @@ pub(super) fn pair(csrf: &str) -> Html {
         p { a href="/" { "Sign in" } }
     };
     page("Pair this device", csrf, None, &content)
-}
-
-pub(super) fn devices(signed: &Signed<'_>, devices: &[Listed], own: DeviceId) -> Html {
-    let content = html! {
-        ul class="list" {
-            @for device in devices {
-                li {
-                    (device.name.as_str())
-                    @if device.id == own { " (this device)" }
-                    ", paired " (device.paired.to_string())
-                }
-            }
-        }
-        p class="s" { "To lock one out, run on the Mac: orch remote lock-out NAME" }
-    };
-    signed_in("Devices", "/devices", signed, &content)
-}
-
-fn named(id: &str, devices: &[Listed]) -> String {
-    let device = devices.iter().find(|one| one.id.uuid().to_string() == id);
-    device.map_or("a removed device".into(), |one| one.name.as_str().into())
-}
-
-const NEW_LOG: &str = "On the Mac, run orch remote off, move the log away and start again.";
-
-fn entries(glance: &Glance, devices: &[Listed]) -> Html {
-    html! {
-        p class="s" { "The log is " (glance.percent) "% full. Newest first, times in UTC." }
-        @if glance.full {
-            p class="banner" role="alert" { "Sign-in and pairing are paused, because the log has no room. " (NEW_LOG) }
-        }
-        ul class="list" {
-            @for entry in &glance.entries {
-                li {
-                    (entry.time.date().to_string())
-                    (format!(" {:02}:{:02} ", entry.time.hour(), entry.time.minute()))
-                    (entry.event)
-                    @if let Some(id) = &entry.device { ", " (named(id, devices)) }
-                }
-            }
-        }
-    }
-}
-
-pub(super) fn log(signed: &Signed<'_>, glance: Option<&Glance>, devices: &[Listed]) -> Html {
-    let content = html! {
-        @if let Some(glance) = glance {
-            (entries(glance, devices))
-        } @else {
-            p class="banner" role="alert" { "The log cannot be read, so nobody can sign in. " (NEW_LOG) }
-        }
-    };
-    signed_in("Log", "/log", signed, &content)
 }
 
 #[cfg(test)]
