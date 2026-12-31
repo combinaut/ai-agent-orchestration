@@ -11,12 +11,23 @@ pub(crate) struct Roster {
 }
 
 impl Roster {
+    pub(crate) fn owner<'a>(&'a self, source: &'a str) -> Option<&'a str> {
+        let stem = source.strip_suffix(".md")?;
+        if super::view::is_workspace_file(source) {
+            return self
+                .workspaces
+                .contains_key(stem)
+                .then(|| &stem["workspace-".len()..]);
+        }
+        self.names.names.get(stem).map(String::as_str)
+    }
+
     fn absent(&self, source: &str) -> bool {
         let Some(stem) = source.strip_suffix(".md") else {
             return false;
         };
         if super::view::is_workspace_file(source) {
-            return !self.workspaces.contains_key(stem);
+            return self.owner(source).is_none();
         }
         self.format.identify(stem).is_some() && !self.names.contains(stem)
     }

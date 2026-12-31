@@ -4,6 +4,7 @@ mod labels;
 pub(crate) mod live;
 pub(crate) use labels::Labels;
 mod queue;
+pub(crate) mod review;
 mod terminal;
 pub(crate) use follow::Files;
 mod config;
@@ -100,6 +101,12 @@ pub(crate) fn merge(
     publish(output, labels.markdown(&markdown).as_bytes())
 }
 
+impl Files {
+    pub(crate) fn merge(&self, herdr: &str) -> Result<(), Error> {
+        merge(&self.status, &self.state, &self.output, &self.queue, herdr)
+    }
+}
+
 pub(crate) fn decode_state(path: &Path, bytes: &[u8]) -> State {
     serde_json::from_slice(bytes).unwrap_or_else(|error| {
         eprintln!(
@@ -118,7 +125,7 @@ fn load(state: &Path) -> Result<State, Error> {
     }
 }
 
-fn state_lock(state: &Path) -> Result<fs::File, Error> {
+pub(crate) fn state_lock(state: &Path) -> Result<fs::File, Error> {
     if let Some(parent) = state.parent() {
         fs::create_dir_all(parent)?;
     }

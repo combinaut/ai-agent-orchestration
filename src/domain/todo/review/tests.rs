@@ -1,0 +1,56 @@
+use super::*;
+
+fn wait(id: &str, generation: i64) -> Question {
+    Question {
+        id: id.into(),
+        owner: "w1".into(),
+        generation,
+        revision: 1,
+    }
+}
+
+#[test]
+fn only_the_delivered_batch_starts_a_clock() {
+    let mut review = Review::default();
+    let live = [wait("first", 0), wait("second", 0), wait("later", 1)];
+    let now = 2 * DAY;
+    assert_eq!(review.observe(&live, now), ["w1"]);
+    review.delivered(&live[..2], now);
+    assert_eq!(review.observe(&live, now + DAY - 1), Vec::<String>::new());
+    assert!(!review.entries.contains_key("later"));
+    assert_eq!(review.observe(&live, now + DAY), ["w1"]);
+    assert!(review.due(&live[2], now + DAY));
+    assert!(!review.due(&live[0], now + DAY));
+}
+
+#[test]
+fn confirmation_restarts_the_two_day_interval() {
+    let mut review = Review::default();
+    let q = wait("first", 0);
+    review.delivered(std::slice::from_ref(&q), 2 * DAY);
+    assert!(review.keep(&q, 2 * DAY + 1));
+    assert!(!review.due(&q, 4 * DAY));
+    assert!(review.due(&q, 4 * DAY + 1));
+}
+
+#[test]
+fn a_long_gap_and_a_short_outage_charge_no_live_time() {
+    let mut review = Review::default();
+    let live = [wait("first", 0)];
+    review.delivered(&live, 2 * DAY);
+    review.observe(&live, 3 * DAY);
+    review.observe(&[], 3 * DAY + 30);
+    review.observe(&live, 3 * DAY + 60);
+    assert_eq!(review.entries["first"].elapsed, 0);
+}
+
+#[test]
+fn failed_attempts_are_spaced() {
+    let mut review = Review::default();
+    let live = [wait("first", 0)];
+    let now = 2 * DAY;
+    assert_eq!(review.observe(&live, now), ["w1"]);
+    assert_eq!(review.observe(&live, now + RETRY - 1), Vec::<String>::new());
+    assert_eq!(review.observe(&live, now + RETRY), ["w1"]);
+    assert!(review.entries.is_empty());
+}

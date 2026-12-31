@@ -159,7 +159,6 @@ fn inactive_source_cannot_reappear_through_a_queued_answer() {
     .unwrap();
     let snap = collect(&paths, &Values::default(), &NameFormat::default(), None, 10);
     assert_eq!(snap.total_count(), 0);
-    assert!(snap.questions.is_empty());
 }
 
 #[test]

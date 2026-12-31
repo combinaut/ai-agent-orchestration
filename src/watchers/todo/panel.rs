@@ -1,16 +1,12 @@
-use super::{BTreeMap, Path, Result, State, Status, watch};
+use super::{Alert, BTreeMap, Path, Result, State, Status, watch};
 use crate::{domain::todo::presence::Presence, external::todo::Labels};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs};
-fn age(seconds: i64) -> String {
-    match seconds {
-        ..60 => "now".into(),
-        60..3600 => format!("{}m", seconds / 60),
-        3600..86400 => format!("{}h", seconds / 3600),
-        _ => format!("{}d", seconds / 86400),
-    }
-}
+mod files;
+mod render;
+pub(super) use files::Files;
+
 pub(super) fn observe(
     data: &Value,
     state: &mut State,
@@ -30,14 +26,15 @@ pub(super) fn observe(
 }
 
 pub(super) fn save(
-    path: &Path,
-    out: &Path,
+    files: &Files,
     state: &State,
     rows: &BTreeMap<String, Status>,
     now: i64,
     labels: &Labels,
     presence: &Presence,
-) -> Result<()> {
+) -> Result<Vec<Alert>> {
+    let path = &files.state;
+    let out = &files.output;
     let parent = path.parent().unwrap_or(Path::new("."));
     let _lock = watch::lock(
         parent,
@@ -53,36 +50,31 @@ pub(super) fn save(
         .map(|(k, _)| k.clone())
         .collect::<BTreeSet<_>>();
     retain_parked(&data, rows, &mut parked);
-    let mut lines = render(&mut data, state, now, &parked, &dismissed, labels);
+    sync_items(&mut data, state);
     sync_links(&mut data, state);
     data["dismissed"] = json!(dismissed);
     data["parked_sources"] = json!(parked);
-    watch::atomic(path, &serde_json::to_vec(&data)?)?;
+    let mut saved: crate::domain::todo::State = serde_json::from_value(data)?;
+    let checks = super::review::observe(&mut saved, labels, &files.status, now);
+    let mut lines = render::lines(&saved, state, now, labels);
+    watch::atomic(path, &serde_json::to_vec(&saved)?)?;
     if lines.is_empty() {
         lines.push("Nothing waits on you.".into());
     }
     if let Some(dir) = out.parent() {
         fs::create_dir_all(dir)?;
     }
-    watch::atomic(out, format!("{}\n", lines.join("\n")).as_bytes())
+    watch::atomic(out, format!("{}\n", lines.join("\n")).as_bytes())?;
+    Ok(checks)
 }
 fn data_time(state: &State, key: &str) -> i64 {
     state.since.get(key).copied().unwrap_or_default()
 }
 
-fn render(
-    data: &mut Value,
-    state: &State,
-    now: i64,
-    parked: &BTreeSet<String>,
-    dismissed: &BTreeSet<String>,
-    labels: &Labels,
-) -> Vec<String> {
+fn sync_items(data: &mut Value, state: &State) {
     data["items"] = json!({});
     let generations = data["first_seen"].take();
     data["first_seen"] = json!({});
-    let mut lines = vec![];
-    let mut previous = "";
     for key in state.active.keys() {
         let Some((source, text)) = key.split_once('\0') else {
             continue;
@@ -94,22 +86,9 @@ fn render(
         } else {
             seen.into()
         };
-        if super::inactive(state, key)
-            || dismissed.contains(key)
-            || parked.contains(source)
-            || state.since.contains_key(&format!("closed:{key}"))
-        {
-            continue;
-        }
-        if source != previous {
-            lines.push(format!("\n{}", labels.heading(source)));
-            previous = source;
-        }
-        lines.push(format!("- [{}] {text}", age(now - seen)));
     }
-
-    lines
 }
+
 pub(super) fn load(path: &Path) -> Result<Value> {
     if path.try_exists()? {
         read_state(path)

@@ -55,6 +55,14 @@ fn bound(paths: &Paths, path: &Path, text: &str) -> Result<()> {
     deliver(paths, path, text, None)
 }
 
+pub(crate) fn send_architect(paths: &Paths, owner: &str, text: &str) -> Result<()> {
+    if owner.is_empty() || !super::owner_chars(owner) {
+        return Err(invalid());
+    }
+    let dir = paths.claude.root().join("coordinator/watchers/bindings");
+    bound(paths, &dir.join(format!("architect-{owner}.json")), text)
+}
+
 pub(crate) fn ready(paths: &Paths, id: &str) -> bool {
     let path = paths
         .claude

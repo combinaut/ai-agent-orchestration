@@ -8,6 +8,7 @@ pub(crate) mod item;
 mod merge;
 pub(crate) mod presence;
 mod reminders;
+pub(crate) mod review;
 mod status;
 pub(crate) mod target;
 mod view;

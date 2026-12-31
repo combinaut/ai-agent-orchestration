@@ -78,8 +78,7 @@ impl Readings {
         let (stuck, mut open) =
             self.roster
                 .collect(live, &dir, now, &mut failures, waits.open.clone());
-        let queued = merge_queue(&mut open, queue);
-        open.retain(|row| row.in_pane() || !waits.inactive_sources.contains(&row.source));
+        let queued = merge_queue(&mut open, queue, waits);
         let mut snap = project(&TodoInputs {
             open_rows: &open,
             due_ids: &waits.due,
@@ -116,10 +115,13 @@ impl Roster {
     }
 }
 
-fn merge_queue(open: &mut Vec<Row>, queue: Option<&Vec<Row>>) -> HashSet<String> {
+fn merge_queue(open: &mut Vec<Row>, queue: Option<&Vec<Row>>, waits: &ReadRows) -> HashSet<String> {
     let mut seen: HashSet<_> = open.iter().map(wait_key).collect();
     let mut queued = HashSet::new();
     for row in queue.into_iter().flatten() {
+        if waits.inactive_sources.contains(&row.source) {
+            continue;
+        }
         let key = wait_key(row);
         if seen.insert(key.clone()) {
             open.push(row.clone());

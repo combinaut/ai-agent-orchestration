@@ -7,12 +7,14 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct State {
+    #[serde(skip_serializing_if = "super::review::Review::empty")]
+    pub(crate) review: super::review::Review,
     #[serde(flatten)]
     pub(crate) presence: super::presence::Presence,
-    pub(super) first_seen: BTreeMap<String, serde_json::Number>,
-    items: BTreeMap<String, Item>,
-    parked_sources: BTreeSet<String>,
-    pub(super) dismissed: BTreeSet<String>,
+    pub(crate) first_seen: BTreeMap<String, serde_json::Number>,
+    pub(crate) items: BTreeMap<String, Item>,
+    pub(crate) parked_sources: BTreeSet<String>,
+    pub(crate) dismissed: BTreeSet<String>,
     links: BTreeMap<String, Value>,
     closed_links: BTreeMap<String, String>,
     #[serde(flatten)]
@@ -33,6 +35,7 @@ impl State {
             return Self::default();
         };
         Self {
+            review: field(fields.remove("review")),
             presence: super::presence::Presence {
                 absent_since: field(fields.remove("absent_since")),
                 inactive_sources: field(fields.remove("inactive_sources")),
@@ -113,6 +116,8 @@ impl State {
                 .collect::<Vec<_>>(),
         );
         self.dismissed.retain(|id| self.items.contains_key(id));
+        self.review
+            .retain(|id| self.items.contains_key(id) && !self.dismissed.contains(id));
         self.closed_links
             .retain(|id, _| self.dismissed.contains(id));
         let urls = current
@@ -140,6 +145,7 @@ impl State {
             if self.dismissed.contains(&item.id)
                 || self.parked_sources.contains(&item.source)
                 || !self.presence.visible(&item.source)
+                || !self.review.visible(&item.id)
             {
                 continue;
             }

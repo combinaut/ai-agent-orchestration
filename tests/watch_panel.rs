@@ -70,42 +70,10 @@ fn stale_generation() {
 #[path = "watch_panel/questions.rs"]
 mod questions;
 
-#[test]
-fn owner_departure_and_return_do_not_announce_a_new_wait() {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let coord = root.join(".claude/coordinator");
-    let status = coord.join("status");
-    fs::create_dir_all(&status).unwrap();
-    peers(root);
-    run(root, "todo");
-    fs::write(
-        root.join("herdr"),
-        "#!/bin/sh\necho '{\"result\":{\"agents\":[]}}'",
-    )
-    .unwrap();
-    let state = coord.join("user-todo.state.json");
-    fs::write(&state, r#"{"absent_since":{"workspace-w1.md":1}}"#).unwrap();
-    fs::write(
-        status.join("workspace-w1.md"),
-        "## Waits on the user\n- Ship?",
-    )
-    .unwrap();
-    run(root, "todo");
-    let output = coord.join("user-todo.md");
-    assert_eq!(
-        fs::read_to_string(&output).unwrap(),
-        "Nothing waits on you.\n"
-    );
-    peers(root);
-    run(root, "todo");
-    assert!(fs::read_to_string(output).unwrap().contains("Ship?"));
-    assert!(
-        !fs::read_to_string(root.join("todo.alerts"))
-            .unwrap_or_default()
-            .contains("TODO 1 new")
-    );
-}
+#[path = "watch_panel/keep.rs"]
+mod keep;
+#[path = "watch_panel/review.rs"]
+mod review;
 
 #[test]
 fn workspace_status_routes_answer_to_its_architect() {

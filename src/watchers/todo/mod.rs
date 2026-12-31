@@ -1,6 +1,7 @@
 mod links;
 mod panel;
 mod questions;
+pub(super) mod review;
 mod status;
 pub(super) mod submissions;
 use super::{Alert, Mode, Paths, Result, State, Store, values, watch};
@@ -10,35 +11,31 @@ use std::{collections::BTreeMap, path::Path};
 pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Result<()> {
     let cfg = values()?;
     let base = paths.claude.root().join("coordinator");
-    let path = |key, name| {
-        paths
-            .claude
-            .runtime_file(submissions::directory(&base, &cfg, key, name))
-    };
-    let dir = crate::external::status_file::directory(
-        paths.claude.root(),
-        &cfg["ORCH_USER_TODO_STATUS_DIR"],
-    );
-    let output = path("ORCH_USER_TODO_OUTPUT", "user-todo.md");
-    let state = path("ORCH_USER_TODO_STATE", "user-todo.state.json");
+    let files = panel::Files::resolve(paths, &base, &cfg);
     let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
-    let snapshot = questions::with_live(&dir, &herdr)?;
+    let snapshot = questions::with_live(&files.status, &herdr)?;
     let statuses = &snapshot.statuses;
-    let data = panel::load(&state)?;
+    let data = panel::load(&files.state)?;
     let (mut new, mut alerts) = step(old, statuses, now);
     let labels = crate::external::todo::Labels::from_agents(snapshot.agents.as_deref());
     let presence = panel::observe(&data, &mut new, &labels, now)?;
     panel::restore(&data, &mut new);
     alerts.extend(links::refresh(old, &mut new, now, &data, statuses));
     if !db.preview {
-        let questions = path("ORCH_USER_QUESTIONS_DIR", "questions");
-        let _guard = watch::lock(&questions, ".answers")?;
+        let _guard = watch::lock(&files.questions, ".answers")?;
         alerts.extend(submissions::collect(
-            &base, old, &mut new, &state, &snapshot, now,
+            &base,
+            old,
+            &mut new,
+            &files.state,
+            &snapshot,
+            now,
         )?);
         added(old, &new, &mut alerts);
-        db.save(Mode::Todo, new.clone(), &alerts, now)?;
-        panel::save(&state, &output, &new, statuses, now, &labels, &presence)?;
+        let checks = panel::save(&files, &new, statuses, now, &labels, &presence)?;
+        let mut delivery = alerts.clone();
+        delivery.extend(checks);
+        db.save_with_delivery(Mode::Todo, new.clone(), &alerts, &delivery, now)?;
         return submissions::prune(&base, &new, now);
     }
     added(old, &new, &mut alerts);

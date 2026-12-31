@@ -47,6 +47,6 @@ fn unreadable_roster_keeps_waits_visible() {
     assert!(
         state["absent_since"]
             .as_object()
-            .is_none_or(|m| m.is_empty())
+            .is_none_or(serde_json::Map::is_empty)
     );
 }

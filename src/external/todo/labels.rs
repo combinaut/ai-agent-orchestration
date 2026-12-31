@@ -26,7 +26,7 @@ impl Labels {
         Self(agents.and_then(Self::roster))
     }
 
-    fn roster(agents: &[Value]) -> Option<Roster> {
+    pub(crate) fn roster(agents: &[Value]) -> Option<Roster> {
         if agents
             .iter()
             .any(|row| text(row, "workspace_id").is_empty())

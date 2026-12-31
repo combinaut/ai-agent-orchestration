@@ -154,6 +154,8 @@ Use `gh` and `gh api` for GitHub actions and queries.
 
 **Message discipline.** A `SendMessage` or pane prompt carries a question, an order, or an action event only. An FYI ("no reply needed") goes into your status file instead; do not send it, and do not reply to one. Answer only questions and orders. A Monitor or background watch prints only lines that need an action: no "started", no heartbeat, no repeat of a known state. Rewrite the file printed by `orch architect status-path` on every state change; read [references/status-file.md](references/status-file.md) for its sections (open PRs, waits on the user, closed workers). Read `~/.claude/coordinator/notes.md` at the start of each real turn and on recycle; it carries broadcast rules while idle architects stay unmessaged.
 
+When orch checks old waits, remove completed questions and run the supplied `orch todo keep <id>` for each question that still waits.
+
 Do **not** ask whether to start work already implied by the task. Dispatch it when dependencies permit: create and manage worktrees and branches, edit, test, format, commit, push, create and update PRs, and fix CI caused by the work.
 
 Never, without an explicit request: **merge**, assign or reassign people beyond a standing arrangement, or expand or change scope.
