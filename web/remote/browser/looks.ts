@@ -1,4 +1,4 @@
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 
 /** Names each tab that is cut off, covered or outside of the window. */
 export const hiddenTabs = (page: Page) =>
@@ -135,3 +135,39 @@ export const underInset = (page: Page, inset: number) =>
         .map((part) => part.textContent.trim()),
     inset,
   );
+
+const linear = (part: number) =>
+  part <= 10 ? part / 3294.6 : ((part / 255 + 0.055) / 1.055) ** 2.4;
+
+/** Returns the red, green, blue and alpha values of every drawn pixel of the element. */
+async function pixelsOf(page: Page, element: Locator) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
+  const picture = await element.screenshot();
+  const reader = await page.context().newPage();
+
+  return reader.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    canvas?.drawImage(image, 0, 0);
+
+    return [...(canvas?.getImageData(0, 0, image.width, image.height).data ?? [])];
+  }, picture.toString("base64"));
+}
+
+/** Returns the contrast in the drawn pixels of the element between its text and its background. */
+export async function drawnContrast(page: Page, element: Locator) {
+  const parts = await pixelsOf(page, element);
+  const counts = new Map<number, number>();
+
+  for (let at = 0; at < parts.length; at += 4) {
+    const [red = 0, green = 0, blue = 0] = parts.slice(at, at + 3).map(linear);
+    const light = 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05;
+    counts.set(light, (counts.get(light) ?? 0) + 1);
+  }
+  const [ground = 1] = [...counts.keys()].toSorted(
+    (a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0),
+  );
+
+  return Math.max(...[...counts.keys()].map((light) => Math.max(light / ground, ground / light)));
+}

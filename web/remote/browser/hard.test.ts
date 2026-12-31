@@ -1,4 +1,4 @@
-import { cutOff, hiddenTabs, underInset } from "#browser/looks.ts";
+import { cutOff, drawnContrast, hiddenTabs, underInset } from "#browser/looks.ts";
 import { LOOKS, onPhone, type Setting } from "#browser/phone.ts";
 import { LONG_TITLE } from "#browser/server.ts";
 import assert from "node:assert/strict";
@@ -142,12 +142,31 @@ async function visitWithNotch(page: Page) {
   }
 }
 
+async function readActiveTab(page: Page) {
+  await page.getByText("Merges to approve").waitFor();
+  const contrast = await drawnContrast(
+    page,
+    page.locator("nav").getByText("To do", { exact: true }),
+  );
+  assert.ok(contrast >= 4.5, `contrast ${contrast.toFixed(2)}`);
+}
+
 function testTouches(look: Setting["look"], browser: () => Browser) {
   const setting = { look, width: 390, colorScheme: "light", signedIn: true } as const;
   for (const touch of TOUCHES) {
     test(`one touch of ${touch.part} tells the Mac once`, async () => {
       const faults = await onPhone(browser(), setting, (page) => touchOnce(page, touch));
       assert.deepEqual(faults, []);
+    });
+  }
+}
+
+function testContrast(look: Setting["look"], browser: () => Browser) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the active tab is readable in ${colorScheme}`, async () => {
+      const setting = { look, width: 390, colorScheme, signedIn: true };
+      // Playwright's own screenshot style is refused by the CSP and shows up as a fault in WebKit.
+      await onPhone(browser(), setting, readActiveTab);
     });
   }
 }
@@ -199,6 +218,8 @@ for (const look of ["ios", "android"] as const) {
     test("the sheet does not slide with reduced motion", async () => {
       assert.deepEqual(await onPhone(browser, setting, openWithoutMotion), []);
     });
+
+    testContrast(look, () => browser);
 
     test("no text runs under the notch", async () => {
       assert.deepEqual(await onPhone(browser, setting, visitWithNotch), []);
