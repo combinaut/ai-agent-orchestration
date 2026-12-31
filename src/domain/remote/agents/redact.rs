@@ -2,11 +2,15 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 /// Words starting with `~/`, `/Users/<name>/` or `/home/<name>/` show only the last path part.
-/// Tokens with `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `sk-`, `xoxb-`, `xoxp-` or `AKIA` and at least
-/// 16 token characters after the prefix become `[hidden]`. Everything else stays visible.
+/// At least 16 token characters after `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `sk-`,
+/// `xoxb-`, `xoxp-` or `AKIA` mask the token as `[hidden]`. A preceding letter, digit or
+/// underscore blocks a match, as does a hyphen for `sk-`. Everything else stays visible.
 pub(super) fn redact_label(raw: &str) -> String {
     static TOKENS: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
-        Regex::new(r"(?:gh[posu]_|github_pat_|sk-|xox[bp]-|AKIA)[A-Za-z0-9_-]{16,}")
+        Regex::new(concat!(
+            r"(?:(^|[^\pL\d_-])sk-|(^|[^\pL\d_])(?:gh[posu]_|github_pat_|xox[bp]-|AKIA))",
+            r"[A-Za-z0-9_-]{16,}"
+        ))
     });
     let mut label = String::with_capacity(raw.len());
     for part in raw.split_inclusive(char::is_whitespace) {
@@ -30,7 +34,7 @@ pub(super) fn redact_label(raw: &str) -> String {
     }
     match &*TOKENS {
         Ok(tokens) if tokens.is_match(&label) => {
-            tokens.replace_all(&label, "[hidden]").into_owned()
+            tokens.replace_all(&label, "$1$2[hidden]").into_owned()
         }
         Ok(_) => label,
         Err(_) => "[hidden]".into(),

@@ -2,6 +2,13 @@ use super::*;
 use serde_json::json;
 
 const NORMAL_CASES: &[&str] = &[
+    "task-update-popup-links",
+    "disk-cleanup-for-builders",
+    "risk-assessment-for-phones",
+    "ask-sk-assessment-for-phones",
+    "éghp_1234567890abcdef",
+    "9AKIA1234567890abcdef",
+    "_xoxb-1234567890abcdef",
     "fix/reader",
     "PR::fix(ui): iOS/iPad tabs",
     "Basic setup",
@@ -67,6 +74,10 @@ fn labels_shorten_home_paths_and_mask_only_prefixed_tokens() {
         ("/home/me/project/file.rs", "file.rs"),
         ("~/dir/sub/", "sub"),
         ("run (sk-1234567890abcdef) task", "run ([hidden]) task"),
+        ("key=sk-1234567890abcdef", "key=[hidden]"),
+        ("key:sk-1234567890abcdef", "key:[hidden]"),
+        ("key \"sk-1234567890abcdef\"", "key \"[hidden]\""),
+        ("key-ghp_1234567890abcdef", "key-[hidden]"),
         (
             "a=ghp_1234567890abcdef,AKIA1234567890abcdef!",
             "a=[hidden],[hidden]!",
