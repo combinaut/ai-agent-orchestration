@@ -425,11 +425,9 @@ async function edgesFollow(page: Page) {
   assert.equal(new Set(dimmed).size, 1);
   assert.notEqual(dimmed[0], light[0]);
 
+  const beforeDark = await page.evaluate(() => document.body.style.backgroundColor);
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForFunction(
-    (old) => document.body.style.backgroundColor !== old,
-    await page.evaluate(() => document.body.style.backgroundColor),
-  );
+  await page.waitForFunction((old) => document.body.style.backgroundColor !== old, beforeDark);
   const dark = await edgeColors(page);
   assert.equal(new Set(dark).size, 1);
   assert.notEqual(dark[0], dimmed[0]);

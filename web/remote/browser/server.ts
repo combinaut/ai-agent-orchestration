@@ -40,7 +40,6 @@ async function loadFiles(): Promise<Files> {
   return new Map(await Promise.all(files));
 }
 
-/** The header that the Rust server sends, read from its source. */
 async function policy(): Promise<string> {
   const found = /const CSP: &str = "([^"]+)"/.exec(await read("src/external/remote/http.rs"))?.[1];
 

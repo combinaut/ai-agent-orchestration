@@ -48,9 +48,8 @@ watch(() => tabs.length, rest, { flush: "post" });
 watch(() => active, movePill, { flush: "post" });
 
 function onDown(event: PointerEvent) {
-  slid = false;
-
   if (event.isPrimary) {
+    slid = false;
     finger = { id: event.pointerId, startX: event.clientX };
   }
 }
