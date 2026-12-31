@@ -1,5 +1,6 @@
 use crate::domain::reviews::{Error, Result};
 use std::fs::{File, TryLockError};
+use std::io::Read;
 use std::path::Path;
 
 pub(crate) struct FileLock(File);
@@ -21,6 +22,21 @@ impl Drop for FileLock {
         // Forked children can hold a copy of the file descriptor until exec.
         let _ = self.0.unlock();
     }
+}
+
+pub(crate) fn read_json(path: &Path, limit: u64) -> Option<serde_json::Value> {
+    if !path.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .ok()?
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= limit)
+        .then(|| serde_json::from_slice(&bytes).ok())
+        .flatten()
 }
 
 pub(crate) fn record(path: &Path) -> Result<String> {

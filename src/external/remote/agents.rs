@@ -51,10 +51,14 @@ impl Collector {
     }
 }
 
+fn missing_session(agent: &Value) -> bool {
+    text(&agent["agent_session"], "value").is_empty()
+}
+
 fn needs_session_enrichment(agents: &[Value]) -> bool {
     agents.iter().take(MAX_AGENTS).any(|agent| {
         matches!(text(agent, "agent"), "claude" | "codex" | "gemini" | "agy")
-            && text(&agent["agent_session"], "value").is_empty()
+            && missing_session(agent)
     })
 }
 
@@ -73,14 +77,16 @@ fn enrich_sessions(session: &Session, agents: &mut [Value]) {
         let Some(extra) = by_pane.get(text(agent, "pane_id")) else {
             continue;
         };
-        copy_if_missing(agent, extra, "agent_session");
-        copy_if_missing(agent, extra, "cwd");
-        copy_if_missing(agent, extra, "foreground_cwd");
+        if missing_session(agent) && !missing_session(extra) {
+            agent["agent_session"] = extra["agent_session"].clone();
+        }
+        copy_text_if_missing(agent, extra, "cwd");
+        copy_text_if_missing(agent, extra, "foreground_cwd");
     }
 }
 
-fn copy_if_missing(dst: &mut Value, src: &Value, key: &str) {
-    if dst[key].is_null() && !src[key].is_null() {
+fn copy_text_if_missing(dst: &mut Value, src: &Value, key: &str) {
+    if text(dst, key).is_empty() && !text(src, key).is_empty() {
         dst[key] = src[key].clone();
     }
 }
