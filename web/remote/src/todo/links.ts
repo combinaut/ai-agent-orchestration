@@ -1,4 +1,4 @@
-import { bandOf, rowsOf } from "#app/agents/words.ts";
+import { agentNamed, bandOf } from "#app/agents/words.ts";
 import { isFresh } from "#app/prs/words.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { PrItem } from "#app/types/PrItem.ts";
@@ -6,10 +6,10 @@ import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 
 /** The group colour of the owner, only when exactly one agent has that name. */
-export function bandFor(item: TodoItem, agents?: AgentsSnapshot): number | undefined {
-  const [agent, ...more] = agents ? rowsOf(agents).filter(({ name }) => name === item.owner) : [];
+export function bandFor({ owner }: { owner: string }, agents?: AgentsSnapshot): number | undefined {
+  const agent = agentNamed(owner, agents);
 
-  return agent && more.length === 0 ? bandOf(agent) : undefined;
+  return agent && bandOf(agent);
 }
 
 /** The pull request a merge asks for, only from a list that is up to date. */

@@ -86,7 +86,7 @@ async function touchTwice(page: Page) {
   const posts = countActivity(page);
   const opening = await afterOpening(page, posts);
   await scripted(page, "PRs");
-  await page.getByText("Open pull requests").waitFor();
+  await page.getByText("Ready for you").waitFor();
   assert.equal(posts(), opening);
 
   await button(page, "Agents").tap();

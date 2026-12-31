@@ -99,6 +99,13 @@ export const rowsOf = ({ coordinator, groups, others }: AgentsSnapshot): AgentRo
   ...others,
 ];
 
+/** The one agent of that name. Two of the same name are none. */
+export function agentNamed(name: string, agents?: AgentsSnapshot): AgentRow | undefined {
+  const [agent, ...more] = agents ? rowsOf(agents).filter((row) => row.name === name) : [];
+
+  return more.length === 0 ? agent : undefined;
+}
+
 export function emptyTitle(list: AgentsSnapshot, paused = false): string | undefined {
   if (rowsOf(list).length > 0 || list.omitted > 0) {
     return undefined;

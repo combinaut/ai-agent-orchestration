@@ -8,7 +8,9 @@ export const icons = {
   safety: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
   more: "M4.2 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M11.2 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M18.2 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0",
   back: "M15 4.5L7.5 12l7.5 7.5",
+  go: "M8.5 4.5L16 12l-7.5 7.5",
   cloud: "M4 4l16 16M7 18a4 4 0 0 1-.5-8M10 7a5 5 0 0 1 7.5 3.5A3.7 3.7 0 0 1 19.5 17",
+  out: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
 } as const;
 
 export type IconName = keyof typeof icons;

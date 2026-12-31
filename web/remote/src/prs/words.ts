@@ -1,6 +1,5 @@
 import { atLastUpdate } from "#app/kit/time.ts";
 import type { Sign } from "#app/kit/marks.ts";
-import type { PrGate } from "#app/types/PrGate.ts";
 import type { PrItem } from "#app/types/PrItem.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import type { PrsStatus } from "#app/types/PrsStatus.ts";
@@ -18,7 +17,7 @@ const LIVE_STATUS = {
 const STATES = {
   ChecksFailing: { label: "Checks failing", sign: "fail" },
   ChangesRequested: { label: "Changes requested", sign: "fail" },
-  UnresolvedThreads: { label: "Unresolved threads", sign: "asks" },
+  UnresolvedThreads: { label: "Comments open", sign: "asks" },
   ApprovedOldHead: { label: "Approved (old head)", sign: "asks" },
   Approved: { label: "Approved", sign: "okay" },
   InReview: { label: "In review", sign: "calm" },
@@ -32,15 +31,38 @@ export const isFresh = (list: PrsSnapshot, paused = false): boolean =>
 export const signFor = (item: PrItem, fresh: boolean): Sign =>
   fresh ? stateOf(item.state).sign : "calm";
 
-export function gateText(gate: PrGate, fresh: boolean): string {
-  if (!fresh) {
-    return "—";
+/** Approved, reviewed and defended. */
+export const isReady = ({ state, gate }: PrItem) =>
+  state.kind === "Approved" && gate.review && gate.defense;
+
+/** The rows as the screen shows them, the ready ones first. */
+export const orderedOf = ({ items }: PrsSnapshot): PrItem[] => [
+  ...items.filter(isReady),
+  ...items.filter((item) => !isReady(item)),
+];
+
+export function statusOf(item: PrItem): string {
+  if (isReady(item)) {
+    return "Ready to merge";
   }
 
-  const parts = [...(gate.review ? ["Review ✓"] : []), ...(gate.defense ? ["Defense ✓"] : [])];
+  if (item.state.kind === "ChecksFailing" && item.failures.length > 0) {
+    return item.failures.length === 1 ? "1 check failed" : `${item.failures.length} checks failed`;
+  }
 
-  return parts.length > 0 ? parts.join(" · ") : "—";
+  return stateOf(item.state).label;
 }
+
+const names = new Intl.ListFormat("en");
+
+/** What is done and what is left before the merge. */
+export const stepsOf = ({ failures, gate }: PrItem): { text: string; sign: Sign }[] => [
+  ...(failures.length > 0
+    ? [{ text: `${names.format(failures)} failed`, sign: "fail" } as const]
+    : []),
+  gate.review ? { text: "Reviewed", sign: "okay" } : { text: "Not reviewed yet", sign: "calm" },
+  gate.defense ? { text: "Defended", sign: "okay" } : { text: "Not defended yet", sign: "calm" },
+];
 
 export const gatesOf = ({ gate }: PrItem): string[] => [
   ...(gate.review ? ["Reviewed"] : []),
@@ -49,8 +71,9 @@ export const gatesOf = ({ gate }: PrItem): string[] => [
 
 export const refOf = ({ repo, number }: PrItem) => `${repo}#${number}`;
 
-export const subtitleOf = (item: PrItem) =>
-  item.owner ? `${refOf(item)} · ${item.owner}` : refOf(item);
+/** The numbers of two repositories can be the same. */
+export const hasManyRepos = ({ items }: PrsSnapshot) =>
+  new Set(items.map(({ repo }) => repo)).size > 1;
 
 export function emptyTitle(list: PrsSnapshot, paused = false): string | undefined {
   switch (list.status.kind) {

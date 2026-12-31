@@ -1,5 +1,5 @@
 import { FakeStream } from "#test/fakeStream.ts";
-import { approved, failing, full, threads } from "#test/prs/sample.ts";
+import { approved, full, threads } from "#test/prs/sample.ts";
 import { openFeed } from "#test/selection.ts";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
@@ -13,9 +13,9 @@ const open = (wide: boolean, sendInitial = true) =>
 
 test("a wide page shows the first PR, keeps the picked one and falls back when it is gone", async () => {
   const page = await open(true);
-  assert.equal(page.detail(), failing.title);
+  assert.equal(page.detail(), approved.title);
 
-  await page.pick(1);
+  await page.pick(2);
   assert.equal(page.detail(), threads.title);
 
   await page.send({ ...full, items: [approved, threads] });
@@ -32,10 +32,10 @@ test("a narrow page pushes the picked PR as a full page and closes it when the P
   const page = await open(false);
   assert.notEqual(page.push().attributes("inert"), undefined);
 
-  await page.pick(0);
+  await page.pick(1);
   assert.equal(page.push().attributes("inert"), undefined);
   assert.notEqual(page.sheet().attributes("inert"), undefined);
-  assert.match(page.push().text(), /PRs.*example\/shop#214.*lint, unit-tests/s);
+  assert.match(page.push().text(), /PR 214.*lint and unit-tests failed.*example\/shop#214/s);
 
   await page.send({ ...full, items: [threads] });
   assert.notEqual(page.push().attributes("inert"), undefined);
@@ -64,12 +64,12 @@ test("opening PRs while the stream is down shows the pause banner and drops gree
 
 test("a closed page keeps its content until it has slid out, then holds none", async () => {
   const page = await openFeed("prs", false, full);
-  await page.pick(0);
+  await page.pick(1);
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());
   await page.push().find("button.kit-push-back").trigger("click");
   assert.notEqual(page.push().attributes("inert"), undefined);
-  assert.match(page.push().text(), /PRs.*example\/shop#214.*lint, unit-tests/s);
+  assert.match(page.push().text(), /PR 214.*lint and unit-tests failed.*example\/shop#214/s);
 
   await vi.advanceTimersByTimeAsync(700);
   assert.doesNotMatch(page.push().text(), /example|lint/);

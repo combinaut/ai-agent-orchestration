@@ -403,6 +403,17 @@
     }
   }
 
+  .kit-page-docked {
+    --end: calc(100% - var(--foot) - 5rem);
+    padding-bottom: calc(var(--foot) + 5.5rem);
+    scroll-padding-block: var(--bar) calc(var(--foot) + 5.5rem);
+  }
+
+  .kit-dock {
+    @apply pointer-events-none absolute inset-x-0 bottom-0 z-10 flex px-safe-4;
+    padding-bottom: calc(var(--foot) + 0.65rem);
+  }
+
   .kit-detail {
     @apply border-l border-(--kit-line);
   }

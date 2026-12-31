@@ -1,10 +1,10 @@
 import PrsDetail from "#app/prs/PrsDetail.vue";
 import PrsList from "#app/prs/PrsList.vue";
-import { gateText, stateOf } from "#app/prs/words.ts";
-import type { PrGate } from "#app/types/PrGate.ts";
+import { stateOf, statusOf, stepsOf } from "#app/prs/words.ts";
 import type { PrItem } from "#app/types/PrItem.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import type { PrState } from "#app/types/PrState.ts";
+import { harbor } from "#test/agents/sample.ts";
 import { mountInApp } from "#test/inApp.ts";
 import { approved, empty, failing, full, threads } from "#test/prs/sample.ts";
 import assert from "node:assert/strict";
@@ -17,12 +17,12 @@ const listOf = (list: PrsSnapshot, paused = false) =>
 const detailOf = (item: PrItem, list = full, paused = false) =>
   mountInApp(() => h(PrsDetail, { list, item, paused }));
 
-test("the list shows gate words, quiet merge note, and live green mark on approved PRs", () => {
+test("the list shows status words, quiet merge note, and live green mark on approved PRs", () => {
   const list = listOf(full);
   const shown = list.text();
 
   assert.doesNotMatch(shown, /\d open|Updated/);
-  assert.match(shown, /Review ✓ · Defense ✓/);
+  assert.match(shown, /Ready to merge.*2 checks failed.*Comments open/s);
   assert.match(shown, /CI and the sweep are checked again at the merge\./);
   assert.doesNotMatch(shown, /sweep on Mac/);
   assert.doesNotMatch(shown, /Failing/);
@@ -116,9 +116,9 @@ test("the detail shows failing checks, metadata, GitHub link and update time whe
   const view = detailOf(failing);
   const link = view.find("a");
 
-  assert.match(view.text(), /example\/shop#214.*Checks failing.*Harbor.*main.*a1b2c3d4/s);
-  assert.match(view.text(), /Failing\s*lint, unit-tests/);
-  assert.match(view.text(), /Gate\s*Review ✓ · Defense ✓/);
+  assert.match(view.text(), /2 checks failed.*example\/shop#214.*Harbor.*main.*a1b2c3d4/s);
+  assert.match(view.text(), /lint and unit-tests failed/);
+  assert.match(view.text(), /Reviewed.*Defended/s);
   assert.match(view.text(), /Updated/);
   assert.equal(link.attributes("href"), failing.url);
   assert.equal(link.attributes("rel"), "noopener noreferrer");
@@ -149,7 +149,7 @@ test("hostile text in every field stays text", () => {
 const STATES: [PrState["kind"], string, string][] = [
   ["ChecksFailing", "Checks failing", "fail"],
   ["ChangesRequested", "Changes requested", "fail"],
-  ["UnresolvedThreads", "Unresolved threads", "asks"],
+  ["UnresolvedThreads", "Comments open", "asks"],
   ["ApprovedOldHead", "Approved (old head)", "asks"],
   ["Approved", "Approved", "okay"],
   ["InReview", "In review", "calm"],
@@ -159,14 +159,63 @@ test.each(STATES)("state %s reads %s with sign %s", (kind, label, sign) => {
   assert.deepEqual(stateOf({ kind }), { label, sign });
 });
 
-const GATES: [PrGate, boolean, string][] = [
-  [{ review: true, defense: true }, true, "Review ✓ · Defense ✓"],
-  [{ review: true, defense: false }, true, "Review ✓"],
-  [{ review: false, defense: true }, true, "Defense ✓"],
-  [{ review: false, defense: false }, true, "—"],
-  [{ review: true, defense: true }, false, "—"],
+const STATUS: [PrItem, string, string[]][] = [
+  [approved, "Ready to merge", ["Reviewed", "Defended"]],
+  [
+    { ...approved, gate: { review: true, defense: false } },
+    "Approved",
+    ["Reviewed", "Not defended yet"],
+  ],
+  [failing, "2 checks failed", ["lint and unit-tests failed", "Reviewed", "Defended"]],
+  [{ ...failing, failures: [] }, "Checks failing", ["Reviewed", "Defended"]],
+  [threads, "Comments open", ["Reviewed", "Not defended yet"]],
 ];
 
-test.each(GATES)("gate %o when fresh=%s reads %s", (gate, fresh, text) => {
-  assert.equal(gateText(gate, fresh), text);
+test.each(STATUS)("the status of %o reads %s, then %o", (item, status, steps) => {
+  assert.equal(statusOf(item), status);
+  assert.deepEqual(
+    stepsOf(item).map(({ text }) => text),
+    steps,
+  );
+});
+
+test("ready pull requests stand first, under a heading of their own", () => {
+  const headings = listOf(full).findAll("h2");
+  const rows = listOf(full).findAll(".kit-row button");
+
+  assert.deepEqual(
+    headings.map((heading) => heading.text()),
+    ["Ready for you", "In work"],
+  );
+  assert.match(rows[0]?.text() ?? "", /Trim stale cache.*Ready to merge.*216/s);
+  assert.doesNotMatch(listOf({ ...full, items: [failing] }).text(), /Ready for you/);
+});
+
+test("rows name the repository only when there are several", () => {
+  const other = { ...threads, repo: "example/docs" };
+
+  assert.doesNotMatch(listOf(full).text(), /example\/shop/);
+  assert.match(
+    listOf({ ...full, items: [failing, other] }).text(),
+    /example\/shop.*example\/docs/s,
+  );
+});
+
+test("the page links to its agent only when one agent has that name", async () => {
+  const picked: string[] = [];
+  const view = mountInApp(() =>
+    h(PrsDetail, {
+      list: full,
+      item: failing,
+      agent: harbor,
+      onAgent: (id: string) => picked.push(id),
+    }),
+  );
+
+  await view.find(".agent-row button").trigger("click");
+  assert.deepEqual(picked, [harbor.id]);
+
+  const alone = detailOf(failing);
+  assert.equal(alone.find(".agent-row").exists(), false);
+  assert.match(alone.text(), /Agent\s*Harbor/);
 });

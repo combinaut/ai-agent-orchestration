@@ -119,7 +119,7 @@ const SCREENS: ScreenCheck[] = [
   {
     tab: "PRs",
     push: true,
-    ready: "Open pull requests",
+    ready: "Ready for you",
     row: /Keep the theme/,
     detail: "Open on GitHub",
   },

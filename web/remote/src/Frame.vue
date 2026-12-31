@@ -4,6 +4,7 @@ import AgentsDetail from "#app/agents/AgentsDetail.vue";
 import AgentsList from "#app/agents/AgentsList.vue";
 import AiIcon from "#app/agents/AiIcon.vue";
 import {
+  agentNamed,
   aiText,
   bandOf as agentBandOf,
   emptyTitle as agentsEmptyTitle,
@@ -18,6 +19,7 @@ import KitSheet from "#app/kit/KitSheet.vue";
 import KitSplit from "#app/kit/KitSplit.vue";
 import KitTabs from "#app/kit/KitTabs.vue";
 import type { Places } from "#app/kit/places.ts";
+import { isStale as isAgentsStale } from "#app/kit/source.ts";
 import { useLeaving } from "#app/kit/useLeaving.ts";
 import { useSelection } from "#app/kit/useSelection.ts";
 import { useWide } from "#app/kit/useWide.ts";
@@ -32,7 +34,8 @@ import MoreList from "#app/more/MoreList.vue";
 import { machineProblem, safetyProblem } from "#app/more/words.ts";
 import PrsDetail from "#app/prs/PrsDetail.vue";
 import PrsList from "#app/prs/PrsList.vue";
-import { emptyTitle as prsEmptyTitle, refOf as prRefOf } from "#app/prs/words.ts";
+import PrsLink from "#app/prs/PrsLink.vue";
+import { emptyTitle as prsEmptyTitle, orderedOf as prsOrderedOf } from "#app/prs/words.ts";
 import SafetyDetail from "#app/safety/SafetyDetail.vue";
 import SafetyList from "#app/safety/SafetyList.vue";
 import { useSafety } from "#app/safety/useSafety.ts";
@@ -167,7 +170,7 @@ watch(wide, (isWide) => {
 
 const todoPick = useSelection(() => (todo.value ? orderedOf(todo.value) : []));
 const agentPick = useSelection(() => (agents.value ? agentRowsOf(agents.value) : []));
-const prPick = useSelection(() => prs.value?.items ?? []);
+const prPick = useSelection(() => (prs.value ? prsOrderedOf(prs.value) : []));
 const machinePick = useSelection(() => (machine.value ? machineItemsOf(machine.value) : []));
 const safetyPick = useSelection(() => safetyItemsOf(safety.state.value));
 /** On a phone these items open in a sheet, all others on a page. */
@@ -228,6 +231,14 @@ const leavingView = useLeaving(() => (active.value === activeTab.value ? undefin
 const pushedView = computed(() => (activeTab.value === "more" ? leavingView.value : undefined));
 const leavingAgent = useLeaving(() => agentPick.picked.value);
 const leavingPr = useLeaving(() => prPick.picked.value);
+/** The pull request on the page, or beside the list. */
+const openPr = computed(() => (wide.value ? prPick.pickedOrFirst.value : leavingPr.value));
+const openPrAgent = computed(() => openPr.value && agentNamed(openPr.value.owner, agents.value));
+const agentsStale = computed(
+  () =>
+    live.pauses.agents.value !== undefined ||
+    (agents.value !== undefined && isAgentsStale(agents.value)),
+);
 const pushedAgent = computed(() => (active.value === "agents" ? leavingAgent.value : undefined));
 const pushedPr = computed(() => (active.value === "prs" ? leavingPr.value : undefined));
 const pushTitle = computed(() => {
@@ -239,7 +250,7 @@ const pushTitle = computed(() => {
     return pushedAgent.value.name;
   }
 
-  return pushedPr.value ? prRefOf(pushedPr.value) : "";
+  return pushedPr.value ? `PR ${pushedPr.value.number}` : "";
 });
 const pushName = computed(
   () => `${active.value}/${(pushedAgent.value ?? pushedPr.value)?.id ?? ""}`,
@@ -371,6 +382,7 @@ async function pickTab(next: View) {
                 <prs-list
                   v-if="prs"
                   :list="prs"
+                  :agents="agents"
                   :selected="wide ? prPick.pickedOrFirst.value?.id : undefined"
                   :paused="pause !== undefined"
                   @pick="prPick.pick"
@@ -431,9 +443,15 @@ async function pickTab(next: View) {
                 v-else-if="pushedPr && prs"
                 :list="prs"
                 :item="pushedPr"
+                :agent="openPrAgent"
+                :agent-stale="agentsStale"
                 :paused="pause !== undefined"
                 in-push
+                @agent="openAgent"
               />
+              <template v-if="pushedPr" #dock>
+                <prs-link :url="pushedPr.url" />
+              </template>
             </kit-push>
           </template>
           <template #tabs>
@@ -482,8 +500,11 @@ async function pickTab(next: View) {
             >
               <prs-detail
                 :list="prs"
-                :item="prPick.pickedOrFirst.value"
+                :item="openPr"
+                :agent="openPrAgent"
+                :agent-stale="agentsStale"
                 :paused="pause !== undefined"
+                @agent="openAgent"
               />
             </kit-detail>
             <kit-detail

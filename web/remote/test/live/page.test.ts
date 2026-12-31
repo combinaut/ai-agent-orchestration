@@ -38,12 +38,12 @@ test("old gate marks stay hidden while a new stream has sent only another screen
   const { app, newest } = await openApp({ [CHECK]: [signedIn(), signedIn()] });
   newest().send("prs", fullPrs);
   await flushPromises();
-  assert.match(app.text(), /Review ✓/);
+  assert.equal(app.find(".kit-mark-okay").exists(), true);
 
   await reconnect(newest);
   newest().send("todo", list);
   await flushPromises();
-  assert.doesNotMatch(app.text(), /✓/);
+  assert.equal(app.find(".kit-mark-okay").exists(), false);
   assert.match(app.text(), /Connecting…/);
 });
 
@@ -67,7 +67,7 @@ test("the To do badge waits for its own feed, also beside a fresh screen", async
   await reconnect(newest);
   newest().send("prs", fullPrs);
   await flushPromises();
-  assert.match(app.text(), /Review ✓/);
+  assert.equal(app.find(".kit-mark-okay").exists(), true);
   assert.equal(badge(), false);
 
   newest().send("todo", list);
@@ -134,7 +134,7 @@ async function openPrDetail(answers: Reply[], secondsLeft?: number) {
   await flushPromises();
   await app.find(".kit-row button").trigger("click");
   await flushPromises();
-  assert.match(app.text(), /✓/);
+  assert.equal(app.find(".kit-mark-okay").exists(), true);
   assert.match(app.find("nav button").text(), /99\+/);
   const focused = document.activeElement;
   assert.equal(focused?.tagName, "H2");
@@ -148,7 +148,7 @@ async function openPrDetail(answers: Reply[], secondsLeft?: number) {
       detail: page.exists() && page.attributes("inert") === undefined,
       focus: document.activeElement === focused,
       mark: page.exists() && /Showing data from/.test(page.text()),
-      checks: app.text().includes("✓"),
+      checks: app.find(".kit-mark-okay").exists(),
       badge: /99\+/.test(app.text()),
       signIn: app.text().includes("Sign in"),
     };
@@ -193,7 +193,7 @@ test("a return in time keeps rows, detail and focus, marked until new data", asy
 
   newest().send("prs", fullPrs);
   await flushPromises();
-  assert.match(app.text(), /✓/);
+  assert.equal(app.find(".kit-mark-okay").exists(), true);
   assert.equal(app.find("nav button").text(), "To do");
   newest().send("todo", list);
   await flushPromises();
@@ -328,7 +328,7 @@ test("two quick hops end with one open stream and fresh data", async () => {
   assert.deepEqual(look(), OLD);
   newest().send("prs", fullPrs);
   await flushPromises();
-  assert.match(app.text(), /✓/);
+  assert.equal(app.find(".kit-mark-okay").exists(), true);
 });
 
 test("a page from the back cache after a lock-out holds no rows", async () => {
