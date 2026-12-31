@@ -54,7 +54,7 @@ function longSnapshots(now: number) {
   }));
   const [loneWorker, ...others] = fullAgents.others;
   const worker = fullAgents.groups[0]?.workers[0];
-  const named = { ...worker, id: loneWorker?.id, owner_name: LONG_OWNER };
+  const named = { ...worker, id: loneWorker?.id, owner_name: LONG_OWNER, task: long(96) };
 
   return {
     todo: {

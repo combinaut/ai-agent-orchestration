@@ -15,6 +15,7 @@ export const coord: AgentRow = {
 export const harbor: AgentRow = {
   id: "arch-1",
   name: "Harbor",
+  task: "Reviewing the release plan",
   role: { kind: "Architect" },
   owner_name: null,
   state: { kind: "Working" },
@@ -26,6 +27,7 @@ export const harbor: AgentRow = {
 export const tide: AgentRow = {
   id: "work-1",
   name: "tide",
+  task: "Building the date picker",
   role: { kind: "Worker" },
   owner_name: "Harbor",
   state: { kind: "Waiting" },

@@ -15,6 +15,7 @@ fn sample_snapshot(name: &str, now_utc: u64) -> AgentsSnapshot {
         coordinator: Some(AgentRow {
             id: "a0".into(),
             name: name.into(),
+            task: None,
             role: Role::Coordinator,
             owner_name: None,
             state: AgentState::Working,

@@ -4,6 +4,8 @@ pub(crate) use names::{Names, Owners};
 mod project;
 mod redact;
 use redact::redact_label;
+mod task;
+pub(super) use task::clean_task;
 mod types;
 
 use crate::domain::agents::{Groups, Snapshot};
@@ -30,6 +32,9 @@ pub(crate) enum SourceStatus {
 pub(crate) struct AgentRow {
     pub id: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub task: Option<String>,
     pub role: Role,
     pub owner_name: Option<String>,
     pub state: AgentState,

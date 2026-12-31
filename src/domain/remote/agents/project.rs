@@ -65,7 +65,7 @@ impl<'a> Collector<'a> {
         let role = role_for(agent, owner, is_coord, lookup);
         let band = band_for(inputs.groups, owner, is_coord, is_group);
         let id = stable_id(agent, seen);
-        let row = make_row(id, agent, names, inputs, role, band);
+        let row = make_row(id, agent, names, inputs, role, band, lookup);
         self.push(row, owner, is_coord, is_group);
     }
 
@@ -169,6 +169,7 @@ fn make_row(
     inputs: &Inputs<'_>,
     role: Role,
     band: u8,
+    lookup: &Lookup,
 ) -> AgentRow {
     let model = inputs
         .models
@@ -176,9 +177,11 @@ fn make_row(
         .map(|m| sanitize(m, MAX_MODEL))
         .filter(|m| !m.is_empty());
     let identity = names.panes.get(text(agent, "pane_id"));
+    let name = identity.map_or("Agent", |(name, _)| name.as_str());
     AgentRow {
         id,
-        name: identity.map_or_else(|| "Agent".into(), |(name, _)| name.clone()),
+        name: name.into(),
+        task: super::task::line(agent, role, name, lookup),
         role,
         owner_name: identity
             .and_then(|(_, owner)| names.owners.get(owner))

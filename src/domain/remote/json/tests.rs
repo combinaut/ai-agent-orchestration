@@ -124,21 +124,27 @@ fn todo_counts_dropped_rows_across_sections() {
     assert_eq!(view["questions"][0]["kind"]["data"]["queued"], true);
 }
 
-#[test]
-fn agent_cap_keeps_group_order_and_only_visible_names() {
-    let mut snapshot = agents::unavailable(1);
-    snapshot.status = agents::SourceStatus::Live;
-    let row = AgentRow {
+fn architect() -> AgentRow {
+    AgentRow {
         id: "a".into(),
         name: format!("<x>{}", "🦀".repeat(61)),
+        task: Some("/home/hidden/task".into()),
         role: Role::Architect,
         owner_name: Some("private".into()),
         state: AgentState::Unknown,
         family: AiFamily::Unknown,
         model: Some("/home/hidden/model".into()),
         band: 0,
-    };
+    }
+}
+
+#[test]
+fn agent_cap_keeps_group_order_and_only_visible_names() {
+    let mut snapshot = agents::unavailable(1);
+    snapshot.status = agents::SourceStatus::Live;
+    let row = architect();
     let worker = AgentRow {
+        task: Some("🦀".repeat(100)),
         role: Role::Worker,
         owner_name: Some("🦀".repeat(64)),
         model: Some("🦀".repeat(48)),
@@ -158,6 +164,8 @@ fn agent_cap_keeps_group_order_and_only_visible_names() {
     assert_eq!(first["name"], row.name);
     assert_eq!(first["state"]["kind"], "Unknown");
     assert_eq!(first["model"], "model");
+    assert_eq!(first["task"], "task");
+    assert_eq!(group["workers"][0]["task"], format!("{}…", "🦀".repeat(95)));
     assert!(first["owner_name"].is_null());
 }
 
