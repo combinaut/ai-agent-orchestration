@@ -10,7 +10,7 @@ use std::{
 };
 
 #[derive(Deserialize)]
-pub(super) struct Pane {
+pub(super) struct AgentRow {
     pub pane_id: String,
     #[serde(default)]
     pub name: String,
@@ -22,7 +22,7 @@ pub(super) struct Pane {
 
 #[derive(Deserialize)]
 struct Waiting {
-    row: Pane,
+    row: AgentRow,
     stage: u64,
     since: u64,
     owner: String,
@@ -43,7 +43,7 @@ struct Idle {
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Before {
-    present: BTreeMap<String, Pane>,
+    present: BTreeMap<String, AgentRow>,
     waiting: BTreeMap<String, Waiting>,
     bad: BTreeMap<String, Bad>,
     architect_idle: BTreeMap<String, Idle>,
@@ -84,7 +84,7 @@ fn build(before: Before, now: u64) -> io::Result<Alerts> {
     }
     for (pane, idle) in before.architect_idle {
         if idle.fired {
-            add(&pane, StuckReason::ArchitectIdle, Some(idle.since))
+            add(&pane, StuckReason::ArchitectIdle, Some(idle.since));
         }
     }
     for bad in before.bad.values() {
@@ -123,7 +123,7 @@ fn item(pane: &str, name: &str, owner: &str, reason: StuckReason) -> StuckInput 
 }
 
 pub(super) fn collect(
-    panes: Option<&Vec<Pane>>,
+    panes: Option<&Vec<AgentRow>>,
     alerts: Option<&Alerts>,
     mut seen: HashSet<String>,
 ) -> Vec<StuckInput> {

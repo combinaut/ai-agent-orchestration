@@ -70,7 +70,7 @@ fn run_agents(
         }),
         stream_max,
         test,
-    )
+    );
 }
 
 fn run_multi(

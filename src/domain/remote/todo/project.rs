@@ -21,7 +21,7 @@ pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
             &mut questions
         };
         if list.len() < MAX_TODO_ITEMS {
-            list.push(item)
+            list.push(item);
         }
     }
     let mut stuck: Vec<TodoItem> = inputs
@@ -32,7 +32,6 @@ pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
         .collect();
     questions.truncate(MAX_TODO_ITEMS - merges.len());
     stuck.truncate(MAX_TODO_ITEMS - merges.len() - questions.len());
-    let omitted = total.saturating_sub(MAX_TODO_ITEMS);
     TodoSnapshot {
         rev: 0,
         captured_utc: inputs.now_utc,
@@ -43,7 +42,7 @@ pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
         questions,
         stuck,
         snoozed: inputs.snoozed,
-        omitted,
+        omitted: total.saturating_sub(MAX_TODO_ITEMS),
     }
 }
 

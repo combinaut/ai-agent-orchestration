@@ -103,7 +103,7 @@ fn damaged_sources_are_named_and_recover_independently() {
     let workers = paths.orch.state("watchers");
     let questions = paths.orch.state("questions");
     for dir in [&files.queue, &workers, &questions] {
-        fs::create_dir_all(dir).unwrap()
+        fs::create_dir_all(dir).unwrap();
     }
     let agent = json!({"agent":"claude","pane_id":"p0","name":"Runner","agent_status":"error"});
     let mut cache = Readings::default();

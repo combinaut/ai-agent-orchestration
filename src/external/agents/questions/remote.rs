@@ -32,7 +32,7 @@ pub(crate) fn read(paths: &Paths, agent: &Value) -> io::Result<Vec<String>> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Session {
+struct LiveSession {
     session_id: String,
     proc_start: Option<Value>,
     started_at: Option<Value>,
@@ -54,7 +54,7 @@ impl Record {
         }
         let path = paths.claude.sessions().join(format!("{}.json", self.pid));
         let data = read_bounded(&path, 65536)?.ok_or_else(invalid)?;
-        let live: Session = serde_json::from_slice(&data)?;
+        let live: LiveSession = serde_json::from_slice(&data)?;
         let mark = live.proc_start.or(live.started_at).ok_or_else(invalid)?;
         Ok(live.session_id == self.session && mark == self.mark)
     }

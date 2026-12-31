@@ -113,7 +113,7 @@ impl AgentsHub {
         let _ = thread::Builder::new()
             .name("remote-hub".into())
             .spawn(move || {
-                producer::run(&worker, &mut source, &render_agents, &render_todo, &clock)
+                producer::run(&worker, &mut source, &render_agents, &render_todo, &clock);
             });
         Self { shared }
     }

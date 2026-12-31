@@ -71,7 +71,7 @@ pub(super) struct Readings {
 
 #[derive(Default)]
 struct Roster {
-    agents: Reading<Vec<stuck::Pane>>,
+    agents: Reading<Vec<stuck::AgentRow>>,
     questions: Reading<Vec<(String, Row)>>,
     workers: Reading<BTreeMap<String, StuckInput>>,
 }
@@ -127,9 +127,7 @@ impl Roster {
         failures: &mut Vec<(&'static str, u64)>,
         mut open: Vec<Row>,
     ) -> (Vec<StuckInput>, Vec<Row>) {
-        let (panes, questions) = live
-            .map(|l| (Some(l.panes), l.questions))
-            .unwrap_or_default();
+        let (panes, questions) = live.map_or((None, None), |l| (Some(l.panes), l.questions));
         let agents = self.agents.update(panes, "Herdr", now, failures);
         let questions = self
             .questions
@@ -149,7 +147,7 @@ fn merge_queue(open: &mut Vec<Row>, queue: Option<&Vec<Row>>) -> HashSet<String>
     for row in queue.into_iter().flatten() {
         let key = wait_key(row);
         if seen.insert(key.clone()) {
-            open.push(row.clone())
+            open.push(row.clone());
         }
         queued.insert(key);
     }

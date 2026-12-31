@@ -1,4 +1,4 @@
-use super::{HashSet, Paths, Row, stuck::Pane};
+use super::{HashSet, Paths, Row, stuck::AgentRow};
 use crate::{
     domain::{agents::text, todo::follow::PANE},
     external::{agents::questions, status_file},
@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 pub(in crate::external::remote) struct Live {
-    pub(super) panes: Vec<Pane>,
+    pub(super) panes: Vec<AgentRow>,
     pub(super) questions: Option<Vec<(String, Row)>>,
 }
 
@@ -20,7 +20,7 @@ impl Live {
         let mut complete = true;
         let mut panes = Vec::new();
         for agent in agents {
-            let pane = Pane::deserialize(&*agent).map_err(|e| e.to_string())?;
+            let pane = AgentRow::deserialize(&*agent).map_err(|e| e.to_string())?;
             match questions::remote::read(paths, agent) {
                 Ok(list) if !list.is_empty() => {
                     agent["agent_status"] = "blocked".into();
@@ -39,7 +39,7 @@ impl Live {
     }
 }
 
-fn question(pane: &Pane, workspace: &str, question: &str) -> (String, Row) {
+fn question(pane: &AgentRow, workspace: &str, question: &str) -> (String, Row) {
     let label = if pane.name.is_empty() {
         &pane.pane_id
     } else {
@@ -65,7 +65,7 @@ fn question(pane: &Pane, workspace: &str, question: &str) -> (String, Row) {
 pub(super) fn merge(
     open: &mut Vec<Row>,
     questions: Option<&Vec<(String, Row)>>,
-    agents: Option<&Vec<Pane>>,
+    agents: Option<&Vec<AgentRow>>,
 ) -> HashSet<String> {
     let panes: HashSet<_> = agents.into_iter().flatten().map(|p| &p.pane_id).collect();
     let mut seen = HashSet::new();
@@ -76,7 +76,7 @@ pub(super) fn merge(
         }
         seen.insert(pane.clone());
         if ids.insert(row.id.clone()) {
-            open.push(row.clone())
+            open.push(row.clone());
         }
     }
     seen
