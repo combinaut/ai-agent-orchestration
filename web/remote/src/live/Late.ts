@@ -1,0 +1,26 @@
+import { ref } from "vue";
+
+const LATE_AFTER_MS = 1_000;
+
+/** Turns on when a wait in view lasts long enough to be worth a word. */
+export class Late {
+  readonly isOn = ref(false);
+  private timer?: ReturnType<typeof setTimeout>;
+
+  wait() {
+    this.timer ??= setTimeout(() => {
+      this.isOn.value = true;
+    }, LATE_AFTER_MS);
+  }
+
+  /** The page is out of view. */
+  hold() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  end() {
+    this.hold();
+    this.isOn.value = false;
+  }
+}

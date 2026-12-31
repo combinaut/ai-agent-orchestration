@@ -1,0 +1,26 @@
+<script setup lang="ts">
+import KitTime from "#app/kit/KitTime.vue";
+import type { PrsStatus } from "#app/types/PrsStatus.ts";
+
+/** The faults of a source. `failures` names single parts that cannot be read. */
+defineProps<{
+  name: string;
+  status: PrsStatus;
+  failures?: readonly [string, number][];
+}>();
+</script>
+
+<template>
+  <p v-if="status.kind === 'Stale'" class="kit-note" role="status">
+    {{ name }} unreachable — last updated
+    <kit-time :utc="status.data.last_ok_utc" />
+  </p>
+  <p v-else-if="status.kind === 'Unavailable'" class="kit-note" role="status">
+    {{ name }} unavailable since
+    <kit-time :utc="status.data.since_utc" />
+  </p>
+  <p v-for="[part, since] in failures" :key="part" class="kit-note" role="status">
+    {{ part }} unavailable since
+    <kit-time :utc="since" />
+  </p>
+</template>
