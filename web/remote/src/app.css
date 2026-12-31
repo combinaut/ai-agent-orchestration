@@ -2,4 +2,5 @@
 @import "konsta/vue/theme.css";
 @import "./kit/kit.css";
 @import "./agents/agents.css";
+@import "./machine/machine.css";
 @custom-variant dark (@media (prefers-color-scheme: dark));

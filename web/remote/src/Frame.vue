@@ -12,6 +12,9 @@ import { useSelection } from "#app/kit/useSelection.ts";
 import { useWide } from "#app/kit/useWide.ts";
 import type { Live } from "#app/live/Live.ts";
 import LivePause from "#app/live/LivePause.vue";
+import MachineDetail from "#app/machine/MachineDetail.vue";
+import MachineList from "#app/machine/MachineList.vue";
+import { emptyTitle as machineEmptyTitle, itemsOf as machineItemsOf } from "#app/machine/words.ts";
 import PrsDetail from "#app/prs/PrsDetail.vue";
 import PrsList from "#app/prs/PrsList.vue";
 import { emptyTitle as prsEmptyTitle } from "#app/prs/words.ts";
@@ -24,7 +27,7 @@ import { computed, ref } from "vue";
 
 const { session, live } = defineProps<{ session: Session; live: Live }>();
 const { pause } = live;
-const { todo, agents, prs } = live.data;
+const { todo, agents, prs, machine } = live.data;
 
 const TABS = [
   { name: "todo", label: "To do", icon: "todo" },
@@ -54,27 +57,27 @@ const agentPick = useSelection(() =>
   active.value === "agents" && agents.value ? agentRowsOf(agents.value) : [],
 );
 const prPick = useSelection(() => (active.value === "prs" && prs.value ? prs.value.items : []));
+const machinePick = useSelection(() =>
+  active.value === "machine" && machine.value ? machineItemsOf(machine.value) : [],
+);
 
 const sheetTitle = computed(() => {
-  if (active.value === "todo") {
-    return todoPick.picked.value?.title;
-  }
+  const titles = {
+    todo: todoPick.picked.value?.title,
+    agents: agentPick.picked.value?.name,
+    prs: prPick.picked.value?.title,
+    machine: machinePick.picked.value?.title,
+    safety: undefined,
+  };
 
-  if (active.value === "agents") {
-    return agentPick.picked.value?.name;
-  }
-
-  if (active.value === "prs") {
-    return prPick.picked.value?.title;
-  }
-
-  return undefined;
+  return titles[active.value];
 });
 
 function closeSheet() {
   todoPick.pick();
   agentPick.pick();
   prPick.pick();
+  machinePick.pick();
 }
 </script>
 
@@ -118,6 +121,15 @@ function closeSheet() {
                   @pick="prPick.pick"
                 />
               </template>
+              <template v-else-if="active === 'machine'">
+                <machine-list
+                  v-if="machine"
+                  :list="machine"
+                  :selected="wide ? machinePick.pickedOrFirst.value?.id : undefined"
+                  :paused="pause !== undefined"
+                  @pick="machinePick.pick"
+                />
+              </template>
               <kit-empty v-else title="This screen is not here yet" />
             </kit-screen>
           </template>
@@ -157,6 +169,18 @@ function closeSheet() {
                 :paused="pause !== undefined"
               />
             </kit-detail>
+            <kit-detail
+              v-else-if="active === 'machine' && machine"
+              :title="
+                machinePick.pickedOrFirst.value?.title ?? machineEmptyTitle(machine) ?? 'This Mac'
+              "
+            >
+              <machine-detail
+                :list="machine"
+                :item="machinePick.pickedOrFirst.value"
+                :paused="pause !== undefined"
+              />
+            </kit-detail>
           </template>
         </kit-split>
       </template>
@@ -176,6 +200,12 @@ function closeSheet() {
         v-else-if="active === 'prs' && prs && prPick.picked.value"
         :list="prs"
         :item="prPick.picked.value"
+        :paused="pause !== undefined"
+      />
+      <machine-detail
+        v-else-if="active === 'machine' && machine && machinePick.picked.value"
+        :list="machine"
+        :item="machinePick.picked.value"
         :paused="pause !== undefined"
       />
     </kit-sheet>
