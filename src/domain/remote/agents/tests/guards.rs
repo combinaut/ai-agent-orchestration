@@ -1,0 +1,102 @@
+use super::*;
+use crate::domain::agents::COORDINATOR_BAND;
+use serde_json::json;
+
+#[test]
+fn stable_pane_keys_survive_sibling_removal_without_leaking_pane_id() {
+    let models = HashMap::from([
+        ("pane-twin-1".into(), "model-3".into()),
+        ("pane-twin-2".into(), "model-4".into()),
+    ]);
+    let snap1 = snapshot_of(json!({
+        "workspaces": [
+            {"workspace_id": "w-a", "label": "Harbor"},
+            {"workspace_id": "w-1", "label": "t1", "tokens": {"owner": "w-a"}},
+            {"workspace_id": "w-2", "label": "t2", "tokens": {"owner": "w-a"}}
+        ],
+        "panes": [{"workspace_id": "w-a", "pane_id": "p-a", "tokens": {"role": "architect"}}],
+        "agents": [
+            {"workspace_id": "w-a", "pane_id": "p-a", "name": "Harbor", "agent": "claude", "agent_status": "working", "tokens": {"role": "architect"}},
+            {"workspace_id": "w-1", "pane_id": "pane-twin-1", "name": "Twin", "agent": "claude", "agent_status": "working", "tokens": {}},
+            {"workspace_id": "w-2", "pane_id": "pane-twin-2", "name": "Twin", "agent": "claude", "agent_status": "working", "tokens": {}}
+        ]
+    }));
+    let groups1 = Groups::resolve(&snap1, Groups::default());
+    let before = project(&snap1, &groups1, &models, &HashSet::new(), 100, false);
+    let w1 = &before.groups[0].workers[0];
+    let w2 = &before.groups[0].workers[1];
+    assert_ne!(w1.id, w2.id);
+    assert!(!w2.id.contains("pane-twin-2"));
+
+    let snap2 = snapshot_of(json!({
+        "workspaces": [
+            {"workspace_id": "w-a", "label": "Harbor"},
+            {"workspace_id": "w-2", "label": "t2", "tokens": {"owner": "w-a"}}
+        ],
+        "panes": [{"workspace_id": "w-a", "pane_id": "p-a", "tokens": {"role": "architect"}}],
+        "agents": [
+            {"workspace_id": "w-a", "pane_id": "p-a", "name": "Harbor", "agent": "claude", "agent_status": "working", "tokens": {"role": "architect"}},
+            {"workspace_id": "w-2", "pane_id": "pane-twin-2", "name": "Twin", "agent": "claude", "agent_status": "working", "tokens": {}}
+        ]
+    }));
+    let groups2 = Groups::resolve(&snap2, Groups::default());
+    let after = project(&snap2, &groups2, &models, &HashSet::new(), 100, false);
+    assert_eq!(after.groups[0].workers[0].id, w2.id);
+    assert_eq!(after.groups[0].workers[0].model_text(), "model-4");
+}
+
+#[test]
+fn pinned_worker_cannot_displace_coordinator() {
+    let data = snapshot_of(json!({
+        "workspaces": [{"workspace_id": "w-coord", "label": "Coordinator"}],
+        "panes": [
+            {"workspace_id": "w-coord", "pane_id": "p-worker", "tokens": {"role": "worker"}},
+            {"workspace_id": "w-coord", "pane_id": "p-coord", "tokens": {"role": "coordinator"}}
+        ],
+        "agents": [
+            {"workspace_id": "w-coord", "pane_id": "p-worker", "name": "helper", "agent": "codex", "agent_status": "working", "tokens": {"role": "worker"}},
+            {"workspace_id": "w-coord", "pane_id": "p-coord", "name": "Coordinator", "agent": "claude", "agent_status": "working", "tokens": {"role": "coordinator"}}
+        ]
+    }));
+    let groups = Groups::resolve(&data, Groups::default());
+    let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false);
+    let coord = snap.coordinator.as_ref().unwrap();
+    assert_eq!(coord.name, "Coordinator");
+    assert_eq!(coord.role, Role::Coordinator);
+    assert_eq!(coord.band, u8::try_from(COORDINATOR_BAND).unwrap());
+    assert_eq!(snap.others.len(), 1);
+    assert_eq!(snap.others[0].name, "helper");
+    assert_eq!(snap.others[0].role, Role::Worker);
+    assert_eq!(snap.others[0].band, ORPHAN_BAND);
+    let coord_count = snap
+        .all_rows()
+        .filter(|r| r.role == Role::Coordinator)
+        .count();
+    assert_eq!(coord_count, 1);
+}
+
+#[test]
+fn paths_and_private_text_stay_out_of_remote_labels() {
+    let data = snapshot_of(json!({
+        "workspaces": [
+            {"workspace_id": "w1", "label": "/Users/Fixture/Documents/Example"},
+            {"workspace_id": "w2", "label": "Harbor"},
+            {"workspace_id": "w3", "label": "Harbor"},
+            {"workspace_id": "w4", "label": "Safe"}
+        ],
+        "panes": [],
+        "agents": [
+            {"workspace_id": "w1", "pane_id": "p1", "name": "/Users/Fixture/Documents/Example", "agent": "claude", "agent_status": "working", "tokens": {}},
+            {"workspace_id": "w2", "pane_id": "p2", "name": "tide-fix", "terminal_title": "/Users/me/secret", "agent": "codex", "agent_status": "working", "tokens": {}},
+            {"workspace_id": "w3", "pane_id": "p3", "name": "API_KEY=ghp_1234567890", "agent": "claude", "agent_status": "working", "tokens": {}},
+            {"workspace_id": "w4", "pane_id": "p4", "name": "A&B <row>", "agent": "claude", "agent_status": "working", "tokens": {}}
+        ]
+    }));
+    let groups = Groups::resolve(&data, Groups::default());
+    let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false);
+    assert_eq!(snap.others[0].name, "Claude");
+    assert!(!snap.others[0].name.contains("Fixture"));
+    assert_eq!(snap.others[1].name, "tide-fix");
+    assert_eq!(snap.others[2].name, "Harbor");
+    assert_eq!(snap.others[3].name, "A&B <row>");
+}

@@ -1,3 +1,5 @@
+mod guards;
+
 use super::*;
 use crate::domain::agents::COORDINATOR_BAND;
 use serde_json::json;
@@ -13,8 +15,8 @@ fn sanitize_marks_controls_bidi_and_caps_length() {
         "a\u{fffd}[31mb\u{fffd}\u{fffd}c\u{fffd}d"
     );
     assert_eq!(
-        sanitize("hi\u{202e}evil\u{200b}ok", 64),
-        "hi\u{fffd}evil\u{fffd}ok"
+        sanitize("hi\u{061c}\u{202e}evil\u{200b}ok", 64),
+        "hi\u{fffd}\u{fffd}evil\u{fffd}ok"
     );
     let capped = sanitize(&"x".repeat(100), MAX_NAME);
     assert_eq!(capped.chars().count(), MAX_NAME);

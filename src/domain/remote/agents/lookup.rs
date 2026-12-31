@@ -44,22 +44,81 @@ impl<'a> Lookup<'a> {
             .spaces
             .get(ws)
             .copied()
-            .filter(|v| *v != ws)
+            .filter(|v| *v != ws && is_safe_label(v))
             .unwrap_or(&fallback);
+        let safe_tab = safe_text(self.tabs.get(text(agent, "tab_id")).copied());
+        let safe_pane = safe_text(self.panes.get(text(agent, "pane_id")).copied());
+        let filtered = filter_agent_labels(agent);
         let raw = Label {
-            agent,
-            tab: self.tabs.get(text(agent, "tab_id")).copied().unwrap_or(""),
-            pane: self
-                .panes
-                .get(text(agent, "pane_id"))
-                .copied()
-                .unwrap_or(""),
+            agent: &filtered,
+            tab: safe_tab,
+            pane: safe_pane,
             workspace,
             worker,
         }
         .render(&self.options);
-        sanitize(&raw, MAX_NAME)
+        let chosen = if is_safe_label(&raw) {
+            raw.as_str()
+        } else {
+            fallback.as_str()
+        };
+        sanitize(chosen, MAX_NAME)
     }
+}
+
+const SECRET_PREFIXES: &[&str] = &[
+    "sk-",
+    "ghp_",
+    "gho_",
+    "ghs_",
+    "ghu_",
+    "github_pat_",
+    "xoxb-",
+    "xoxp-",
+    "xoxa-",
+    "aiza",
+    "akia",
+    "bearer",
+    "basic",
+    "-----begin",
+];
+
+fn safe_text(value: Option<&str>) -> &str {
+    value.filter(|v| is_safe_label(v)).unwrap_or("")
+}
+
+fn is_safe_label(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('~')
+        || trimmed.contains(['/', '\\', '='])
+        || (trimmed.contains('@') && trimmed.contains([':', '.']))
+    {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    !lower.split_whitespace().any(|word| {
+        SECRET_PREFIXES
+            .iter()
+            .any(|prefix| word.starts_with(prefix))
+    })
+}
+
+fn filter_agent_labels(agent: &Value) -> Value {
+    let mut copy = agent.clone();
+    let Some(obj) = copy.as_object_mut() else {
+        return copy;
+    };
+    for key in ["name", "title", "terminal_title", "terminal_title_stripped"] {
+        let unsafe_val = obj
+            .get(key)
+            .and_then(Value::as_str)
+            .is_some_and(|v| !is_safe_label(v));
+        if unsafe_val {
+            obj.insert(key.into(), Value::String(String::new()));
+        }
+    }
+    copy
 }
 
 fn labels<'a>(items: &'a [Value], key: &str) -> HashMap<&'a str, &'a str> {

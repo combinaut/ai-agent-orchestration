@@ -7,6 +7,7 @@ use crate::domain::agents::{
     COORDINATOR_BAND, Groups, Snapshot, coordinator::coordinator, label::is_worker, text,
 };
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
 pub(super) struct Inputs<'a> {
@@ -69,17 +70,20 @@ impl<'a> Collector<'a> {
 
 pub(super) fn build(inputs: &Inputs<'_>) -> AgentsSnapshot {
     let lookup = Lookup::new(inputs.data, inputs.groups);
+    let coord_panes = coordinator_panes(&inputs.data.panes);
     let ordered = ordered_agents(inputs.data, inputs.groups);
     let omitted = ordered.len().saturating_sub(MAX_AGENTS);
     let mut collector = Collector::default();
-    for (idx, agent) in ordered.into_iter().take(MAX_AGENTS).enumerate() {
+    let mut seen = HashMap::new();
+    for agent in ordered.into_iter().take(MAX_AGENTS) {
         let ws = text(agent, "workspace_id");
         let owner = inputs.groups.owner(ws);
-        let is_coord = inputs.groups.pinned.iter().any(|p| p == ws) || coordinator(agent);
+        let is_coord = collector.coordinator.is_none() && is_coordinator(agent, &coord_panes);
         let is_group = inputs.groups.order.iter().any(|o| o == owner);
         let role = role_for(agent, owner, is_coord);
         let band = band_for(inputs.groups, owner, is_coord, is_group);
-        let row = make_row(idx, agent, &lookup, inputs, role, band);
+        let id = stable_id(agent, &mut seen);
+        let row = make_row(id, agent, &lookup, inputs, role, band);
         collector.push(row, owner, is_coord, is_group);
     }
     let (coordinator, groups, others) = collector.finish();
@@ -93,6 +97,47 @@ pub(super) fn build(inputs: &Inputs<'_>) -> AgentsSnapshot {
         omitted,
         order_degraded: inputs.order_degraded,
     }
+}
+
+fn coordinator_panes(panes: &[Value]) -> HashSet<&str> {
+    panes
+        .iter()
+        .filter(|p| text(&p["tokens"], "role") == "coordinator")
+        .map(|p| text(p, "pane_id"))
+        .filter(|id| !id.is_empty())
+        .collect()
+}
+
+fn is_coordinator(agent: &Value, coord_panes: &HashSet<&str>) -> bool {
+    if text(&agent["tokens"], "role") == "worker" {
+        return false;
+    }
+    let pane = text(agent, "pane_id");
+    (!pane.is_empty() && coord_panes.contains(pane)) || coordinator(agent)
+}
+
+fn stable_id(agent: &Value, seen: &mut HashMap<String, usize>) -> String {
+    let pane = text(agent, "pane_id");
+    let base = if pane.is_empty() {
+        format!(
+            "ws:{}:{}:{}",
+            text(agent, "workspace_id"),
+            text(agent, "tab_id"),
+            text(agent, "name")
+        )
+    } else {
+        format!("pane:{pane}")
+    };
+    let count = seen.entry(base.clone()).or_insert(0);
+    *count += 1;
+    let material = if *count == 1 {
+        base
+    } else {
+        format!("{base}#{count}")
+    };
+    let digest = Sha256::digest(material.as_bytes());
+    let num = u64::from_be_bytes(digest[..8].try_into().unwrap_or_default());
+    format!("a{num:016x}")
 }
 
 fn role_for(agent: &Value, owner: &str, is_coord: bool) -> Role {
@@ -117,7 +162,7 @@ fn band_for(groups: &Groups, owner: &str, is_coord: bool, is_group: bool) -> u8 
 }
 
 fn make_row(
-    idx: usize,
+    id: String,
     agent: &Value,
     lookup: &Lookup<'_>,
     inputs: &Inputs<'_>,
@@ -130,7 +175,7 @@ fn make_row(
         .map(|m| sanitize(m, MAX_MODEL))
         .filter(|m| !m.is_empty());
     AgentRow {
-        id: format!("a{idx}"),
+        id,
         name: lookup.name(agent, role == Role::Worker),
         role,
         owner_name: None,
