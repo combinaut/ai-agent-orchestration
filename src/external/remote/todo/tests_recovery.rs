@@ -63,6 +63,12 @@ fn one_question_per_pane_across_live_and_published_rows() {
         assert_eq!(snap.total_count(), 1);
         assert_eq!(snap.questions[0].title, "Proceed?");
     }
+    fs::write(dir.join("user-todo.md"), "").unwrap();
+    fs::write(paths.claude.sessions().join(format!("{pid}.json")), "{").unwrap();
+    let live = Live::read(&paths, &mut [agent]).unwrap();
+    let snap = poll(&mut cache, &paths, Some(live), 6);
+    assert_eq!(snap.failures, [("Pane questions", 6)]);
+    assert_eq!(snap.questions[0].title, "Proceed?");
 }
 
 #[test]
