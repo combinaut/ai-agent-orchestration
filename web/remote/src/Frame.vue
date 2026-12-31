@@ -12,6 +12,9 @@ import { useSelection } from "#app/kit/useSelection.ts";
 import { useWide } from "#app/kit/useWide.ts";
 import type { Live } from "#app/live/Live.ts";
 import LivePause from "#app/live/LivePause.vue";
+import PrsDetail from "#app/prs/PrsDetail.vue";
+import PrsList from "#app/prs/PrsList.vue";
+import { emptyTitle as prsEmptyTitle } from "#app/prs/words.ts";
 import type { Session } from "#app/session/Session.ts";
 import SignOut from "#app/session/SignOut.vue";
 import TodoDetail from "#app/todo/TodoDetail.vue";
@@ -21,7 +24,7 @@ import { computed, ref } from "vue";
 
 const { session, live } = defineProps<{ session: Session; live: Live }>();
 const { pause } = live;
-const { todo, agents } = live.data;
+const { todo, agents, prs } = live.data;
 
 const TABS = [
   { name: "todo", label: "To do", icon: "todo" },
@@ -50,6 +53,7 @@ const todoPick = useSelection(() =>
 const agentPick = useSelection(() =>
   active.value === "agents" && agents.value ? agentRowsOf(agents.value) : [],
 );
+const prPick = useSelection(() => (active.value === "prs" && prs.value ? prs.value.items : []));
 
 const sheetTitle = computed(() => {
   if (active.value === "todo") {
@@ -60,12 +64,17 @@ const sheetTitle = computed(() => {
     return agentPick.picked.value?.name;
   }
 
+  if (active.value === "prs") {
+    return prPick.picked.value?.title;
+  }
+
   return undefined;
 });
 
 function closeSheet() {
   todoPick.pick();
   agentPick.pick();
+  prPick.pick();
 }
 </script>
 
@@ -100,6 +109,15 @@ function closeSheet() {
                   @pick="agentPick.pick"
                 />
               </template>
+              <template v-else-if="active === 'prs'">
+                <prs-list
+                  v-if="prs"
+                  :list="prs"
+                  :selected="wide ? prPick.pickedOrFirst.value?.id : undefined"
+                  :paused="pause !== undefined"
+                  @pick="prPick.pick"
+                />
+              </template>
               <kit-empty v-else title="This screen is not here yet" />
             </kit-screen>
           </template>
@@ -127,6 +145,18 @@ function closeSheet() {
                 :paused="pause !== undefined"
               />
             </kit-detail>
+            <kit-detail
+              v-else-if="active === 'prs' && prs"
+              :title="
+                prPick.pickedOrFirst.value?.title ?? prsEmptyTitle(prs) ?? 'Select a pull request'
+              "
+            >
+              <prs-detail
+                :list="prs"
+                :item="prPick.pickedOrFirst.value"
+                :paused="pause !== undefined"
+              />
+            </kit-detail>
           </template>
         </kit-split>
       </template>
@@ -140,6 +170,12 @@ function closeSheet() {
         v-else-if="active === 'agents' && agents && agentPick.picked.value"
         :list="agents"
         :item="agentPick.picked.value"
+        :paused="pause !== undefined"
+      />
+      <prs-detail
+        v-else-if="active === 'prs' && prs && prPick.picked.value"
+        :list="prs"
+        :item="prPick.picked.value"
         :paused="pause !== undefined"
       />
     </kit-sheet>

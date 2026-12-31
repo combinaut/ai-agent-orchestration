@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import KitFact from "#app/kit/KitFact.vue";
+import KitSource from "#app/kit/KitSource.vue";
+import KitTime from "#app/kit/KitTime.vue";
+import {
+  PR_SETUP,
+  bandFor,
+  gateText,
+  isFresh,
+  refOf,
+  stateOf,
+  subtitleOf,
+  updatedOf,
+} from "#app/prs/words.ts";
+import type { PrItem } from "#app/types/PrItem.ts";
+import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
+import { computed } from "vue";
+
+const { list, paused } = defineProps<{ list: PrsSnapshot; item?: PrItem; paused?: boolean }>();
+
+const fresh = computed(() => isFresh(list, paused));
+const updated = computed(() => updatedOf(list));
+</script>
+
+<template>
+  <kit-source name="PR data" :status="list.status" :setup="PR_SETUP" :failures="list.failures" />
+  <p v-if="list.unreadable > 0" class="kit-banner" role="alert">
+    {{ list.unreadable }} unreadable · excluded from the list
+  </p>
+  <div class="px-4 pb-4">
+    <p v-if="item" class="mt-1 flex items-center gap-2">
+      <span class="kit-dot" :class="`band-${bandFor(item, fresh)}`" aria-hidden="true" />
+      {{ subtitleOf(item) }}
+    </p>
+    <dl v-if="item" class="@container mt-3" :class="{ 'kit-stale rounded-xl px-3': !fresh }">
+      <kit-fact label="Pull request">{{ refOf(item) }}</kit-fact>
+      <kit-fact label="Status">
+        <span class="inline-flex items-center gap-2">
+          <span class="kit-dot" :class="`band-${bandFor(item, fresh)}`" aria-hidden="true" />
+          <span>{{ stateOf(item.state).label }}</span>
+        </span>
+      </kit-fact>
+      <kit-fact v-if="item.owner" label="Owner">{{ item.owner }}</kit-fact>
+      <kit-fact v-if="item.base" label="Base">{{ item.base }}</kit-fact>
+      <kit-fact v-if="item.head_short" label="Head">{{ item.head_short }}</kit-fact>
+      <kit-fact label="Gate">{{ gateText(item.gate, fresh) }}</kit-fact>
+      <kit-fact v-if="item.failures.length > 0" label="Failing">
+        {{ item.failures.join(", ") }}
+      </kit-fact>
+      <kit-fact label="GitHub">
+        <a
+          class="kit-link inline-flex min-h-11 items-center"
+          :href="item.url"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open on GitHub
+        </a>
+      </kit-fact>
+      <kit-fact v-if="updated !== undefined" label="Updated">
+        <kit-time :utc="updated" />
+      </kit-fact>
+    </dl>
+    <p class="kit-soft mt-3 text-sm">CI and the sweep are checked again at the merge.</p>
+  </div>
+</template>
