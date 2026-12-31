@@ -37,13 +37,63 @@ fn page(title: &str, csrf: &str, back: Option<Duration>, content: &Html) -> Html
     }
 }
 
-fn signed_in(title: &str, signed: &Signed<'_>, content: &Html) -> Html {
-    let content = html! {
-        nav { a href="/agents" { "Agents" } " " a href="/devices" { "Devices" } " " a href="/log" { "Log" } }
-        (content)
-        button id="signout" { "Sign out" }
-    };
-    page(title, signed.csrf, Some(signed.left), &content)
+pub(super) fn nav_html(active: &str) -> Html {
+    let current = |href: &str| (active == href).then_some("page");
+    html! {
+        nav aria-label="Screens" {
+            a href="/agents" aria-current=[current("/agents")] {
+                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
+                    circle cx="8" cy="8" r="4" {}
+                    circle cx="17" cy="10" r="3" {}
+                    path d="M1 21c0-9 14-9 14 0M17 16c4 0 6 2 6 5" {}
+                }
+                "Agents"
+            }
+            a href="/devices" aria-current=[current("/devices")] {
+                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
+                    path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" {}
+                }
+                "Devices"
+            }
+            a href="/log" aria-current=[current("/log")] {
+                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
+                    path d="M4 6h16M4 12h16M4 18h10" {}
+                }
+                "Log"
+            }
+        }
+    }
+}
+
+fn signed_in(title: &str, active: &str, signed: &Signed<'_>, content: &Html) -> Html {
+    html! {
+        (DOCTYPE)
+        html lang="en" {
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1";
+                meta name="color-scheme" content="light dark";
+                meta name="csrf" content=(signed.csrf);
+                meta http-equiv="refresh" content={ (signed.left.as_secs() + 1) ";url=/" };
+                title { (title) " - orch" }
+                link rel="stylesheet" href="/app.css";
+                script defer src="/app.js" {}
+            }
+            body {
+                div id="app" class="single" {
+                    div id="l" {
+                        main id="m" {
+                            header { h1 { (title) } }
+                            (content)
+                            button id="signout" class="btn" { "Sign out" }
+                            p class="s" role="status" {}
+                        }
+                        (nav_html(active))
+                    }
+                }
+            }
+        }
+    }
 }
 
 pub(super) fn sign_in(csrf: &str) -> Html {
@@ -69,7 +119,7 @@ pub(super) fn pair(csrf: &str) -> Html {
 
 pub(super) fn devices(signed: &Signed<'_>, devices: &[Listed], own: DeviceId) -> Html {
     let content = html! {
-        ul {
+        ul class="list" {
             @for device in devices {
                 li {
                     (device.name.as_str())
@@ -78,9 +128,9 @@ pub(super) fn devices(signed: &Signed<'_>, devices: &[Listed], own: DeviceId) ->
                 }
             }
         }
-        p { "To lock one out, run on the Mac: orch remote lock-out NAME" }
+        p class="s" { "To lock one out, run on the Mac: orch remote lock-out NAME" }
     };
-    signed_in("Devices", signed, &content)
+    signed_in("Devices", "/devices", signed, &content)
 }
 
 fn named(id: &str, devices: &[Listed]) -> String {
@@ -92,11 +142,11 @@ const NEW_LOG: &str = "On the Mac, run orch remote off, move the log away and st
 
 fn entries(glance: &Glance, devices: &[Listed]) -> Html {
     html! {
-        p { "The log is " (glance.percent) "% full. Newest first, times in UTC." }
+        p class="s" { "The log is " (glance.percent) "% full. Newest first, times in UTC." }
         @if glance.full {
-            p { "Sign-in and pairing are paused, because the log has no room. " (NEW_LOG) }
+            p class="banner" role="alert" { "Sign-in and pairing are paused, because the log has no room. " (NEW_LOG) }
         }
-        ul {
+        ul class="list" {
             @for entry in &glance.entries {
                 li {
                     (entry.time.date().to_string())
@@ -114,10 +164,10 @@ pub(super) fn log(signed: &Signed<'_>, glance: Option<&Glance>, devices: &[Liste
         @if let Some(glance) = glance {
             (entries(glance, devices))
         } @else {
-            p { "The log cannot be read, so nobody can sign in. " (NEW_LOG) }
+            p class="banner" role="alert" { "The log cannot be read, so nobody can sign in. " (NEW_LOG) }
         }
     };
-    signed_in("Log", signed, &content)
+    signed_in("Log", "/log", signed, &content)
 }
 
 #[cfg(test)]

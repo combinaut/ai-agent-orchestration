@@ -73,6 +73,38 @@ fn css_matches_sidebar_swatches_and_family_colours() {
 }
 
 #[test]
+fn css_preserves_contrast_wrap_and_stripe_widths() {
+    let css = include_str!("../../app.css");
+    assert!(!css.contains("--red:"));
+    assert!(!css.contains(".group.stale{opacity:") && !css.contains(".meta.stale{opacity:"));
+    assert!(css.contains("width:7px") && css.contains(".row.sub::after{width:3px}"));
+    let tag = css
+        .split(".tag{")
+        .nth(1)
+        .unwrap()
+        .split('}')
+        .next()
+        .unwrap();
+    assert!(!tag.contains("white-space:nowrap"), "{tag}");
+    let pair = AgentsSnapshot {
+        rev: 1,
+        captured_utc: 1_767_180_000,
+        status: SourceStatus::Live,
+        coordinator: None,
+        groups: vec![AgentGroup {
+            band: 3,
+            architect: Some(row("a1", "Harbor", Role::Architect, 3)),
+            workers: vec![row("w1", "tide", Role::Worker, 3)],
+        }],
+        others: Vec::new(),
+        omitted: 0,
+        order_degraded: false,
+    };
+    let html = fragment(&pair);
+    assert!(html.contains("class=\"row b3 on\"") && html.contains("class=\"row b3 sub\""));
+}
+
+#[test]
 fn fragment_caps_large_agent_lists_within_64_kib() {
     let groups: Vec<_> = (0..128)
         .map(|i| AgentGroup {
@@ -106,6 +138,24 @@ fn fragment_caps_large_agent_lists_within_64_kib() {
     assert!(frag.contains("more agents not shown"), "{frag}");
 }
 
+fn assert_unavailable_page(down: &AgentsSnapshot) {
+    let down_html = fragment(down);
+    assert!(
+        down_html.contains("Cannot reach Herdr (since ")
+            && !down_html.contains("No agents running")
+    );
+    let signed = Signed {
+        csrf: "tok",
+        left: Duration::from_secs(60),
+    };
+    let down_page = page(&signed, down).into_string();
+    assert!(!down_page.contains("No agents running") && down_page.contains("Herdr unavailable"));
+    assert!(
+        down_page.find("id=\"stream-note\"").unwrap()
+            < down_page.find("id=\"agents-root\"").unwrap()
+    );
+}
+
 #[test]
 fn empty_and_stale_and_unavailable_states_render_exact_messages() {
     let empty = AgentsSnapshot {
@@ -121,7 +171,6 @@ fn empty_and_stale_and_unavailable_states_render_exact_messages() {
     let html = fragment(&empty);
     assert!(html.contains("No agents running"));
     assert!(html.contains("Sidebar order unavailable; showing default colours."));
-
     let stale = AgentsSnapshot {
         status: SourceStatus::Stale {
             last_ok_utc: 1_767_180_000,
@@ -129,7 +178,6 @@ fn empty_and_stale_and_unavailable_states_render_exact_messages() {
         ..empty.clone()
     };
     assert!(fragment(&stale).contains("Herdr unreachable — last updated "));
-
     let down = AgentsSnapshot {
         status: SourceStatus::Unavailable {
             since_utc: 1_767_180_000,
@@ -137,7 +185,5 @@ fn empty_and_stale_and_unavailable_states_render_exact_messages() {
         order_degraded: false,
         ..empty
     };
-    let down_html = fragment(&down);
-    assert!(down_html.contains("Cannot reach Herdr (since "));
-    assert!(!down_html.contains("No agents running"));
+    assert_unavailable_page(&down);
 }

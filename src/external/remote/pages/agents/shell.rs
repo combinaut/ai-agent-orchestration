@@ -1,7 +1,7 @@
 use super::{ai_icon, bounded_html, time_tag};
 use crate::{
     domain::remote::agents::{AgentRow, AgentsSnapshot, AiFamily, SourceStatus},
-    external::remote::pages::Signed,
+    external::remote::pages::{Signed, nav_html},
 };
 use maud::{DOCTYPE, Html, html};
 
@@ -30,6 +30,22 @@ fn detail_meta(first: Option<&AgentRow>, updated: Option<u64>, stale: bool) -> H
     }
 }
 
+fn detail_banner(status: &SourceStatus) -> Html {
+    html! {
+        p class="banner" id="d-banner" role="alert" {
+            @match status {
+                SourceStatus::Live => {}
+                SourceStatus::Stale { last_ok_utc } => {
+                    "Herdr unreachable — last updated " (time_tag(*last_ok_utc))
+                }
+                SourceStatus::Unavailable { since_utc } => {
+                    "Cannot reach Herdr (since " (time_tag(*since_utc)) ")"
+                }
+            }
+        }
+    }
+}
+
 fn detail_html(snap: &AgentsSnapshot) -> Html {
     let first = snap.all_rows().next();
     let updated = match snap.status {
@@ -38,7 +54,12 @@ fn detail_html(snap: &AgentsSnapshot) -> Html {
         SourceStatus::Unavailable { .. } => None,
     };
     let top_band = first.map_or(14, |row| row.band.min(15));
-    let name = first.map_or("No agents running", |row| row.name.as_str());
+    let empty_heading = if matches!(snap.status, SourceStatus::Unavailable { .. }) {
+        "Herdr unavailable"
+    } else {
+        "No agents running"
+    };
+    let name = first.map_or(empty_heading, |row| row.name.as_str());
     let role = first.map_or_else(String::new, AgentRow::role_text);
     html! {
         section id="d" aria-label="Agent details" {
@@ -46,40 +67,9 @@ fn detail_html(snap: &AgentsSnapshot) -> Html {
                 h2 id="d-name" { (name) }
                 p class="role" id="d-role" { (role) }
             }
-            p class="banner" id="d-banner" role="alert" {
-                @if let SourceStatus::Stale { last_ok_utc } = snap.status {
-                    "Herdr unreachable — last updated " (time_tag(last_ok_utc))
-                }
-            }
+            (detail_banner(&snap.status))
             (detail_meta(first, updated, snap.is_stale()))
             p class="ro" { "Read-only view. Live updates pause when you lock or leave this screen." }
-        }
-    }
-}
-
-fn nav_html() -> Html {
-    html! {
-        nav aria-label="Screens" {
-            a href="/agents" aria-current="page" {
-                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
-                    circle cx="8" cy="8" r="4" {}
-                    circle cx="17" cy="10" r="3" {}
-                    path d="M1 21c0-9 14-9 14 0M17 16c4 0 6 2 6 5" {}
-                }
-                "Agents"
-            }
-            a href="/devices" {
-                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
-                    path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" {}
-                }
-                "Devices"
-            }
-            a href="/log" {
-                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
-                    path d="M4 6h16M4 12h16M4 18h10" {}
-                }
-                "Log"
-            }
         }
     }
 }
@@ -103,10 +93,10 @@ pub(crate) fn page(signed: &Signed<'_>, snap: &AgentsSnapshot) -> Html {
                 div id="app" {
                     div id="l" {
                         main id="m" {
-                            (body)
                             p class="banner" id="stream-note" role="status" {}
+                            (body)
                         }
-                        (nav_html())
+                        (nav_html("/agents"))
                     }
                     div id="r" {
                         (detail_html(snap))

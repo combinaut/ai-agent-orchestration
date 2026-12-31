@@ -61,3 +61,21 @@ fn log_entries_name_their_device() {
         assert!(page.contains(text), "{text}: {page}");
     }
 }
+
+#[test]
+fn devices_and_log_share_stylesheet_and_tab_bar() {
+    let dev = devices(&SIGNED, &[], DeviceId::from_random([1; 16])).into_string();
+    assert!(dev.contains("href=\"/app.css\""), "{dev}");
+    assert!(dev.contains("aria-label=\"Screens\""), "{dev}");
+    assert!(
+        dev.contains("href=\"/devices\" aria-current=\"page\""),
+        "{dev}"
+    );
+    let log_page = log(&SIGNED, None, &[]).into_string();
+    assert!(log_page.contains("href=\"/app.css\""), "{log_page}");
+    assert!(log_page.contains("aria-label=\"Screens\""), "{log_page}");
+    assert!(
+        log_page.contains("href=\"/log\" aria-current=\"page\""),
+        "{log_page}"
+    );
+}
