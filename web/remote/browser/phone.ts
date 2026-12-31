@@ -1,4 +1,4 @@
-import { serve } from "#browser/server.ts";
+import { type DataMode, serve } from "#browser/server.ts";
 import { type Browser, chromium, type Page, webkit } from "playwright-core";
 
 export const LOOKS = {
@@ -11,6 +11,7 @@ export interface Setting {
   width: number;
   colorScheme: "light" | "dark";
   signedIn: boolean;
+  mode?: DataMode;
 }
 
 /** Runs `visit` on the built app and returns every blocked load, script error and console error. */
@@ -19,8 +20,8 @@ export async function onPhone(
   setting: Setting,
   visit: (page: Page) => Promise<void>,
 ): Promise<string[]> {
-  const { look, width, colorScheme, signedIn } = setting;
-  const server = await serve(signedIn);
+  const { look, width, colorScheme, signedIn, mode = "full" } = setting;
+  const server = await serve(signedIn, mode);
   const context = await browser.newContext({
     userAgent: LOOKS[look].userAgent,
     viewport: { width, height: width < 700 ? 844 : 1180 },

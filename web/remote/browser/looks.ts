@@ -32,6 +32,56 @@ export const cutOff = (page: Page) =>
       .map((part) => part.outerHTML.slice(0, 160)),
   );
 
+/** Returns vertical offset in px of each visible row's chevron from the row's vertical midpoint. */
+export const arrowOffsets = (page: Page) =>
+  page.locator(".kit-row > button").evaluateAll((buttons) =>
+    buttons
+      .filter((button) => button.checkVisibility())
+      .flatMap((button) => {
+        const arrow = button.querySelector("svg.opacity-20");
+        if (!arrow) {
+          return [];
+        }
+        const row = button.getBoundingClientRect();
+        const icon = arrow.getBoundingClientRect();
+
+        return [Math.abs(icon.top + icon.height / 2 - (row.top + row.height / 2))];
+      }),
+  );
+
+/** Checks that the picked row fills its parent card horizontally. */
+export const pickedRowGap = (page: Page) =>
+  page
+    .locator('.kit-row > button[aria-current="true"]')
+    .first()
+    .evaluate((button) => {
+      const card = button.closest(".k-list");
+      if (!card) {
+        return -1;
+      }
+      const row = button.getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+
+      return Math.max(Math.abs(row.left - box.left), Math.abs(row.right - box.right));
+    });
+
+/** Returns the vertical centre difference in px between the GitHub label and its link. */
+export const githubLineGap = (page: Page) =>
+  page.locator(".kit-fact").evaluateAll((facts) => {
+    const row = facts.find(
+      (fact) =>
+        fact.checkVisibility() && fact.querySelector("dt")?.textContent?.trim() === "GitHub",
+    );
+    const label = row?.querySelector("dt")?.getBoundingClientRect();
+    const link = row?.querySelector("a")?.getBoundingClientRect();
+
+    if (!label || !link) {
+      return -1;
+    }
+
+    return Math.abs(label.top + label.height / 2 - (link.top + link.height / 2));
+  });
+
 /** The brightness from 0 to 1 of the painted background behind each large part, and of its text. */
 export const brightness = (page: Page) =>
   page.evaluate(() => {

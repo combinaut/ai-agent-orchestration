@@ -1,6 +1,12 @@
-import { full } from "#test/todo/sample.ts";
+import { empty as emptyAgents, full as fullAgents } from "#test/agents/sample.ts";
+import { empty as emptyMachine, full as fullMachine } from "#test/machine/sample.ts";
+import { empty as emptyPrs, full as fullPrs } from "#test/prs/sample.ts";
+import { full as fullSafety } from "#test/safety/sample.ts";
+import { full as fullTodo } from "#test/todo/sample.ts";
 import { readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
+
+export type DataMode = "full" | "failed";
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFile(new URL(path, root), "utf8");
@@ -21,10 +27,54 @@ async function policy(): Promise<string> {
   return found;
 }
 
-function stream(response: ServerResponse) {
-  const list = { ...full, captured_utc: Math.floor(Date.now() / 1000) };
+function failedSnapshots(now: number) {
+  const status = { kind: "Unavailable", data: { since_utc: now - 300 } } as const;
+
+  return {
+    todo: { ...fullTodo, captured_utc: now },
+    agents: { ...emptyAgents, captured_utc: now, status },
+    prs: { ...emptyPrs, captured_utc: now, status },
+    machine: { ...emptyMachine, captured_utc: now, status },
+  };
+}
+
+function snapshots(now: number, mode: DataMode) {
+  if (mode === "failed") {
+    return failedSnapshots(now);
+  }
+
+  const usage = fullMachine.usage.map((row, index) =>
+    index === 0 ? { ...row, reset_utc: now + 3_600, avoided_until_utc: now + 2 * 86_400 } : row,
+  );
+
+  return {
+    todo: { ...fullTodo, captured_utc: now },
+    agents: { ...fullAgents, captured_utc: now },
+    prs: { ...fullPrs, captured_utc: now },
+    machine: { ...fullMachine, captured_utc: now, usage },
+  };
+}
+
+function stream(response: ServerResponse, mode: DataMode) {
+  const now = Math.floor(Date.now() / 1000);
+  const events = snapshots(now, mode);
   response.writeHead(200, { "content-type": "text/event-stream" });
-  response.write(`event: todo\ndata: ${JSON.stringify(list)}\n\n`);
+
+  for (const [name, data] of Object.entries(events)) {
+    response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+  }
+}
+
+function safety(response: ServerResponse, mode: DataMode) {
+  if (mode === "failed") {
+    response.writeHead(503).end();
+    return;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const body = { ...fullSafety, captured_utc: now };
+  response.writeHead(200, { "content-type": "application/json" });
+  response.end(JSON.stringify(body));
 }
 
 async function file(response: ServerResponse, path: string) {
@@ -39,23 +89,31 @@ async function file(response: ServerResponse, path: string) {
   response.end(await read(`web/remote/dist/${name}`));
 }
 
-/** Serves the committed build with sample data on 127.0.0.1. */
-export async function serve(signedIn: boolean) {
-  const csp = await policy();
-  const session = { signed_in: signedIn, csrf: "t", seconds_left: 300 };
+function route(
+  url: string,
+  response: ServerResponse,
+  options: { session: string; mode: DataMode },
+) {
+  if (url === "/api/stream") {
+    stream(response, options.mode);
+  } else if (url === "/api/session") {
+    response.end(options.session);
+  } else if (url === "/api/safety") {
+    safety(response, options.mode);
+  } else if (url === "/api/activity") {
+    response.end("300");
+  } else {
+    void file(response, url);
+  }
+}
 
+/** Serves the committed build with sample data on 127.0.0.1. */
+export async function serve(signedIn: boolean, mode: DataMode = "full") {
+  const csp = await policy();
+  const session = JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300 });
   const server = createServer((request, response) => {
     response.setHeader("content-security-policy", csp);
-
-    if (request.url === "/api/stream") {
-      stream(response);
-    } else if (request.url === "/api/session") {
-      response.end(JSON.stringify(session));
-    } else if (request.url === "/api/activity") {
-      response.end("300");
-    } else {
-      void file(response, request.url ?? "");
-    }
+    route(request.url ?? "", response, { session, mode });
   });
 
   const { promise, resolve } = Promise.withResolvers<void>();
