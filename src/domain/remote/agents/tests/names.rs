@@ -78,6 +78,24 @@ const PREFIXES: &[&str] = &[
     "AKIA",
 ];
 
+const MIXED_TOKENS: &[(&str, &str)] = &[
+    ("sk-task-ghp_1234567890abcdef", "sk-task-[hidden]"),
+    (
+        "ghp_1234567890abcdef/sk-task-ghp_1234567890abcdef",
+        "[hidden]/sk-task-[hidden]",
+    ),
+    ("ghp_1234567890abcdef-sk-task", "[hidden]"),
+    ("sk-proj-Abc123-ghp_1234567890abcdef", "[hidden]"),
+    (
+        "sk-1234567890abcdef/sk-proj-abcDef012345",
+        "sk-1234567890abcdef/[hidden]",
+    ),
+    (
+        "sk-proj-abcDef012345/sk-1234567890abcdef",
+        "[hidden]/sk-1234567890abcdef",
+    ),
+];
+
 #[test]
 fn labels_shorten_home_paths_and_mask_only_prefixed_tokens() {
     for label in NORMAL_CASES {
@@ -99,7 +117,10 @@ fn labels_shorten_home_paths_and_mask_only_prefixed_tokens() {
             "a=ghp_1234567890abcdef,AKIA1234567890abcdef!",
             "a=[hidden],[hidden]!",
         ),
-    ] {
+    ]
+    .into_iter()
+    .chain(MIXED_TOKENS.iter().copied())
+    {
         assert_eq!(single_name(input, input), expected, "{input}");
     }
     for prefix in PREFIXES {
