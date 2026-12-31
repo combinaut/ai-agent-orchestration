@@ -24,7 +24,7 @@
   }
 
   .kit-fact {
-    @apply grid grid-cols-1 gap-x-4 gap-y-0.5 py-2 @xs:grid-cols-[6.5rem_minmax(0,1fr)];
+    @apply grid grid-cols-1 items-baseline gap-x-4 gap-y-0.5 py-2 @xs:grid-cols-[6.5rem_minmax(0,1fr)];
   }
 
   .kit-detail {
@@ -49,19 +49,33 @@
   outline-offset: 2px;
 }
 
-/* A row with side margins must not take the full width as well. */
+/* A row fills its card edge to edge and centres its trailing chevron. */
 .kit-row > button {
   width: 100%;
   text-align: start;
   outline-offset: -3px;
 
   .k-material & {
-    width: calc(100% - 1rem);
+    margin-inline: 0;
+    border-radius: 0;
+    padding-inline-start: 1rem;
   }
 
   &[aria-current="true"] {
     @apply bg-black/10 dark:bg-white/15;
   }
+}
+
+.kit-row > button > div.relative {
+  padding-inline-end: 2.25rem;
+}
+
+.kit-row > button svg.opacity-20 {
+  position: absolute;
+  inset-inline-end: 0.875rem;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
 }
 
 .kit-row > button :where(div) {

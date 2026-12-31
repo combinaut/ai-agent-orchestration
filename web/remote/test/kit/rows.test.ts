@@ -1,3 +1,4 @@
+import KitAction from "#app/kit/KitAction.vue";
 import KitRow from "#app/kit/KitRow.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import KitTabs from "#app/kit/KitTabs.vue";
@@ -64,6 +65,12 @@ test("a live source names each part that cannot be read", () => {
   const source = mount(KitSource, { props: { name: "To do", status, failures } });
 
   assert.match(source.text(), /^Questions unavailable since .*01/);
+});
+
+test("an action button uses the platform rounded pill form", () => {
+  const action = mountInApp(() => h(KitAction, { label: "Sign in", busy: false, error: "" }));
+
+  assert.equal(action.find("button").classes().includes("rounded-full"), true);
 });
 
 test("a time of today has no date", () => {

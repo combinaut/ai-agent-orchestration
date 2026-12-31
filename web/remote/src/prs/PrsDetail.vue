@@ -49,7 +49,7 @@ const updated = computed(() => updatedOf(list));
       </kit-fact>
       <kit-fact label="GitHub">
         <a
-          class="kit-link inline-flex min-h-11 items-center"
+          class="kit-link -my-2 inline-flex min-h-11 items-center"
           :href="item.url"
           target="_blank"
           rel="noopener noreferrer"

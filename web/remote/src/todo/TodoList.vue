@@ -4,7 +4,7 @@ import KitList from "#app/kit/KitList.vue";
 import KitRow from "#app/kit/KitRow.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import KitTime from "#app/kit/KitTime.vue";
-import { emptyTitle, hintsOf, isStale, kindOf, openCount, sectionsOf } from "#app/todo/words.ts";
+import { bandOf, emptyTitle, hintsOf, isStale, openCount, sectionsOf } from "#app/todo/words.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 import { computed } from "vue";
 
@@ -41,12 +41,14 @@ const summary = computed(() => {
       :title="item.title"
       :text="item.owner"
       :after="item.age ?? undefined"
-      :band="kindOf(item).band"
+      :band="bandOf(item)"
       :selected="item.id === selected"
       :stale="stale"
       @pick="emit('pick', item.id)"
     >
-      {{ hintsOf(item).join(" · ") }}
+      <span :class="{ 'text-sm': item.kind.kind === 'Stuck' }">
+        {{ hintsOf(item).join(" · ") }}
+      </span>
     </kit-row>
   </kit-list>
   <kit-empty

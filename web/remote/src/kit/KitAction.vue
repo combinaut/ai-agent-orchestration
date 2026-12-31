@@ -13,6 +13,7 @@ const emit = defineEmits<{ run: [] }>();
       :disabled="busy"
       :outline="quiet"
       large
+      rounded
       class="h-auto! min-h-12"
       @click="emit('run')"
     >

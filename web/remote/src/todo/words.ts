@@ -17,11 +17,24 @@ const REASONS = {
   Unreadable: "Status unreadable",
 } as const satisfies Record<StuckReason["kind"], string>;
 
+const STUCK_BANDS = {
+  Waiting: 8,
+  Blocked: 8,
+  Error: 15,
+  ArchitectIdle: 8,
+  Unreadable: 8,
+} as const satisfies Record<StuckReason["kind"], number>;
+
 const TIMED = new Set<StuckReason["kind"]>(["Waiting", "ArchitectIdle"]);
 const HOUR = 60;
 const DAY = 24 * HOUR;
 
 export const kindOf = (item: TodoItem) => KINDS[item.kind.kind];
+
+export const stuckBand = (reason: StuckReason) => STUCK_BANDS[reason.kind];
+
+export const bandOf = (item: TodoItem) =>
+  item.kind.kind === "Stuck" ? stuckBand(item.kind.data.reason) : kindOf(item).band;
 
 function age(minutes: number): string {
   if (minutes < 1) {

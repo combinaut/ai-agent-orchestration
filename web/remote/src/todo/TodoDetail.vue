@@ -2,7 +2,7 @@
 import KitFact from "#app/kit/KitFact.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import KitTime from "#app/kit/KitTime.vue";
-import { kindOf, stuckText } from "#app/todo/words.ts";
+import { bandOf, kindOf, stuckBand, stuckText } from "#app/todo/words.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 import { computed } from "vue";
@@ -24,7 +24,7 @@ const updated = computed(() => {
   <kit-source name="To-do data" :status="list.status" :failures="list.failures" />
   <div class="px-4 pb-4">
     <p v-if="item" class="mt-1 flex items-center gap-2">
-      <span class="kit-dot" :class="`band-${kindOf(item).band}`" />
+      <span class="kit-dot" :class="`band-${bandOf(item)}`" />
       {{ kindOf(item).label }}
     </p>
     <dl v-if="item" class="@container mt-3">
@@ -33,7 +33,7 @@ const updated = computed(() => {
       <kit-fact v-if="item.reminder_due" label="Reminder">Due</kit-fact>
       <kit-fact v-if="item.kind.kind === 'Merge'" label="GitHub">
         <a
-          class="kit-link inline-flex min-h-11 items-center"
+          class="kit-link -my-2 inline-flex min-h-11 items-center"
           :href="item.kind.data.pr_url"
           target="_blank"
           rel="noopener noreferrer"
@@ -51,7 +51,14 @@ const updated = computed(() => {
         <kit-fact v-if="item.kind.data.queued" label="Status">Answer queued on Mac</kit-fact>
       </template>
       <kit-fact v-else label="State">
-        {{ stuckText(item.kind.data.reason, item.kind.data.minutes) }}
+        <span class="inline-flex items-center gap-2">
+          <span
+            class="kit-dot"
+            :class="`band-${stuckBand(item.kind.data.reason)}`"
+            aria-hidden="true"
+          />
+          <span>{{ stuckText(item.kind.data.reason, item.kind.data.minutes) }}</span>
+        </span>
       </kit-fact>
       <kit-fact v-if="updated !== undefined" label="Updated">
         <kit-time :utc="updated" />
