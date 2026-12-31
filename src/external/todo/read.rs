@@ -74,7 +74,7 @@ pub(crate) fn read_bounded(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>
     Ok(Some(bytes))
 }
 
-pub(crate) fn read_hidden(path: &Path) -> Result<Hidden, Error> {
+fn read_hidden(path: &Path) -> Result<Hidden, Error> {
     let Some(bytes) = read_bounded(path, MAX_FILE_BYTES)? else {
         return Ok(Hidden::default());
     };

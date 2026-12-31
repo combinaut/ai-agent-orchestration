@@ -17,14 +17,14 @@ fn damaged_agents_answers_return_error() {
     for snap in cases {
         let home = tempfile::tempdir().unwrap();
         let (sock, handle) = fake_herdr(home.path(), snap.clone(), None, 1);
-        let result = Collector::new(temp_paths(home.path()), sock).collect(1700);
+        let result = Collector::new(&temp_paths(home.path()), sock).collect(1700);
         handle.join().unwrap();
         assert!(result.is_err(), "expected error for {snap}");
     }
     let home = tempfile::tempdir().unwrap();
     let empty = json!({"workspaces": [], "panes": [], "agents": []});
     let (sock, handle) = fake_herdr(home.path(), empty, None, 1);
-    let result = Collector::new(temp_paths(home.path()), sock).collect(1700);
+    let result = Collector::new(&temp_paths(home.path()), sock).collect(1700);
     handle.join().unwrap();
     assert_eq!(result.unwrap().total_shown(), 0);
 }
@@ -46,7 +46,8 @@ fn damaged_answer_retains_last_good_as_stale_and_recovers_on_next_valid_poll() {
             assert!(serve_one(&listener, &snap, None));
         }
     });
-    let collector = Collector::new(temp_paths(home.path()), sock);
+    let paths = temp_paths(home.path());
+    let collector = Collector::new(&paths, sock);
     let first = collector.collect(1000).unwrap();
     assert_eq!(first.others[0].name, "fix/reader");
     assert!(collector.collect(1010).is_err());
@@ -124,7 +125,7 @@ fn collect_is_read_only_with_aged_pending_question() {
     });
     let before = tree_snapshot(home.path());
     let (sock, handle) = fake_herdr(home.path(), snap, None, 1);
-    let result = Collector::new(paths, sock).collect(1700).unwrap();
+    let result = Collector::new(&paths, sock).collect(1700).unwrap();
     handle.join().unwrap();
     assert_eq!(result.others[0].state, AgentState::Waiting);
     assert!(qfile.exists());
@@ -157,7 +158,7 @@ fn stuck_workers_use_roster_names_and_owner_labels() {
     )
     .unwrap();
     let (socket, server) = fake_herdr(tmp.path(), stuck_roster(), None, 1);
-    let (_, live) = Collector::new(temp_paths(tmp.path()), socket)
+    let (_, live) = Collector::new(&paths, socket)
         .collect_with_raw(10, &mut PaneChecks::default())
         .unwrap();
     server.join().unwrap();

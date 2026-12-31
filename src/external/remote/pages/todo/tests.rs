@@ -1,5 +1,7 @@
 use super::*;
-use crate::domain::remote::todo::{StuckReason, TodoItem, TodoKind, TodoStatus, unavailable};
+use crate::domain::remote::todo::{
+    StuckReason, TodoItem, TodoKind, TodoStatus, empty, mark_stale, unavailable,
+};
 
 fn item(id: &str, owner: &str, title: &str, age: Option<&str>, kind: TodoKind) -> TodoItem {
     TodoItem {
@@ -28,7 +30,7 @@ fn sample_question() -> TodoItem {
     question
 }
 
-fn sample_snap() -> TodoSnapshot {
+fn sample_snap(questions: Vec<TodoItem>) -> TodoSnapshot {
     let merge = TodoKind::Merge {
         pr_url: "https://github.com/example/shop/pull/214".into(),
         pr_label: "example/shop#214".into(),
@@ -49,7 +51,7 @@ fn sample_snap() -> TodoSnapshot {
             Some("14m"),
             merge,
         )],
-        questions: vec![sample_question()],
+        questions,
         stuck: vec![item(
             "s-3333333333333333",
             "Meadow",
@@ -64,7 +66,7 @@ fn sample_snap() -> TodoSnapshot {
 
 #[test]
 fn renders_read_only_sections_plain_numbered_choices_and_no_buttons_or_inline_style() {
-    let html = fragment(&sample_snap());
+    let html = fragment(&sample_snap(vec![sample_question()]));
     for expected in [
         "3 items need you",
         "Merges to approve",
@@ -86,13 +88,7 @@ fn renders_read_only_sections_plain_numbered_choices_and_no_buttons_or_inline_st
 
 #[test]
 fn empty_and_unavailable_use_distinct_words_in_list_and_detail() {
-    let empty = TodoSnapshot {
-        merges: vec![],
-        questions: vec![],
-        stuck: vec![],
-        snoozed: 0,
-        ..sample_snap()
-    };
+    let empty = empty(1_767_180_000);
     assert!(fragment(&empty).contains("Nothing needs you right now"));
     assert!(
         detail_html(&empty)
@@ -112,8 +108,7 @@ fn empty_and_unavailable_use_distinct_words_in_list_and_detail() {
 
 #[test]
 fn caps_fragment_size_within_12_kib_and_escapes_markup() {
-    let mut snap = sample_snap();
-    snap.questions = (0..64)
+    let questions = (0..64)
         .map(|i| {
             item(
                 &format!("w-{i:016x}"),
@@ -128,7 +123,7 @@ fn caps_fragment_size_within_12_kib_and_escapes_markup() {
             )
         })
         .collect();
-    let html = fragment(&snap);
+    let html = fragment(&sample_snap(questions));
     assert!(html.len() <= MAX_TODO_FRAGMENT_BYTES, "len={}", html.len());
     assert!(html.contains("more items not shown"));
     assert!(html.contains("&lt;script&gt;"));
@@ -137,12 +132,10 @@ fn caps_fragment_size_within_12_kib_and_escapes_markup() {
 
 #[test]
 fn all_clear_requires_a_live_zero_total() {
-    let mut snap = crate::domain::remote::todo::empty(10);
+    let mut snap = empty(10);
+    let stale = mark_stale(&snap, 20);
     snap.omitted = 1;
-    for state in [
-        snap,
-        crate::domain::remote::todo::mark_stale(&crate::domain::remote::todo::empty(10), 20),
-    ] {
+    for state in [snap, stale] {
         assert!(!fragment(&state).contains("Nothing needs"));
         assert!(!detail_html(&state).into_string().contains("Nothing needs"));
     }

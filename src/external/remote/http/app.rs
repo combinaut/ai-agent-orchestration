@@ -35,7 +35,7 @@ fn collect_all(readings: &mut todo::Readings, now_utc: u64) -> Collected {
         .and_then(|v| Some((v, NameFormat::settings(v).ok()?)));
     let (agents, raw) = match config
         .as_ref()
-        .and_then(|(values, _)| Collector::from_env(values))
+        .map(|(values, _)| Collector::configured(&paths, values))
     {
         Some(collector) => match collector.collect_with_raw(now_utc, &mut readings.pane_checks) {
             Ok((snap, raw)) => (Ok(snap), Some(raw)),

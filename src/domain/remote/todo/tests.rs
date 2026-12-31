@@ -1,16 +1,6 @@
 use super::*;
 
-fn row(source: &str, heading: &str, text: &str, display: &str) -> Row {
-    Row {
-        source: source.into(),
-        heading: heading.into(),
-        text: text.into(),
-        display: display.into(),
-        id: format!("{source}\0{text}"),
-        generation: None,
-        paused: false,
-    }
-}
+use crate::domain::todo::item::test_row as row;
 
 fn empty_inputs<'a>(
     open_rows: &'a [Row],
@@ -149,14 +139,20 @@ fn caps_items_at_max_and_tracks_stale_transition() {
     assert_eq!(snap.omitted, 16);
     assert_eq!(snap.total_count(), 80);
 
+    let mixed = project(&empty_inputs(
+        &rows[..MAX_TODO_ITEMS - 1],
+        &stuck_inputs(),
+        &empty,
+        &fmt,
+    ));
+    assert_eq!((mixed.stuck.len(), mixed.omitted), (1, 3));
     let stale = mark_stale(&snap, 1200);
     assert_eq!(stale.status, TodoStatus::Stale { last_ok_utc: 1000 });
     assert!(!snap.same_view(&stale));
 }
 
-#[test]
-fn projects_all_stuck_reasons_with_safe_names() {
-    let stuck = [
+fn stuck_inputs() -> [StuckInput; 4] {
+    [
         ("k1", "/Users/owner/work", StuckReason::Blocked, None),
         ("k2", "runner", StuckReason::Error, None),
         ("k3", "Harbor", StuckReason::ArchitectIdle, Some(2880)),
@@ -168,7 +164,12 @@ fn projects_all_stuck_reasons_with_safe_names() {
         owner: "Harbor".into(),
         reason,
         minutes,
-    });
+    })
+}
+
+#[test]
+fn projects_all_stuck_reasons_with_safe_names() {
+    let stuck = stuck_inputs();
     let (fmt, empty) = (NameFormat::default(), HashSet::new());
     let snap = project(&empty_inputs(&[], &stuck, &empty, &fmt));
     assert_eq!(snap.stuck.len(), 4);
