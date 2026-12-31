@@ -22,9 +22,7 @@ impl Sensors {
         let raw = read(&path, 256).ok()?;
         let target = raw.trim();
         let active = safe_id(target) && (session.is_empty() || self.fresh(&path, session));
-        active
-            .then(|| self.claude_session_model(target))
-            .flatten()
+        active.then(|| self.claude_session_model(target)).flatten()
     }
 
     fn claude_session_model(&self, sid: &str) -> Option<String> {
@@ -114,7 +112,7 @@ mod tests {
         )
         .unwrap();
         let sensors = Sensors {
-            starts: Default::default(),
+            starts: std::collections::BTreeMap::default(),
             claude: paths.claude.root().join("context-usage"),
             codex: dir.path().join(".codex"),
             db: None,

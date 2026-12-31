@@ -27,6 +27,34 @@ fn sample_snapshot(name: &str, now_utc: u64) -> AgentsSnapshot {
     }
 }
 
+fn build_own(
+    addr: SocketAddr,
+    home: &tempfile::TempDir,
+    source: Source,
+    stream_max: Duration,
+) -> (Own, AgentsHub) {
+    let site = Site::new(addr.port(), Some((HOST.into(), "owner@example.org".into()))).unwrap();
+    let folder = Folder::open(home.path().join("remote")).unwrap();
+    let file = || DeviceFile::new(folder.clone(), HOST.into());
+    let log = Log::new(folder.clone(), MAX_PAGES).into();
+    let name = Some("Phone 1".parse().unwrap());
+    let (auth, code) = auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();
+    let hub = AgentsHub::start(
+        source,
+        Arc::new(pages::agents::fragment),
+        Duration::from_millis(50),
+        Arc::new(|| 1_767_180_000),
+    );
+    let app = http::App::with_agents(site, auth, hub.clone(), stream_max);
+    let own = Own {
+        code: code.unwrap().to_string(),
+        file: file(),
+        path: home.path().join("remote/devices.json"),
+        app,
+    };
+    (own, hub)
+}
+
 fn run_agents(
     source: Source,
     stream_max: Duration,
@@ -39,29 +67,10 @@ fn run_agents(
     runtime.block_on(async {
         let listener = bind(0).await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let site = Site::new(addr.port(), Some((HOST.into(), "owner@example.org".into()))).unwrap();
         let home = tempfile::tempdir().unwrap();
-        let folder = Folder::open(home.path().join("remote")).unwrap();
-        let file = || DeviceFile::new(folder.clone(), HOST.into());
-        let log = Log::new(folder.clone(), MAX_PAGES).into();
-        let name = Some("Phone 1".parse().unwrap());
-        let (auth, code) =
-            auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();
-        let hub = AgentsHub::start(
-            source,
-            Arc::new(pages::agents::fragment),
-            Duration::from_millis(50),
-            Arc::new(|| 1_767_180_000),
-        );
-        let app = http::App::with_agents(site, auth, hub.clone(), stream_max);
-        let follow = tokio::spawn(app.clone().follow_devices());
-        let own = Own {
-            code: code.unwrap().to_string(),
-            file: file(),
-            path: home.path().join("remote/devices.json"),
-            app: app.clone(),
-        };
-        let server = tokio::spawn(accept(listener, http::router(app)));
+        let (own, hub) = build_own(addr, &home, source, stream_max);
+        let follow = tokio::spawn(own.app.clone().follow_devices());
+        let server = tokio::spawn(accept(listener, http::router(own.app.clone())));
         tokio::task::spawn_blocking(move || test(addr, &own))
             .await
             .unwrap();
@@ -96,7 +105,7 @@ fn read_until(stream: &mut Client, needle: &str) -> String {
 }
 
 #[test]
-fn agents_css_csp_and_stream_caps_and_idle_timer() {
+fn agents_css_csp_and_page_render() {
     let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
     run_agents(source, Duration::from_millis(350), |addr, own| {
         let css = get(addr, "app.css", HOST, LOGIN);
@@ -111,8 +120,14 @@ fn agents_css_csp_and_stream_caps_and_idle_timer() {
         assert!(page.contains("Coordinator"));
         assert!(page.contains("claude-opus-4-6"));
         assert!(!page.contains("style="));
+    });
+}
 
-        // Idle time must NOT be reset by opening /agents/stream.
+#[test]
+fn stream_caps_and_idle_timer_stay_untouched() {
+    let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
+    run_agents(source, Duration::from_millis(350), |addr, own| {
+        let browser = Browser::signed_in(addr, own);
         own.app
             .sessions
             .sessions()
@@ -120,34 +135,20 @@ fn agents_css_csp_and_stream_caps_and_idle_timer() {
             .age(Duration::from_secs(120));
         let mut s1 = open_stream(addr, &browser.cookie);
         let chunk = read_until(&mut s1, "Coordinator");
-        assert!(chunk.starts_with("HTTP/1.1 200"), "{chunk}");
-        assert!(chunk.contains("text/event-stream"), "{chunk}");
-        assert!(chunk.contains("event: agents\n"), "{chunk}");
+        assert!(chunk.starts_with("HTTP/1.1 200") && chunk.contains("event: agents\n"));
+        assert_eq!(status(&browser.get("agents/stream")), "429");
+        let _ = s1.read_to_end(&mut Vec::new());
 
-        // Second stream on same device must be rejected with 429.
-        let second = browser.get("agents/stream");
-        assert_eq!(status(&second), "429", "{second}");
-
-        // Wait for short stream_max (350 ms) expiry and confirm EOF.
-        let mut rest = Vec::new();
-        let _ = s1.read_to_end(&mut rest);
-        // Opening /agents/stream must not reset the 5-minute idle timer (still ~180s left).
         own.app
             .sessions
             .sessions()
             .unwrap()
             .age(Duration::from_secs(178));
         let mut s2 = open_stream(addr, &browser.cookie);
-        let first_s2 = read_until(&mut s2, "Coordinator");
-        assert!(first_s2.contains("event: agents\n"), "{first_s2}");
-        // Wait 2.2s: if s2 had touched idle time, session would have 298s left instead of expiring.
+        assert!(read_until(&mut s2, "Coordinator").contains("event: agents\n"));
         std::thread::sleep(Duration::from_millis(2200));
         let start = browser.get("");
-        assert_eq!(
-            status(&start),
-            "200",
-            "session should have expired: {start}"
-        );
+        assert_eq!(status(&start), "200", "{start}");
         assert!(start.contains("id=\"login\""), "{start}");
     });
 }

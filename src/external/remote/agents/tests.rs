@@ -10,7 +10,7 @@ use std::{
     thread,
 };
 
-fn serve_one(listener: &UnixListener, snapshot: &Value, agent_list: &Option<Value>) -> bool {
+fn serve_one(listener: &UnixListener, snapshot: &Value, agent_list: Option<&Value>) -> bool {
     let Ok((mut stream, _)) = listener.accept() else {
         return false;
     };
@@ -20,7 +20,7 @@ fn serve_one(listener: &UnixListener, snapshot: &Value, agent_list: &Option<Valu
     let req: Value = serde_json::from_str(&line).unwrap_or_default();
     let result = match req["method"].as_str() {
         Some("session.snapshot") => json!({"snapshot": snapshot}),
-        Some("agent.list") => json!({"agents": agent_list.clone().unwrap_or(json!([]))}),
+        Some("agent.list") => json!({"agents": agent_list.cloned().unwrap_or(json!([]))}),
         _ => json!({}),
     };
     let reply = json!({"id": req["id"], "result": result});
@@ -38,7 +38,7 @@ fn fake_herdr(
     let listener = UnixListener::bind(&sock).unwrap();
     let handle = thread::spawn(move || {
         let _ = (0..replies)
-            .take_while(|_| serve_one(&listener, &snapshot, &agent_list))
+            .take_while(|_| serve_one(&listener, &snapshot, agent_list.as_ref()))
             .count();
     });
     (sock, handle)
@@ -52,14 +52,11 @@ fn temp_paths(home: &Path) -> Paths {
     .unwrap()
 }
 
-#[test]
-fn collects_live_models_via_socket_and_never_uses_settings() {
-    let home = tempfile::tempdir().unwrap();
-    let paths = temp_paths(home.path());
+fn seed_model_files(home: &Path, paths: &Paths) {
     let claude_dir = paths.claude.root().join("context-usage");
     fs::create_dir_all(&claude_dir).unwrap();
     fs::write(claude_dir.join("c-sid.model"), "claude-opus-4-6\n").unwrap();
-    let gem_dir = home.path().join(".gemini/antigravity-cli/conversations");
+    let gem_dir = home.join(".gemini/antigravity-cli/conversations");
     fs::create_dir_all(&gem_dir).unwrap();
     let db = rusqlite::Connection::open(gem_dir.join("g-sid.db")).unwrap();
     db.execute_batch(
@@ -67,7 +64,9 @@ fn collects_live_models_via_socket_and_never_uses_settings() {
          INSERT INTO gen_metadata VALUES(1,x'0a0caa01036167794a045202082a');",
     )
     .unwrap();
-    drop(db);
+}
+
+fn fixture_snapshot() -> (Value, Value) {
     let snap = json!({
         "workspaces": [
             {"workspace_id": "w-c", "label": "Coordinator"},
@@ -92,12 +91,23 @@ fn collects_live_models_via_socket_and_never_uses_settings() {
         {"pane_id": "p2", "agent_session": {"value": "g-sid"}},
         {"pane_id": "p3", "agent_session": {"value": "pi-sid"}}
     ]);
+    (snap, list)
+}
+
+#[test]
+fn collects_live_models_via_socket_and_never_uses_settings() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = temp_paths(home.path());
+    seed_model_files(home.path(), &paths);
+    let (snap, list) = fixture_snapshot();
     let (sock, handle) = fake_herdr(home.path(), snap, Some(list), 2);
     let result = Collector::new(paths, sock).collect(1700).unwrap();
     handle.join().unwrap();
     let coord = result.coordinator.as_ref().unwrap();
-    assert_eq!(coord.model_text(), "claude-opus-4-6");
-    assert_eq!(coord.state, AgentState::Working);
+    assert_eq!(
+        (coord.model_text(), coord.state),
+        ("claude-opus-4-6", AgentState::Working)
+    );
     let arch = result.groups[0].architect.as_ref().unwrap();
     assert_eq!(arch.model_text(), "Model unknown");
     assert_eq!(result.groups[0].workers[0].family, AiFamily::Gemini);

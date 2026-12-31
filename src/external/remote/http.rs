@@ -19,6 +19,20 @@ use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::SameSite};
 
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
+async fn script() -> ([(&'static str, &'static str); 1], &'static str) {
+    (
+        [("content-type", "text/javascript")],
+        include_str!("app.js"),
+    )
+}
+
+async fn style() -> ([(&'static str, &'static str); 1], &'static str) {
+    (
+        [("content-type", "text/css; charset=utf-8")],
+        include_str!("app.css"),
+    )
+}
+
 pub(super) fn router(app: App) -> Router {
     let sessions = SessionManagerLayer::new(app.sessions.clone())
         .with_name("__Host-orch")
@@ -28,24 +42,8 @@ pub(super) fn router(app: App) -> Router {
         .with_expiry(Expiry::OnSessionEnd);
     Router::new()
         .route("/", get(visits::start))
-        .route(
-            "/app.js",
-            get(|| async {
-                (
-                    [("content-type", "text/javascript")],
-                    include_str!("app.js"),
-                )
-            }),
-        )
-        .route(
-            "/app.css",
-            get(|| async {
-                (
-                    [("content-type", "text/css; charset=utf-8")],
-                    include_str!("app.css"),
-                )
-            }),
-        )
+        .route("/app.js", get(script))
+        .route("/app.css", get(style))
         .route("/agents", get(visits::agents))
         .route("/agents/stream", get(stream::agents))
         .route("/auth", post(authenticate))

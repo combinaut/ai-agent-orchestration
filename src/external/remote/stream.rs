@@ -76,8 +76,9 @@ pub(super) async fn agents(
     }
     let (tx, rx) = mpsc::channel(1);
     let lifetime = left.min(app.stream_max);
-    let stream = SessionStream::new(app, session, device, lease, tx, lifetime);
-    tokio::spawn(stream.run());
+    tokio::spawn(SessionStream::new_run(
+        app, session, device, lease, tx, lifetime,
+    ));
     Ok(sse_response(rx))
 }
 
@@ -107,16 +108,16 @@ struct SessionStream {
 }
 
 impl SessionStream {
-    fn new(
+    async fn new_run(
         app: App,
         session: Session,
         device: DeviceId,
         lease: StreamLease,
         tx: mpsc::Sender<Bytes>,
         lifetime: Duration,
-    ) -> Self {
+    ) {
         let now = Instant::now();
-        Self {
+        let mut me = Self {
             app,
             session,
             device,
@@ -124,20 +125,22 @@ impl SessionStream {
             tx,
             deadline: now + lifetime,
             keepalive: tokio::time::interval_at(now + KEEPALIVE, KEEPALIVE),
+        };
+        let first = me.app.agents.latest().await;
+        if me.send(sse_frame("agents", &first.fragment)).await {
+            while me.step().await {}
         }
-    }
-
-    async fn run(mut self) {
-        let first = self.app.agents.latest().await;
-        if !self.send(sse_frame("agents", &first.fragment)).await {
-            return;
-        }
-        while self.step().await {}
     }
 
     async fn step(&mut self) -> bool {
+        let Ok(keep_going) = tokio::time::timeout_at(self.deadline, self.wait_event()).await else {
+            return self.on_deadline().await;
+        };
+        keep_going
+    }
+
+    async fn wait_event(&mut self) -> bool {
         tokio::select! {
-            () = tokio::time::sleep_until(self.deadline) => self.on_deadline().await,
             changed = self.lease.lockout.changed() => self.on_lockout(changed.is_ok()).await,
             changed = self.lease.updates.changed() => self.on_update(changed.is_ok()).await,
             _ = self.keepalive.tick() => self.on_keepalive().await,

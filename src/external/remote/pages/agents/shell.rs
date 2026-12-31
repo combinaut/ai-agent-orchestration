@@ -1,9 +1,34 @@
 use super::{ai_icon, bounded_html, time_tag};
 use crate::{
-    domain::remote::agents::{AgentsSnapshot, AiFamily, SourceStatus},
+    domain::remote::agents::{AgentRow, AgentsSnapshot, AiFamily, SourceStatus},
     external::remote::pages::Signed,
 };
 use maud::{DOCTYPE, Html, html};
+
+fn detail_meta(first: Option<&AgentRow>, updated: Option<u64>, stale: bool) -> Html {
+    let meta_class = if stale { "meta stale" } else { "meta" };
+    let status = first.map_or("", |row| row.state.label());
+    let dot = first.map_or("", |row| row.state.dot_class());
+    let family = first.map_or(&AiFamily::Unknown, |row| &row.family);
+    let ai_text = first.map_or_else(String::new, |row| {
+        format!("{} · {}", row.family.label(), row.model_text())
+    });
+    html! {
+        dl class=(meta_class) id="d-meta" hidden[first.is_none()] {
+            dt { "State" }
+            dd {
+                span class="tag" {
+                    i class=(dot) id="d-dot" aria-hidden="true" {}
+                    span id="d-state" { (status) }
+                }
+            }
+            dt { "AI" }
+            dd id="d-ai" { (ai_icon(family)) span { (ai_text) } }
+            dt { "Updated" }
+            dd id="d-time" { @if let Some(ts) = updated { (time_tag(ts)) } }
+        }
+    }
+}
 
 fn detail_html(snap: &AgentsSnapshot) -> Html {
     let first = snap.all_rows().next();
@@ -14,18 +39,7 @@ fn detail_html(snap: &AgentsSnapshot) -> Html {
     };
     let top_band = first.map_or(14, |row| row.band.min(15));
     let name = first.map_or("No agents running", |row| row.name.as_str());
-    let role = first.map_or_else(String::new, |row| row.role_text());
-    let state = first.map_or("", |row| row.state.label());
-    let dot = first.map_or("", |row| row.state.dot_class());
-    let family = first.map_or(&AiFamily::Unknown, |row| &row.family);
-    let ai_text = first.map_or_else(String::new, |row| {
-        format!("{} · {}", row.family.label(), row.model_text())
-    });
-    let meta_class = if snap.is_stale() {
-        "meta stale"
-    } else {
-        "meta"
-    };
+    let role = first.map_or_else(String::new, AgentRow::role_text);
     html! {
         section id="d" aria-label="Agent details" {
             div class={ "top b" (top_band) } id="d-top" {
@@ -37,24 +51,7 @@ fn detail_html(snap: &AgentsSnapshot) -> Html {
                     "Herdr unreachable — last updated " (time_tag(last_ok_utc))
                 }
             }
-            dl class=(meta_class) id="d-meta" hidden[first.is_none()] {
-                dt { "State" }
-                dd {
-                    span class="tag" {
-                        i class=(dot) id="d-dot" aria-hidden="true" {}
-                        span id="d-state" { (state) }
-                    }
-                }
-                dt { "AI" }
-                dd id="d-ai" {
-                    (ai_icon(family))
-                    span { (ai_text) }
-                }
-                dt { "Updated" }
-                dd id="d-time" {
-                    @if let Some(ts) = updated { (time_tag(ts)) }
-                }
-            }
+            (detail_meta(first, updated, snap.is_stale()))
             p class="ro" { "Read-only view. Live updates pause when you lock or leave this screen." }
         }
     }
