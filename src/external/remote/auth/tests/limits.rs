@@ -77,3 +77,12 @@ fn full_set_keeps_live_challenges_and_drops_expired_ones() {
     auth.process("0".into(), Request::Verify(credential), expiry)
         .unwrap();
 }
+
+#[test]
+fn an_open_code_respects_the_challenge_limit() {
+    let (auth, code) = fixture::paired_with_open_code();
+    for n in 0..16 {
+        start(&auth, &(n / 4).to_string());
+    }
+    assert_eq!(pair(&auth, &code, 2), Err(TOO_MANY));
+}

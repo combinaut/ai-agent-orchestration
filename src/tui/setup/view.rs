@@ -9,7 +9,7 @@ use ratatui::{
     widgets::{List, ListItem, Paragraph},
 };
 
-pub(super) const LOGO: &str = "  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
+pub(in crate::tui) const LOGO: &str = "  ▄▀█ █   ▄▀█ █▀▀ █▀▀ █▄ █ ▀█▀
   █▀█ █   █▀█ █▄█ ██▄ █ ▀█  █
 
   █▀█ █▀█ █▀▀ █ █ █▀▀ █▀ ▀█▀ █▀█ ▄▀█ ▀█▀ █ █▀█ █▄ █

@@ -1,5 +1,6 @@
 mod app;
 mod assets;
+mod progress;
 mod visits;
 
 use super::{
@@ -16,6 +17,7 @@ use axum::{
     response::{Redirect, Response},
     routing::{get, post},
 };
+pub(super) use progress::Progress;
 use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::SameSite};
 
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
@@ -62,21 +64,35 @@ fn exact(headers: &HeaderMap, key: &str, value: &str) -> bool {
 }
 
 async fn guard(
-    State(App { site, auth, .. }): State<App>,
+    State(App {
+        site,
+        auth,
+        progress,
+        ..
+    }): State<App>,
     req: HttpRequest,
     next: Next,
 ) -> Result<Response, StatusCode> {
     let headers = req.headers();
+    let wrong = site
+        .login
+        .as_ref()
+        .is_some_and(|v| !exact(headers, "tailscale-user-login", v));
+    if let Ok(mut p) = progress.lock() {
+        p.wrong = wrong;
+    }
     if !exact(headers, "host", &site.host)
-        || site
-            .login
-            .as_ref()
-            .is_some_and(|v| !exact(headers, "tailscale-user-login", v))
+        || wrong
         || (req.method() == Method::POST && !exact(headers, "origin", &site.origin))
     {
         return Err(StatusCode::FORBIDDEN);
     }
     auth.check()?;
+    if matches!(req.uri().path(), "/" | "/pair")
+        && let Ok(mut p) = progress.lock()
+    {
+        p.page = true;
+    }
     let mut response = next.run(req).await;
     for (key, value) in [
         ("content-security-policy", CSP),
@@ -105,11 +121,23 @@ async fn authenticate(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let csrf = checked_csrf(&session, &headers).await?;
     login::renew(&session, &app.sessions, clock::now())?;
-    let work = move || app.auth.process(csrf, request, clock::now());
+    let register = matches!(request, Request::Register(_));
+    let auth = app.auth.clone();
+    let work = move || auth.process(csrf, request, clock::now());
     match app.jobs.run(work).await?? {
-        Reply::Json(value) => Ok(Json(value)),
+        Reply::Json(value) => {
+            if register && let Ok(mut p) = app.progress.lock() {
+                p.register();
+            }
+            Ok(Json(value))
+        }
         Reply::SignedIn(device) => {
             login::sign_in(&session, device).await?;
+            if app.auth.just_registered(device)
+                && let Ok(mut p) = app.progress.lock()
+            {
+                p.sign_in();
+            }
             Ok(Json(serde_json::Value::Null))
         }
     }

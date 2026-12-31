@@ -1,4 +1,5 @@
 mod error;
+mod host;
 mod listed;
 
 use super::folder::{Folder, Identity};

@@ -38,6 +38,9 @@ impl Auth {
         now: Duration,
     ) -> Result<Value, StatusCode> {
         let mut state = self.state()?;
+        if !state.pending.has_room(&csrf, now) {
+            return Err(StatusCode::TOO_MANY_REQUESTS);
+        }
         let name = match state.pairing.redeem(typed, now) {
             Ok(name) => name,
             Err(refused) => {
@@ -125,6 +128,10 @@ impl Auth {
         self.file.add(device, seen).map_err(|e| {
             self.note(Event::PairingFailed);
             refusal(&e)
-        })
+        })?;
+        if let Ok(mut registered) = self.registered.lock() {
+            *registered = Some(id);
+        }
+        Ok(())
     }
 }

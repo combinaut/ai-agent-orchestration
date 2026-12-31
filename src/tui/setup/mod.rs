@@ -10,7 +10,7 @@ mod startup;
 #[cfg(test)]
 mod tests;
 mod verify;
-mod view;
+pub(super) mod view;
 use super::{theme, widgets, window};
 use crate::{
     domain::setup::{
