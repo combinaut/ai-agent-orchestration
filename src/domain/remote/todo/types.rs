@@ -1,0 +1,89 @@
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TodoStatus {
+    Live,
+    Stale { last_ok_utc: u64 },
+    Unavailable { since_utc: u64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StuckReason {
+    Waiting,
+    Blocked,
+    Error,
+    ArchitectIdle,
+    Unreadable,
+}
+
+impl StuckReason {
+    pub(crate) fn label(self, minutes: Option<u64>) -> String {
+        match (self, minutes) {
+            (Self::Waiting, Some(m)) => format!("Waiting {m}m"),
+            (Self::Waiting, None) => "Waiting".into(),
+            (Self::Blocked, _) => "Blocked".into(),
+            (Self::Error, _) => "Error".into(),
+            (Self::ArchitectIdle, Some(m)) => format!("Idle {m}m"),
+            (Self::ArchitectIdle, None) => "Idle".into(),
+            (Self::Unreadable, _) => "Status unreadable".into(),
+        }
+    }
+
+    pub(crate) fn dot_class(self) -> &'static str {
+        match self {
+            Self::Error => "d",
+            Self::Waiting | Self::Blocked | Self::ArchitectIdle | Self::Unreadable => "o",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TodoKind {
+    Merge {
+        pr_url: String,
+        pr_label: String,
+    },
+    Question {
+        choices: Vec<String>,
+        in_pane: bool,
+        queued: bool,
+    },
+    Stuck {
+        reason: StuckReason,
+        minutes: Option<u64>,
+    },
+}
+
+impl TodoKind {
+    pub(crate) fn label(&self) -> &'static str {
+        match self {
+            Self::Merge { .. } => "Merge to approve",
+            Self::Question { .. } => "Question",
+            Self::Stuck { .. } => "Stuck agent",
+        }
+    }
+
+    pub(crate) fn band(&self) -> &'static str {
+        match self {
+            Self::Merge { .. } => "b3",
+            Self::Question { .. } => "b0",
+            Self::Stuck { .. } => "b15",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TodoItem {
+    pub id: String,
+    pub owner: String,
+    pub title: String,
+    pub age: Option<String>,
+    pub reminder_due: bool,
+    pub kind: TodoKind,
+}
+
+pub(crate) struct StuckInput {
+    pub key: String,
+    pub name: String,
+    pub owner: String,
+    pub reason: StuckReason,
+    pub minutes: Option<u64>,
+}

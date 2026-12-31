@@ -1,0 +1,181 @@
+use super::*;
+
+fn row(source: &str, heading: &str, text: &str, display: &str) -> Row {
+    Row {
+        source: source.into(),
+        heading: heading.into(),
+        text: text.into(),
+        display: display.into(),
+        id: format!("{source}\0{text}"),
+        generation: None,
+        paused: false,
+    }
+}
+
+fn empty_inputs<'a>(
+    open_rows: &'a [Row],
+    stuck: &'a [StuckInput],
+    empty: &'a HashSet<String>,
+    format: &'a NameFormat,
+) -> TodoInputs<'a> {
+    TodoInputs {
+        open_rows,
+        due_ids: empty,
+        snoozed: 0,
+        queued_item_ids: empty,
+        stuck,
+        format,
+        now_utc: 1000,
+        watcher_stale_utc: None,
+    }
+}
+
+#[test]
+fn clean_text_marks_controls_bidi_including_alm_and_caps_length() {
+    let raw = "Hi\x1b[31m\r\n\u{061C}\u{202E}there";
+    let out = clean_text(raw, 64);
+    assert!(!out.contains(['\x1b', '\r', '\n', '\u{061C}', '\u{202E}']));
+    assert!(out.contains('\u{FFFD}'));
+    assert_eq!(clean_text(&"a".repeat(20), 5), "aaaa…");
+}
+
+#[test]
+fn safe_name_rejects_paths_and_blank_strings() {
+    for bad in [
+        "/Users/owner/work/repo",
+        "~/repo",
+        "./local",
+        "../up",
+        "a/b",
+        r"C:\secret",
+        "   ",
+    ] {
+        assert_eq!(safe_name(bad, "Agent", 64), "Agent", "{bad}");
+    }
+    assert_eq!(safe_name("Harbor", "Agent", 64), "Harbor");
+}
+
+fn sample_wait_rows() -> Vec<Row> {
+    vec![
+        row(
+            "harbor.md",
+            "Harbor",
+            "Merge PR 214 -> https://github.com/example/shop/pull/214",
+            "[14m] Merge PR 214 -> https://github.com/example/shop/pull/214",
+        ),
+        row(
+            "lantern.md",
+            "Lantern",
+            "Pick day? [1: First free] [2: Today] -> Architect::Lantern",
+            "[28m] Pick day? [1: First free] [2: Today] -> Architect::Lantern",
+        ),
+        row(
+            "meadow.md",
+            "Meadow",
+            "Click -> javascript:alert(1)",
+            "[5m] Click -> javascript:alert(1)",
+        ),
+    ]
+}
+
+#[test]
+fn classifies_merges_questions_choices_and_rejects_unsafe_links() {
+    let rows = sample_wait_rows();
+    let fmt = NameFormat::default();
+    let (due, queued) = (
+        HashSet::from([rows[1].id.clone()]),
+        HashSet::from([rows[2].id.clone()]),
+    );
+    let snap = project(&TodoInputs {
+        open_rows: &rows,
+        due_ids: &due,
+        snoozed: 2,
+        queued_item_ids: &queued,
+        stuck: &[],
+        format: &fmt,
+        now_utc: 1_767_180_000,
+        watcher_stale_utc: None,
+    });
+    assert_eq!(snap.status, TodoStatus::Live);
+    assert_eq!(
+        (snap.merges.len(), snap.questions.len(), snap.snoozed),
+        (1, 2, 2)
+    );
+    assert_eq!(
+        snap.merges[0].kind,
+        TodoKind::Merge {
+            pr_url: "https://github.com/example/shop/pull/214".into(),
+            pr_label: "example/shop#214".into(),
+        }
+    );
+    assert!(snap.questions[0].reminder_due);
+    assert_question(&snap.questions[0], &["First free", "Today"], false);
+    assert_question(&snap.questions[1], &[], true);
+}
+
+fn assert_question(item: &TodoItem, expected: &[&str], queued: bool) {
+    let choices = expected.iter().map(|s| (*s).to_owned()).collect();
+    assert_eq!(
+        item.kind,
+        TodoKind::Question {
+            choices,
+            in_pane: false,
+            queued,
+        }
+    );
+}
+
+#[test]
+fn ids_stay_stable_when_earlier_item_is_removed() {
+    let first = row("a.md", "Harbor", "First", "[1m] First");
+    let second = row("b.md", "Lantern", "Second", "[2m] Second");
+    let (fmt, empty) = (NameFormat::default(), HashSet::new());
+    let both = project(&empty_inputs(&[first, second.clone()], &[], &empty, &fmt));
+    let after = project(&empty_inputs(&[second], &[], &empty, &fmt));
+    assert_eq!(both.questions[1].id, after.questions[0].id);
+    assert_ne!(both.questions[0].id, both.questions[1].id);
+}
+
+#[test]
+fn caps_items_at_max_and_tracks_stale_transition() {
+    let rows: Vec<Row> = (0..80)
+        .map(|i| {
+            row(
+                "a.md",
+                "Harbor",
+                &format!("Item {i}"),
+                &format!("[1m] Item {i}"),
+            )
+        })
+        .collect();
+    let (fmt, empty) = (NameFormat::default(), HashSet::new());
+    let snap = project(&empty_inputs(&rows, &[], &empty, &fmt));
+    assert_eq!(snap.shown_count(), MAX_TODO_ITEMS);
+    assert_eq!(snap.omitted, 16);
+    assert_eq!(snap.total_count(), 80);
+
+    let stale = mark_stale(&snap, 1200);
+    assert_eq!(stale.status, TodoStatus::Stale { last_ok_utc: 1000 });
+    assert!(!snap.same_view(&stale));
+}
+
+#[test]
+fn projects_all_stuck_reasons_with_safe_names() {
+    let stuck = [
+        ("k1", "/Users/owner/work", StuckReason::Blocked, None),
+        ("k2", "runner", StuckReason::Error, None),
+        ("k3", "Harbor", StuckReason::ArchitectIdle, Some(30)),
+        ("k4", "bad-pane", StuckReason::Unreadable, None),
+    ]
+    .map(|(key, name, reason, minutes)| StuckInput {
+        key: key.into(),
+        name: name.into(),
+        owner: "Harbor".into(),
+        reason,
+        minutes,
+    });
+    let (fmt, empty) = (NameFormat::default(), HashSet::new());
+    let snap = project(&empty_inputs(&[], &stuck, &empty, &fmt));
+    assert_eq!(snap.stuck.len(), 4);
+    assert_eq!(snap.stuck[0].title, "Agent");
+}
