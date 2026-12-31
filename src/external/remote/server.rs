@@ -64,6 +64,9 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     eprintln!("Open {}", site.origin);
     if let Some(code) = code {
         eprintln!("Pairing code: {code}");
+        eprintln!(
+            "It works once, for 5 minutes. For a new one press Control-C and start again with --add."
+        );
     }
     let app = http::App::new(site, auth);
     let agents = app.agents.clone();

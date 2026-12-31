@@ -9,9 +9,9 @@ pub(crate) enum Try {
     Refused,
 }
 
-/// Counts uses in a span of time. All times are measured since the machine started.
+/// Counts uses in a span of time that starts with the first use. All times are measured since the machine started.
 pub(crate) struct Window {
-    start: Duration,
+    start: Option<Duration>,
     used: u8,
     limit: u8,
     span: Duration,
@@ -20,7 +20,7 @@ pub(crate) struct Window {
 impl Window {
     pub(crate) fn new(limit: u8, seconds: u64) -> Self {
         Self {
-            start: Duration::ZERO,
+            start: None,
             used: 0,
             limit,
             span: Duration::from_secs(seconds),
@@ -32,8 +32,9 @@ impl Window {
     }
 
     pub(crate) fn count(&mut self, now: Duration) -> Try {
-        if now.saturating_sub(self.start) >= self.span {
-            self.start = now;
+        let is_over = |start| now.saturating_sub(start) >= self.span;
+        if self.start.is_none_or(is_over) {
+            self.start = Some(now);
             self.used = 0;
         }
         if self.used >= self.limit {
@@ -54,7 +55,7 @@ fn five_per_quarter_hour() -> Window {
     Window::new(5, 900)
 }
 
-/// Sign-in tries since the last success, per device. Unknown keys share one count.
+/// Sign-in tries per device, until a success or the end of the 15 minutes. Unknown keys share one count.
 pub(crate) struct Tries {
     devices: HashMap<DeviceId, Window>,
     unknown: Window,
@@ -95,6 +96,15 @@ mod tests {
             assert_eq!(rate.allow(now), n < 20);
         }
         assert!(rate.allow(now + Duration::from_secs(60)));
+    }
+
+    #[test]
+    fn a_span_starts_with_the_first_use() {
+        let mut window = Window::new(1, 900);
+        for (seconds, allowed) in [(890, true), (900, false), (1789, false), (1790, true)] {
+            let now = Duration::from_secs(seconds);
+            assert_eq!(window.allow(now), allowed, "{seconds}");
+        }
     }
 
     #[test]

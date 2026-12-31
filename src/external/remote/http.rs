@@ -94,10 +94,11 @@ async fn guard(
     Ok(response)
 }
 
+/// Answers 410 when the token is not the one of a live session.
 async fn checked_csrf(session: &Session, headers: &HeaderMap) -> Result<String, StatusCode> {
-    let csrf = login::csrf(session).await?;
+    let csrf = login::csrf(session).await.map_err(|_| StatusCode::GONE)?;
     let sent = exact(headers, "x-csrf", &csrf);
-    sent.then_some(csrf).ok_or(StatusCode::FORBIDDEN)
+    sent.then_some(csrf).ok_or(StatusCode::GONE)
 }
 
 async fn authenticate(
@@ -107,6 +108,7 @@ async fn authenticate(
     Json(request): Json<Request>,
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let csrf = checked_csrf(&session, &headers).await?;
+    login::renew(&session, &app.sessions, clock::now())?;
     let work = move || app.auth.process(csrf, request, clock::now());
     match app.jobs.run(work).await?? {
         Reply::Json(value) => Ok(Json(value)),
@@ -117,12 +119,15 @@ async fn authenticate(
     }
 }
 
+/// Succeeds for a browser that is not signed in.
 async fn sign_out(
     State(app): State<App>,
     session: Session,
     headers: HeaderMap,
 ) -> Result<Json<()>, StatusCode> {
-    let device = login::device(&session).await?;
+    let Ok(device) = login::device(&session).await else {
+        return Ok(Json(()));
+    };
     checked_csrf(&session, &headers).await?;
     login::end(&session).await?;
     let note = move || app.auth.note(Event::SignedOut(device));

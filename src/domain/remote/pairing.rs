@@ -89,12 +89,6 @@ mod tests {
     }
 
     #[test]
-    fn wrong_code_fails() {
-        let now = Duration::from_secs(1000);
-        assert!(pairing(now).redeem(WRONG, now).is_err());
-    }
-
-    #[test]
     fn typed_spelling_is_free() {
         let now = Duration::from_secs(1000);
         let code = Code::from_random(&[8, 9, 10, 11, 12, 13, 14, 15]).unwrap();

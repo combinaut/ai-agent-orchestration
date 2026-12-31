@@ -61,6 +61,14 @@ pub(super) async fn end(session: &Session) -> Result<(), StatusCode> {
     ended.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
 }
 
+/// Gives a signed-out browser its full time again, so that it can answer a passkey prompt.
+pub(super) fn renew(session: &Session, store: &Store, now: Duration) -> Result<(), StatusCode> {
+    let sessions = store.sessions();
+    let mut sessions = sessions.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let renewed = session.id().is_some_and(|id| sessions.renew(id, now));
+    renewed.then_some(()).ok_or(StatusCode::GONE)
+}
+
 /// Returns `None` when the session is over.
 pub(super) fn time_left(
     session: &Session,
@@ -90,10 +98,9 @@ mod tests {
             let store = Arc::new(Store::default());
             let session = Session::new(None, store.clone(), None);
             let token = open(&session).await.unwrap();
-            session.save().await.unwrap();
             let old = session.id();
+            assert!(old.is_some());
             sign_in(&session, phone).await.unwrap();
-            session.save().await.unwrap();
             assert_ne!(old, session.id());
             let current = Session::new(session.id(), store.clone(), None);
             assert_eq!(device(&current).await, Ok(phone));

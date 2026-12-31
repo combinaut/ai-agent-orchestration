@@ -71,6 +71,27 @@ fn expired_challenge_fails() {
 }
 
 #[test]
+fn the_browser_is_told_how_long_the_server_waits() {
+    for (seconds, accepted) in [(299, true), (300, false)] {
+        let home = tempfile::tempdir().unwrap();
+        let (auth, code) = open(&home, Some("Phone 1"));
+        let request = Request::Pair(code.unwrap());
+        let options = options(auth.process("owner".into(), request, NOW).unwrap());
+        assert_eq!(options["publicKey"]["timeout"], 300_000);
+        let key = Phone::local(1).register(&options);
+        let later = NOW + Duration::from_secs(seconds);
+        let result = auth.process("owner".into(), Request::Register(key), later);
+        assert_eq!(result.is_ok(), accepted, "{seconds}");
+    }
+    let options = options(
+        paired()
+            .process("owner".into(), Request::Login, NOW)
+            .unwrap(),
+    );
+    assert_eq!(options["publicKey"]["timeout"], 60_000);
+}
+
+#[test]
 fn failed_verification_consumes_only_its_challenge() {
     let auth = paired();
     let first = start(&auth, "owner");

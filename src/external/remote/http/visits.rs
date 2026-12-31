@@ -1,11 +1,11 @@
-use super::App;
+use super::{App, exact};
 use crate::{
     domain::remote::DeviceId,
     external::remote::{clock, devices::Listed, login, pages, sessions::Look, sessions::Sessions},
 };
 use axum::{
     extract::State,
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Redirect, Response},
 };
 use std::time::Duration;
@@ -74,8 +74,9 @@ pub(super) async fn start(
 pub(super) async fn agents(
     State(app): State<App>,
     session: Session,
+    headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
-    let Some(visitor) = visitor(&app, &session, Sessions::touch).await? else {
+    let Some(visitor) = visitor(&app, &session, look(&headers)).await? else {
         return Ok(to_start());
     };
     let published = app.agents.latest().await;
@@ -88,19 +89,34 @@ pub(super) async fn pair(session: Session) -> Result<Response, StatusCode> {
     Ok(answer(pages::pair(&csrf)))
 }
 
+/// Only same-origin and direct visits count as activity.
+fn look(headers: &HeaderMap) -> Look {
+    let from = |site| exact(headers, "sec-fetch-site", site);
+    if from("same-origin") || from("none") {
+        Sessions::touch
+    } else {
+        Sessions::remaining
+    }
+}
+
 pub(super) async fn devices(
     State(app): State<App>,
     session: Session,
+    headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
-    let Some(visitor) = visitor(&app, &session, Sessions::touch).await? else {
+    let Some(visitor) = visitor(&app, &session, look(&headers)).await? else {
         return Ok(to_start());
     };
     let page = pages::devices(&visitor.signed(), &visitor.devices, visitor.device);
     Ok(answer(page))
 }
 
-pub(super) async fn log(State(app): State<App>, session: Session) -> Result<Response, StatusCode> {
-    let Some(visitor) = visitor(&app, &session, Sessions::touch).await? else {
+pub(super) async fn log(
+    State(app): State<App>,
+    session: Session,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    let Some(visitor) = visitor(&app, &session, look(&headers)).await? else {
         return Ok(to_start());
     };
     let auth = app.auth.clone();

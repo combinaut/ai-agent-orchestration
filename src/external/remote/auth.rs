@@ -34,7 +34,7 @@ pub(super) enum Reply {
     SignedIn(DeviceId),
 }
 
-/// Crypto and file changes run without the state lock.
+/// Checks of passkey answers and file changes run without the state lock.
 pub(super) struct Auth {
     rp: Webauthn,
     file: DeviceFile,
@@ -112,12 +112,12 @@ impl Auth {
         }
     }
 
-    /// Logs what goes on also without a log.
+    /// Ignores a failed write to the log.
     pub(super) fn note(&self, event: Event) {
         let _ = self.log.write(event);
     }
 
-    /// Logs what must not happen without a log.
+    /// Returns 503 when the event cannot be recorded.
     fn write(&self, event: Event) -> Result<(), StatusCode> {
         let written = self.log.write(event);
         written.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)

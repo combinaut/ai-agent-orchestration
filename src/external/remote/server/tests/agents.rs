@@ -113,8 +113,11 @@ fn agents_css_csp_and_stream_caps_and_idle_timer() {
         assert!(!page.contains("style="));
 
         // Idle time must NOT be reset by opening /agents/stream.
-        let then = clock::now().checked_sub(Duration::from_secs(120)).unwrap();
-        own.app.sessions.sessions().unwrap().idle_since(then);
+        own.app
+            .sessions
+            .sessions()
+            .unwrap()
+            .age(Duration::from_secs(120));
         let mut s1 = open_stream(addr, &browser.cookie);
         let chunk = read_until(&mut s1, "Coordinator");
         assert!(chunk.starts_with("HTTP/1.1 200"), "{chunk}");
@@ -133,7 +136,7 @@ fn agents_css_csp_and_stream_caps_and_idle_timer() {
             .sessions
             .sessions()
             .unwrap()
-            .idle_since(clock::now().checked_sub(Duration::from_secs(298)).unwrap());
+            .age(Duration::from_secs(178));
         let mut s2 = open_stream(addr, &browser.cookie);
         let first_s2 = read_until(&mut s2, "Coordinator");
         assert!(first_s2.contains("event: agents\n"), "{first_s2}");

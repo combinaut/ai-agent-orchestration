@@ -47,7 +47,7 @@ fn headers_over_16_kib_are_refused() {
     });
 }
 
-/// Returns `None` when the machine was too slow to ask 64 times in one second.
+/// Returns `None` when the machine was too slow to ask 64 times within 900 ms.
 fn served_of_64_in_one_second() -> Option<usize> {
     let (send, result) = mpsc::channel();
     run(move |addr, _| {
