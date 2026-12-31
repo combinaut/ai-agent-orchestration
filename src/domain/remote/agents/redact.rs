@@ -1,15 +1,16 @@
-use regex::Regex;
+use regex::{Captures, Regex};
 use std::sync::LazyLock;
 
 /// Words starting with `~/`, `/Users/<name>/` or `/home/<name>/` show only the last path part.
 /// At least 16 token characters after `ghp_`, `gho_`, `ghs_`, `ghu_`, `github_pat_`, `sk-`,
 /// `xoxb-`, `xoxp-` or `AKIA` mask the token as `[hidden]`. A preceding letter, digit or
-/// underscore blocks a match, as does a hyphen for `sk-`. Everything else stays visible.
+/// underscore blocks a match, as does a hyphen for `sk-`.
+/// The `sk-` suffix also requires an ASCII digit and an uppercase ASCII letter.
 pub(super) fn redact_label(raw: &str) -> String {
     static TOKENS: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
         Regex::new(concat!(
             r"(?:(^|[^\pL\d_-])sk-|(^|[^\pL\d_])(?:gh[posu]_|github_pat_|xox[bp]-|AKIA))",
-            r"[A-Za-z0-9_-]{16,}"
+            r"([A-Za-z0-9_-]{16,})"
         ))
     });
     let mut label = String::with_capacity(raw.len());
@@ -34,9 +35,21 @@ pub(super) fn redact_label(raw: &str) -> String {
     }
     match &*TOKENS {
         Ok(tokens) if tokens.is_match(&label) => {
-            tokens.replace_all(&label, "$1$2[hidden]").into_owned()
+            tokens.replace_all(&label, mask_token).into_owned()
         }
         Ok(_) => label,
         Err(_) => "[hidden]".into(),
     }
+}
+
+fn mask_token(token: &Captures<'_>) -> String {
+    let suffix = token[3].as_bytes();
+    if token.get(1).is_some()
+        && !(suffix.iter().any(u8::is_ascii_digit) && suffix.iter().any(u8::is_ascii_uppercase))
+    {
+        return token[0].to_owned();
+    }
+    let mut masked = String::new();
+    token.expand("$1$2[hidden]", &mut masked);
+    masked
 }

@@ -2,6 +2,10 @@ use super::*;
 use serde_json::json;
 
 const NORMAL_CASES: &[&str] = &[
+    "sk-learn-pipeline-upgrade",
+    "feat/sk-locale-translations",
+    "sk-1234567890abcdef",
+    "sk-ABCDEFGHIJKLMNOP",
     "task-update-popup-links",
     "disk-cleanup-for-builders",
     "risk-assessment-for-phones",
@@ -63,6 +67,17 @@ fn single_name(workspace_label: &str, agent_name: &str) -> String {
     snap.others[0].name.clone()
 }
 
+const PREFIXES: &[&str] = &[
+    "ghp_",
+    "gho_",
+    "ghs_",
+    "ghu_",
+    "github_pat_",
+    "xoxb-",
+    "xoxp-",
+    "AKIA",
+];
+
 #[test]
 fn labels_shorten_home_paths_and_mask_only_prefixed_tokens() {
     for label in NORMAL_CASES {
@@ -73,10 +88,12 @@ fn labels_shorten_home_paths_and_mask_only_prefixed_tokens() {
         ("notes ~/Documents/private here", "notes private here"),
         ("/home/me/project/file.rs", "file.rs"),
         ("~/dir/sub/", "sub"),
-        ("run (sk-1234567890abcdef) task", "run ([hidden]) task"),
-        ("key=sk-1234567890abcdef", "key=[hidden]"),
-        ("key:sk-1234567890abcdef", "key:[hidden]"),
-        ("key \"sk-1234567890abcdef\"", "key \"[hidden]\""),
+        ("sk-proj-abcDef012345", "[hidden]"),
+        ("sk-ant-api03-abcdefG", "[hidden]"),
+        ("run (sk-1234567890abcdeF) task", "run ([hidden]) task"),
+        ("key=sk-1234567890abcdeF", "key=[hidden]"),
+        ("key:sk-1234567890abcdeF", "key:[hidden]"),
+        ("key \"sk-1234567890abcdeF\"", "key \"[hidden]\""),
         ("key-ghp_1234567890abcdef", "key-[hidden]"),
         (
             "a=ghp_1234567890abcdef,AKIA1234567890abcdef!",
@@ -85,17 +102,7 @@ fn labels_shorten_home_paths_and_mask_only_prefixed_tokens() {
     ] {
         assert_eq!(single_name(input, input), expected, "{input}");
     }
-    for prefix in [
-        "ghp_",
-        "gho_",
-        "ghs_",
-        "ghu_",
-        "github_pat_",
-        "sk-",
-        "xoxb-",
-        "xoxp-",
-        "AKIA",
-    ] {
+    for prefix in PREFIXES {
         let token = format!("{prefix}0123456789ab_-cd");
         assert_eq!(single_name("Harbor", &token), "[hidden]", "{prefix}");
     }

@@ -11,18 +11,30 @@ pub(super) struct Signed<'a> {
     pub(super) left: Duration,
 }
 
+fn page_head(title: &str, csrf: &str, session_left: Option<Duration>) -> Html {
+    html! {
+        head {
+            meta charset="utf-8";
+            meta name="viewport" content="width=device-width, initial-scale=1";
+            meta name="color-scheme" content="light dark";
+            meta name="csrf" content=(csrf);
+            @if let Some(left) = session_left {
+                meta http-equiv="refresh" content={ (left.as_secs() + 1) ";url=/" };
+            }
+            title { (title) " - orch" }
+            @if session_left.is_some() {
+                link rel="stylesheet" href="/app.css";
+            }
+            script defer src="/app.js" {}
+        }
+    }
+}
+
 fn page(title: &str, csrf: &str, content: &Html) -> Html {
     html! {
         (DOCTYPE)
         html lang="en" {
-            head {
-                meta charset="utf-8";
-                meta name="viewport" content="width=device-width, initial-scale=1";
-                meta name="color-scheme" content="light dark";
-                meta name="csrf" content=(csrf);
-                title { (title) " - orch" }
-                script defer src="/app.js" {}
-            }
+            (page_head(title, csrf, None))
             body {
                 main {
                     h1 { (title) }
@@ -83,16 +95,7 @@ pub(super) fn split_page(
     html! {
         (DOCTYPE)
         html lang="en" {
-            head {
-                meta charset="utf-8";
-                meta name="viewport" content="width=device-width, initial-scale=1";
-                meta name="color-scheme" content="light dark";
-                meta name="csrf" content=(signed.csrf);
-                meta http-equiv="refresh" content={ (signed.left.as_secs() + 1) ";url=/" };
-                title { (title) " - orch" }
-                link rel="stylesheet" href="/app.css";
-                script defer src="/app.js" {}
-            }
+            (page_head(title, signed.csrf, Some(signed.left)))
             body {
                 div id="app" {
                     div id="l" {
