@@ -55,7 +55,7 @@ fn five_per_quarter_hour() -> Window {
     Window::new(5, 900)
 }
 
-/// Sign-in tries since the last success, per device. Unknown keys share one count.
+/// Sign-in tries per device, until a success or the end of the 15 minutes. Unknown keys share one count.
 pub(crate) struct Tries {
     devices: HashMap<DeviceId, Window>,
     unknown: Window,

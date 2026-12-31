@@ -18,7 +18,7 @@ function send(path, body) {
     });
 }
 
-/** 410 means that the token of this page is too old. The start page has a new one. */
+/** 410 means that the token of this page is not valid. The start page has a valid one. */
 async function post(path, body) {
     const response = await send(path, body);
     if (response.status !== 410) return response;

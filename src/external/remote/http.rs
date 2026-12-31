@@ -121,7 +121,7 @@ async fn guard(
     Ok(response)
 }
 
-/// Answers 410 to a page that is older than the session of its browser.
+/// Answers 410 when the token is not the one of a live session.
 async fn checked_csrf(session: &Session, headers: &HeaderMap) -> Result<String, StatusCode> {
     let csrf = login::csrf(session).await.map_err(|_| StatusCode::GONE)?;
     let sent = exact(headers, "x-csrf", &csrf);

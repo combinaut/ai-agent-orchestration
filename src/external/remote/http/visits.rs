@@ -76,7 +76,7 @@ pub(super) async fn pair(session: Session) -> Result<Response, StatusCode> {
     Ok(answer(pages::pair(&csrf)))
 }
 
-/// Only the own pages and the person at the browser count as activity.
+/// Only same-origin and direct visits count as activity.
 fn look(headers: &HeaderMap) -> Look {
     let from = |site| exact(headers, "sec-fetch-site", site);
     if from("same-origin") || from("none") {
