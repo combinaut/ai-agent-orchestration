@@ -147,7 +147,7 @@ fn render_fragment(snap: &TodoSnapshot) -> Html {
             (section_html("Stuck agents", &snap.stuck, first, stale))
             @if let Some(title)=empty_title(snap) {
                 article class="card" {
-                    h2 class="empty-title" { (title) }
+                    h2 { (title) }
                     p class="s" { @if stale { "Check the Mac or refresh in a moment." } @else { "Your agents keep working. Read-only view." } }
                 }
             }

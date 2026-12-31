@@ -155,7 +155,7 @@ if (activeRoot && screenName) {
         const stamp = todoRoot.querySelector("header time[datetime]:not([data-utc])");
         if (!card) {
             dTop.className = "top b14";
-            dName.textContent = todoRoot.querySelector(".empty-title")?.textContent || "Select an item";
+            dName.textContent = todoRoot.querySelector(".card h2")?.textContent || "Select an item";
             dRole.textContent = "";
             dMeta.hidden = true;
             return;
