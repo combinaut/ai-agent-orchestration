@@ -48,6 +48,7 @@ fn safe_name_preserves_ordinary_labels_and_replaces_blanks() {
 }
 
 fn sample_wait_rows() -> Vec<Row> {
+    let queued = "Merge -> https://github.com/example/shop/pull/215";
     vec![
         row(
             "harbor.md",
@@ -67,6 +68,7 @@ fn sample_wait_rows() -> Vec<Row> {
             "Click -> javascript:alert(1)",
             "[5m] Click -> javascript:alert(1)",
         ),
+        row("dock.md", "Dock", queued, queued),
     ]
 }
 
@@ -76,7 +78,7 @@ fn classifies_merges_questions_choices_and_rejects_unsafe_links() {
     let fmt = NameFormat::default();
     let (due, queued) = (
         HashSet::from([rows[1].id.clone()]),
-        HashSet::from([wait_key(&rows[1])]),
+        HashSet::from([wait_key(&rows[3])]),
     );
     let snap = project(&TodoInputs {
         open_rows: &rows,
@@ -90,7 +92,7 @@ fn classifies_merges_questions_choices_and_rejects_unsafe_links() {
     assert_eq!(snap.status, TodoStatus::Live);
     assert_eq!(
         (snap.merges.len(), snap.questions.len(), snap.snoozed),
-        (1, 2, 2)
+        (1, 3, 2)
     );
     assert_eq!(
         snap.merges[0].kind,
@@ -101,8 +103,9 @@ fn classifies_merges_questions_choices_and_rejects_unsafe_links() {
     );
     assert!(snap.questions[0].reminder_due);
     assert_eq!(snap.questions[0].title, "Pick day?");
-    assert_question(&snap.questions[0], &["First free", "Today"], true);
+    assert_question(&snap.questions[0], &["First free", "Today"], false);
     assert_question(&snap.questions[1], &[], false);
+    assert_question(&snap.questions[2], &[], true);
 }
 
 fn assert_question(item: &TodoItem, expected: &[&str], queued: bool) {
