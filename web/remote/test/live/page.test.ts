@@ -5,7 +5,7 @@ import { full as fullPrs } from "#test/prs/sample.ts";
 import { empty, full } from "#test/todo/sample.ts";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import assert from "node:assert/strict";
-import { afterEach, test, vi } from "vitest";
+import { afterEach, onTestFinished, test, vi } from "vitest";
 
 const CHECK = "/api/session";
 const list = { ...full, omitted: 99 };
@@ -44,14 +44,92 @@ test("old gate marks stay hidden while a new stream has sent only another screen
   await flushPromises();
   assert.match(app.text(), /Review ✓/);
 
-  vi.useFakeTimers();
-  newest().fail();
-  await vi.advanceTimersByTimeAsync(1_500);
-  vi.useRealTimers();
+  await reconnect(newest);
   newest().send("todo", list);
   await flushPromises();
   assert.doesNotMatch(app.text(), /✓/);
   assert.match(app.text(), /Connecting…/);
+});
+
+/** Ends the open stream and lets the page open the next one. */
+async function reconnect(newest: () => FakeStream) {
+  vi.useFakeTimers();
+  newest().fail();
+  await vi.advanceTimersByTimeAsync(1_500);
+  vi.useRealTimers();
+}
+
+test("the To do badge waits for its own feed, also beside a fresh screen", async () => {
+  history.replaceState(null, "", "/prs");
+  fakeMac({ [CHECK]: [signedIn(), signedIn()] });
+  const newest = fakeStreams();
+  const app = mount(App);
+  await flushPromises();
+  newest().send("todo", list);
+  newest().send("prs", fullPrs);
+  await flushPromises();
+  const badge = () => /99\+/.test(app.find("nav button").text());
+  assert.equal(badge(), true);
+
+  await reconnect(newest);
+  newest().send("prs", fullPrs);
+  await flushPromises();
+  assert.match(app.text(), /Review ✓/);
+  assert.equal(badge(), false);
+
+  newest().send("todo", list);
+  await flushPromises();
+  assert.equal(badge(), true);
+});
+
+test("an open detail and its focus stay across a normal reconnect, marked as paused", async () => {
+  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+  fakeMac({ [CHECK]: [signedIn(), signedIn()] });
+  const newest = fakeStreams();
+  const app = mount(App, { attachTo: document.body });
+  await flushPromises();
+  newest().send("todo", full);
+  await flushPromises();
+  await app.findAll(".kit-row button")[1]?.trigger("click");
+  await flushPromises();
+  const sheet = app.find("[role=dialog]");
+  const focused = document.activeElement;
+  assert.equal(focused?.tagName, "H2");
+
+  await reconnect(newest);
+  assert.match(sheet.text(), /Connecting….*First free day/s);
+  assert.equal(sheet.find(".band-0").exists(), false);
+  assert.equal(sheet.attributes("inert"), undefined);
+  assert.ok(document.activeElement === focused);
+
+  newest().send("todo", full);
+  await flushPromises();
+  assert.doesNotMatch(sheet.text(), /Connecting…/);
+  assert.match(sheet.text(), /First free day/);
+  assert.ok(document.activeElement === focused);
+});
+
+test("rows and an open detail go when the session time ends, also without a network", async () => {
+  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  fakeMac({ [CHECK]: [signedIn(60)] });
+  const newest = fakeStreams();
+  const app = mount(App);
+  await vi.advanceTimersByTimeAsync(0);
+  newest().send("todo", full);
+  await vi.advanceTimersByTimeAsync(0);
+  await app.findAll(".kit-row button")[1]?.trigger("click");
+
+  newest().fail();
+  await vi.advanceTimersByTimeAsync(60_999);
+  assert.match(app.find("[role=dialog]").text(), /First free day/);
+  assert.match(app.text(), /Could not reconnect after 3 retries/);
+
+  await vi.advanceTimersByTimeAsync(1);
+  assert.doesNotMatch(app.text(), /Harbor|First free day/);
+  assert.match(app.text(), /Sign in/);
+  assert.equal(app.find("[role=dialog]").exists(), false);
 });
 
 const ROW = /Harbor/;

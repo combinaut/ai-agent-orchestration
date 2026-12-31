@@ -116,7 +116,7 @@ async function visitSignIn(page: Page, { colorScheme }: Setting) {
 
 const ROW = "date picker";
 
-/** Moves the page into or out of the back cache and returns the text it then shows. */
+/** Sends the event of the back cache by script and returns the text that the page then shows. */
 async function move(page: Page, step: "pagehide" | "pageshow") {
   await page.evaluate(
     (name) => dispatchEvent(new PageTransitionEvent(name, { persisted: true })),
@@ -171,7 +171,7 @@ function testReturns(look: Setting["look"], browser: () => Browser) {
   const setting = { look, width: 390, colorScheme: "light", signedIn: true } as const;
 
   for (const { name, answer, shows, rows } of RETURNS) {
-    test(`a page from the back cache meets ${name}`, async () => {
+    test(`a simulated return from the back cache meets ${name}`, async () => {
       const faults = await onPhone(browser(), setting, async (page) => {
         await returnsTo(page, answer);
         await page.getByText(shows).waitFor();

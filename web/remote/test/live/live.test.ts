@@ -54,7 +54,7 @@ test("it tries again after 1.5, 3 and 6 seconds and then offers a reload", async
   await wait(60_000);
   assert.equal(FakeStream.all.length, 4);
   assert.deepEqual(live.pauses.todo.value, {
-    text: "Live updates are running in another tab on this device. Could not reconnect after 3 retries.",
+    text: "Live updates paused. Could not reconnect after 3 retries.",
     reload: true,
   });
 });
@@ -85,6 +85,88 @@ test("connecting ends after 8 seconds, also while the browser tries again by its
   await wait(1);
   assert.equal(first.readyState, FakeStream.CLOSED);
   assert.match(live.pauses.todo.value?.text ?? "", /^Live updates timed out while connecting\./);
+});
+
+const ALL = ["todo", "agents", "prs", "machine"] as const;
+const sendTo = (stream: FakeStream, screens: readonly string[]) =>
+  screens.forEach((screen) => stream.send(screen, { rev: 1 }));
+
+const pausedOf = ({ pauses }: Live) => ALL.filter((screen) => pauses[screen].value);
+
+/** The newest stream sends only `sent`. The next one opens `after` ms behind the limit. */
+async function limitThenRetry(live: Live, sent: readonly string[], after: number) {
+  const count = FakeStream.all.length;
+  const stream = FakeStream.all[count - 1];
+  assert.ok(stream);
+  sendTo(stream, sent);
+  await wait(8_000 + after - 1);
+  assert.deepEqual([FakeStream.all.length, stream.readyState], [count, FakeStream.CONNECTING]);
+  assert.equal(pausedOf(live).length, 1);
+  await wait(1);
+  assert.deepEqual([FakeStream.all.length, stream.readyState], [count + 1, FakeStream.CLOSED]);
+  assert.equal(pausedOf(live).length, 1);
+}
+
+test.each([
+  ["prs", ["todo", "agents", "machine"]],
+  ["todo", ["machine", "prs", "agents"]],
+] as const)(
+  "a missing %s feed is asked for again while the others stay fresh",
+  async (name, sent) => {
+    const { live, newest } = open();
+    await limitThenRetry(live, sent, 1_500);
+    assert.equal(
+      live.pauses[name].value?.text,
+      "Live updates timed out while connecting. Reconnecting…",
+    );
+    await limitThenRetry(live, sent, 3_000);
+    await limitThenRetry(live, sent, 6_000);
+
+    sendTo(newest(), sent);
+    await wait(60_000);
+    assert.equal(FakeStream.all.length, 4);
+    assert.equal(newest().readyState, FakeStream.CONNECTING);
+    assert.deepEqual(pausedOf(live), [name]);
+    assert.deepEqual(live.pauses[name].value, {
+      text: "Live updates timed out while connecting. Could not reconnect after 3 retries.",
+      reload: true,
+    });
+
+    sendTo(newest(), [name]);
+    assert.deepEqual(pausedOf(live), []);
+  },
+);
+
+test("a late feed ends the retry of its screen", async () => {
+  const { live, newest } = open();
+  sendTo(newest(), ["todo", "agents", "machine"]);
+  await wait(9_000);
+  sendTo(newest(), ["prs"]);
+  await wait(60_000);
+  assert.equal(live.pauses.prs.value, undefined);
+  assert.equal(FakeStream.all.length, 1);
+});
+
+test("a feed that a new stream leaves out pauses its fresh screen after 8 seconds", async () => {
+  const { live, newest } = open();
+  sendTo(newest(), ["todo", "agents", "machine"]);
+  await wait(9_500);
+  sendTo(newest(), ["prs"]);
+  await wait(7_999);
+  assert.deepEqual(pausedOf(live), []);
+  await wait(1);
+  assert.deepEqual(pausedOf(live), ["todo", "agents", "machine"]);
+});
+
+test("a stream that the browser reopens by itself needs all four feeds again", async () => {
+  const { live, newest } = open();
+  sendTo(newest(), ALL);
+  await wait(60_000);
+  newest().fail(FakeStream.CONNECTING);
+  sendTo(newest(), ["prs"]);
+  await wait(8_000);
+  assert.equal(live.pauses.prs.value, undefined);
+  assert.match(live.pauses.todo.value?.text ?? "", /timed out/);
 });
 
 test("frames of an old stream are ignored", async () => {

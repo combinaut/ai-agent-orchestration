@@ -3,13 +3,14 @@ import KitFact from "#app/kit/KitFact.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { updatedOf } from "#app/kit/source.ts";
 import KitTime from "#app/kit/KitTime.vue";
-import { bandOf, labelOf, stuckBand, stuckText } from "#app/todo/words.ts";
+import { bandOf, isStale, labelOf, stuckBand, stuckText } from "#app/todo/words.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 import { computed } from "vue";
 
-const { list } = defineProps<{ list: TodoSnapshot; item?: TodoItem }>();
+const { list, paused } = defineProps<{ list: TodoSnapshot; item?: TodoItem; paused?: boolean }>();
 
+const stale = computed(() => paused || isStale(list));
 const updated = computed(() => updatedOf(list));
 </script>
 
@@ -17,10 +18,10 @@ const updated = computed(() => updatedOf(list));
   <kit-source name="To-do data" :status="list.status" :failures="list.failures" />
   <div class="px-safe-4 pb-4">
     <p v-if="item" class="mt-1 flex items-center gap-2">
-      <span class="kit-dot" :class="`band-${bandOf(item)}`" />
+      <span class="kit-dot" :class="`band-${stale ? 14 : bandOf(item)}`" />
       {{ labelOf(item) }}
     </p>
-    <dl v-if="item" class="@container mt-3">
+    <dl v-if="item" class="@container mt-3" :class="{ 'kit-stale rounded-xl px-3': stale }">
       <kit-fact label="Owner">{{ item.owner }}</kit-fact>
       <kit-fact v-if="item.age" label="Waiting">{{ item.age }}</kit-fact>
       <kit-fact v-if="item.reminder_due" label="Reminder">Due</kit-fact>
@@ -47,7 +48,7 @@ const updated = computed(() => updatedOf(list));
         <span class="inline-flex items-center gap-2">
           <span
             class="kit-dot"
-            :class="`band-${stuckBand(item.kind.data.reason)}`"
+            :class="`band-${stale ? 14 : stuckBand(item.kind.data.reason)}`"
             aria-hidden="true"
           />
           <span>{{ stuckText(item.kind.data.reason, item.kind.data.minutes) }}</span>
