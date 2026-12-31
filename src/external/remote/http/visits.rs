@@ -2,13 +2,14 @@ use super::{App, exact};
 use crate::{
     domain::remote::DeviceId,
     external::remote::{clock, devices::Listed, login, pages, sessions::Look, sessions::Sessions},
+    watchers::remote::Published,
 };
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Redirect, Response},
 };
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tower_sessions::Session;
 
 /// A signed-in browser of a paired device.
@@ -48,6 +49,21 @@ async fn visitor(app: &App, session: &Session, look: Look) -> Result<Option<Visi
     }))
 }
 
+async fn screen_visit(
+    app: &App,
+    session: &Session,
+    headers: &HeaderMap,
+) -> Result<Option<(Visitor, Arc<Published>)>, StatusCode> {
+    if visitor(app, session, look(headers)).await?.is_none() {
+        return Ok(None);
+    }
+    let published = app.agents.latest().await;
+    let Some(visitor) = visitor(app, session, Sessions::remaining).await? else {
+        return Ok(None);
+    };
+    Ok(Some((visitor, published)))
+}
+
 fn answer(page: maud::Html) -> Response {
     Html(page.into_string()).into_response()
 }
@@ -76,15 +92,10 @@ pub(super) async fn todo(
     session: Session,
     headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
-    if visitor(&app, &session, look(&headers)).await?.is_none() {
-        return Ok(to_start());
-    }
-    let published = app.agents.latest().await;
-    let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? else {
+    let Some((v, p)) = screen_visit(&app, &session, &headers).await? else {
         return Ok(to_start());
     };
-    let page = pages::todo::page(&visitor.signed(), &published);
-    Ok(answer(page))
+    Ok(answer(pages::todo::page(&v.signed(), &p)))
 }
 
 pub(super) async fn agents(
@@ -92,19 +103,46 @@ pub(super) async fn agents(
     session: Session,
     headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
-    if visitor(&app, &session, look(&headers)).await?.is_none() {
-        return Ok(to_start());
-    }
-    let published = app.agents.latest().await;
-    let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? else {
+    let Some((v, p)) = screen_visit(&app, &session, &headers).await? else {
         return Ok(to_start());
     };
-    let page = pages::agents::page(
-        &visitor.signed(),
-        &published.snapshot,
-        published.todo.total_count(),
-    );
-    Ok(answer(page))
+    Ok(answer(pages::agents::page(
+        &v.signed(),
+        &p.snapshot,
+        p.todo.total_count(),
+    )))
+}
+
+pub(super) async fn prs(
+    State(app): State<App>,
+    session: Session,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    let Some((v, p)) = screen_visit(&app, &session, &headers).await? else {
+        return Ok(to_start());
+    };
+    Ok(answer(pages::prs::page(
+        &v.signed(),
+        &p.prs,
+        p.todo.total_count(),
+        p.prs_fragment.clone(),
+    )))
+}
+
+pub(super) async fn machine(
+    State(app): State<App>,
+    session: Session,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    let Some((v, p)) = screen_visit(&app, &session, &headers).await? else {
+        return Ok(to_start());
+    };
+    Ok(answer(pages::machine::page(
+        &v.signed(),
+        &p.machine,
+        p.todo.total_count(),
+        p.machine_fragment.clone(),
+    )))
 }
 
 pub(super) async fn safety(
@@ -118,13 +156,13 @@ pub(super) async fn safety(
     let auth = app.auth.clone();
     let glance = app.jobs.run(move || auth.glance()).await?;
     let published = app.agents.latest().await;
-    let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? else {
+    let Some(v) = visitor(&app, &session, Sessions::remaining).await? else {
         return Ok(to_start());
     };
     let page = pages::safety::page(
-        &visitor.signed(),
-        &visitor.devices,
-        visitor.device,
+        &v.signed(),
+        &v.devices,
+        v.device,
         glance.as_ref(),
         published.todo.total_count(),
     );

@@ -145,27 +145,43 @@ fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
         assert!(next.contains("event: badge\ndata: 0\n"));
         assert!(first.contains("event: todo\n") && first.contains("event: badge\n"));
         assert_eq!(status(&browser.get("stream?screen=agents")), "429");
+        assert_eq!(status(&browser.get("stream?screen=prs")), "429");
+        assert_eq!(status(&browser.get("stream?screen=machine")), "429");
         assert_eq!(status(&browser.get("stream?screen=safety")), "429");
 
         drop(todo_stream);
-        assert!(
-            own.app
-                .agents
-                .wait_active_streams(0, Duration::from_secs(2))
-        );
-        let mut safety_stream = stream_request(addr, &browser.cookie, "/stream?screen=safety");
-        let safety_ev = read_until(&mut safety_stream, "event: badge\n");
-        assert!(safety_ev.contains("event: badge\n") && !safety_ev.contains("event: agents\n"));
+        check_screens(addr, own, &browser.cookie);
     });
 }
 
 fn badge_source(current: Arc<std::sync::atomic::AtomicUsize>) -> MultiSource {
-    Box::new(move |now| {
+    Box::new(move |now, _| {
         let mut todo = crate::domain::remote::todo::empty(now);
         todo.omitted = current.load(std::sync::atomic::Ordering::Relaxed);
         Collected {
             agents: Ok(sample_snapshot("Coordinator", now)),
             todo: Ok(todo),
+            prs: Some(Ok(crate::domain::remote::prs::empty(now))),
+            machine: Some(Ok(crate::domain::remote::machine::empty(now))),
         }
     })
+}
+fn check_screens(addr: SocketAddr, own: &Own, cookie: &str) {
+    for name in ["prs", "machine"] {
+        assert!(
+            own.app
+                .agents
+                .wait_active_streams(0, Duration::from_secs(2))
+        );
+        let mut stream = stream_request(addr, cookie, &format!("/stream?screen={name}"));
+        assert!(read_until(&mut stream, "event: badge\n").contains(&format!("event: {name}\n")));
+    }
+    assert!(
+        own.app
+            .agents
+            .wait_active_streams(0, Duration::from_secs(2))
+    );
+    let mut safety_stream = stream_request(addr, cookie, "/stream?screen=safety");
+    let safety_ev = read_until(&mut safety_stream, "event: badge\n");
+    assert!(safety_ev.contains("event: badge\n") && !safety_ev.contains("event: agents\n"));
 }

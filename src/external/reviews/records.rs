@@ -32,10 +32,13 @@ pub(crate) fn worker_for(timeout: Duration) -> Result<Identity> {
     Identity::worker(&pane, &agent["agent"])
 }
 pub(crate) fn dir(pr: &Pr, head: &str) -> Result<PathBuf> {
+    let home = env::home_dir().ok_or_else(|| error("missing HOME"))?;
+    dir_in(&home, pr, head)
+}
+pub(crate) fn dir_in(home: &Path, pr: &Pr, head: &str) -> Result<PathBuf> {
     Sha::parse("head", head)
         .map_err(|_| error(format!("expected a full commit SHA, got '{head}'")))?;
-    Ok(env::home_dir()
-        .ok_or_else(|| error("missing HOME"))?
+    Ok(home
         .join(".claude/coordinator/gates")
         .join(&pr.repo)
         .join(pr.number.to_string())

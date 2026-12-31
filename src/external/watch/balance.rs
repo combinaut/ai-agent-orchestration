@@ -21,14 +21,7 @@ pub(crate) fn live(dir: &Path) -> Result<Vec<String>> {
             continue;
         }
         let text = read(&path, 65536)?;
-        let pid = text
-            .split_whitespace()
-            .next()
-            .and_then(|s| s.parse::<i32>().ok())
-            .filter(|p| *p > 0)
-            .and_then(Pid::from_raw)
-            .ok_or_else(|| Error::Invalid("invalid slot pid".into()))?;
-        if test_kill_process(pid) != Err(rustix::io::Errno::SRCH) {
+        if live_pid(&text)? {
             count.push(
                 path.file_name()
                     .unwrap_or_default()
@@ -147,4 +140,15 @@ fn top(totals: BTreeMap<String, (f64, f64)>) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+pub(crate) fn live_pid(text: &str) -> Result<bool> {
+    let pid = text
+        .split_whitespace()
+        .next()
+        .and_then(|s| s.parse::<i32>().ok())
+        .filter(|p| *p > 0)
+        .and_then(Pid::from_raw)
+        .ok_or_else(|| Error::Invalid("invalid slot pid".into()))?;
+    Ok(test_kill_process(pid) != Err(rustix::io::Errno::SRCH))
 }

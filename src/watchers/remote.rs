@@ -1,9 +1,10 @@
 mod producer;
 
+mod types;
+
 use crate::domain::remote::{
-    DeviceId,
-    agents::{AgentsSnapshot, unavailable},
-    todo::{TodoSnapshot, unavailable as todo_unavailable},
+    DeviceId, agents::unavailable, machine::unavailable as machine_unavailable,
+    prs::unavailable as prs_unavailable, todo::unavailable as todo_unavailable,
 };
 use std::{
     collections::HashSet,
@@ -12,30 +13,14 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::watch;
+pub(crate) use types::{Clock, Collected, MultiSource, Published, Renderers};
+#[cfg(test)]
+pub(crate) use types::{Render, Source};
 
 pub(crate) const MAX_STREAMS: usize = 8;
 pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(2);
+pub(crate) const MEDIUM_FACTOR: u32 = 5;
 const COLD_WAIT: Duration = Duration::from_secs(5);
-
-#[cfg(test)]
-pub(crate) type Source = Arc<dyn Fn(u64) -> Result<AgentsSnapshot, String> + Send + Sync>;
-pub(crate) type MultiSource = Box<dyn FnMut(u64) -> Collected + Send>;
-pub(crate) type Render = Arc<dyn Fn(&AgentsSnapshot) -> String + Send + Sync>;
-pub(crate) type TodoRender = Arc<dyn Fn(&TodoSnapshot) -> String + Send + Sync>;
-pub(crate) type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
-
-pub(crate) struct Collected {
-    pub(crate) agents: Result<AgentsSnapshot, String>,
-    pub(crate) todo: Result<TodoSnapshot, String>,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Published {
-    pub(crate) snapshot: AgentsSnapshot,
-    pub(crate) fragment: String,
-    pub(crate) todo: TodoSnapshot,
-    pub(crate) todo_fragment: String,
-}
 
 #[derive(Default)]
 pub(super) struct State {
@@ -84,18 +69,23 @@ impl Drop for StreamLease {
 impl AgentsHub {
     pub(crate) fn start_all(
         mut source: MultiSource,
-        render_agents: Render,
-        render_todo: TodoRender,
+        renderers: Renderers,
         poll_interval: Duration,
         clock: Clock,
     ) -> Self {
         let initial_time = clock();
         let todo = todo_unavailable(initial_time);
+        let prs = prs_unavailable(initial_time);
+        let machine = machine_unavailable(initial_time);
         let initial = Arc::new(Published {
             snapshot: unavailable(initial_time),
             fragment: String::new(),
-            todo_fragment: render_todo(&todo),
+            todo_fragment: (renderers.todo)(&todo),
             todo,
+            prs_fragment: (renderers.prs)(&prs),
+            prs,
+            machine_fragment: (renderers.machine)(&machine),
+            machine,
         });
         let (tx, _) = watch::channel(initial);
         let (completed, _) = watch::channel(0);
@@ -113,9 +103,7 @@ impl AgentsHub {
         let worker = shared.clone();
         let _ = thread::Builder::new()
             .name("remote-hub".into())
-            .spawn(move || {
-                producer::run(&worker, &mut source, &render_agents, &render_todo, &clock);
-            });
+            .spawn(move || producer::run(&worker, &mut source, &renderers, &clock));
         Self { shared }
     }
 
@@ -185,6 +173,8 @@ impl AgentsHub {
     }
 }
 
+#[cfg(test)]
+mod cadence_tests;
 #[cfg(test)]
 mod tests;
 

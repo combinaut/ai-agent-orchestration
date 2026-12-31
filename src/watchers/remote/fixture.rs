@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::remote::agents::AgentsSnapshot;
 impl AgentsHub {
     pub(crate) fn start(
         source: Source,
@@ -6,14 +7,18 @@ impl AgentsHub {
         poll_interval: Duration,
         clock: Clock,
     ) -> Self {
-        let multi: MultiSource = Box::new(move |now| Collected {
+        let multi: MultiSource = Box::new(move |now, _| Collected {
             agents: source(now),
             todo: Ok(crate::domain::remote::todo::empty(now)),
+            prs: Some(Ok(crate::domain::remote::prs::empty(now))),
+            machine: Some(Ok(crate::domain::remote::machine::empty(now))),
         });
         Self::start_all(
             multi,
-            render,
-            Arc::new(|_| String::new()),
+            Renderers {
+                agents: render,
+                ..blank_renderers()
+            },
             poll_interval,
             clock,
         )
@@ -52,12 +57,13 @@ fn outage_starts_at_first_failed_poll_and_keeps_its_timestamp() {
     let clock = Arc::new(AtomicU64::new(100));
     let current = clock.clone();
     let hub = AgentsHub::start_all(
-        Box::new(|_| Collected {
+        Box::new(|_, _| Collected {
             agents: Err("down".into()),
             todo: Err("down".into()),
+            prs: None,
+            machine: None,
         }),
-        Arc::new(|_| String::new()),
-        Arc::new(|_| String::new()),
+        blank_renderers(),
         Duration::ZERO,
         Arc::new(move || current.load(Ordering::SeqCst)),
     );
@@ -78,4 +84,26 @@ fn outage_starts_at_first_failed_poll_and_keeps_its_timestamp() {
         );
     }
     hub.stop();
+}
+
+pub(super) fn blank_renderers() -> Renderers {
+    Renderers {
+        agents: Arc::new(|_| String::new()),
+        todo: Arc::new(|_| String::new()),
+        prs: Arc::new(|_| String::new()),
+        machine: Arc::new(|_| String::new()),
+    }
+}
+
+pub(super) fn live(now_utc: u64) -> AgentsSnapshot {
+    AgentsSnapshot {
+        rev: 0,
+        captured_utc: now_utc,
+        status: crate::domain::remote::agents::SourceStatus::Live,
+        coordinator: None,
+        groups: Vec::new(),
+        others: Vec::new(),
+        omitted: 0,
+        order_degraded: false,
+    }
 }

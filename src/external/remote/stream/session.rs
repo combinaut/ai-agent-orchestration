@@ -20,8 +20,7 @@ pub(super) struct SessionStream {
     tx: mpsc::Sender<Bytes>,
     deadline: Instant,
     keepalive: tokio::time::Interval,
-    last_agents_rev: u64,
-    last_todo_rev: u64,
+    last_rev: u64,
     last_badge: Option<usize>,
 }
 
@@ -45,8 +44,7 @@ impl SessionStream {
             tx,
             deadline: now + lifetime,
             keepalive: tokio::time::interval_at(now + KEEPALIVE, KEEPALIVE),
-            last_agents_rev: 0,
-            last_todo_rev: 0,
+            last_rev: 0,
             last_badge: None,
         };
         let Some(first) = me.wait_initial().await else {
@@ -61,19 +59,24 @@ impl SessionStream {
     }
 
     async fn push_snapshot(&mut self, published: &Published, force: bool) -> bool {
-        let ok = match self.screen {
-            Screen::Agents if force || published.snapshot.rev != self.last_agents_rev => {
-                self.last_agents_rev = published.snapshot.rev;
-                self.send(sse_frame("agents", &published.fragment)).await
-            }
-            Screen::Todo if force || published.todo.rev != self.last_todo_rev => {
-                self.last_todo_rev = published.todo.rev;
-                self.send(sse_frame("todo", &published.todo_fragment)).await
-            }
-            _ => true,
+        let frame = match self.screen {
+            Screen::Agents => Some(("agents", published.snapshot.rev, &published.fragment)),
+            Screen::Todo => Some(("todo", published.todo.rev, &published.todo_fragment)),
+            Screen::Prs => Some(("prs", published.prs.rev, &published.prs_fragment)),
+            Screen::Machine => Some((
+                "machine",
+                published.machine.rev,
+                &published.machine_fragment,
+            )),
+            Screen::Safety => None,
         };
-        if !ok {
-            return false;
+        if let Some((event, rev, html)) = frame
+            && (force || rev != self.last_rev)
+        {
+            self.last_rev = rev;
+            if !self.send(sse_frame(event, html)).await {
+                return false;
+            }
         }
         let badge = published.todo.total_count();
         if force || self.last_badge != Some(badge) {

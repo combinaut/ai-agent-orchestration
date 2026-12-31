@@ -83,11 +83,16 @@ for (const [id, action, failure] of [
     };
 }
 
-const fmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const clock = { hour: "2-digit", minute: "2-digit" };
+const fmt = new Intl.DateTimeFormat(undefined, clock);
+const dated = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "2-digit", month: "short", ...clock });
 function formatTimes(root) {
+    const today = new Date().toDateString();
     for (const el of root.querySelectorAll("time[datetime]:not([data-utc])")) {
         const parsed = new Date(el.dateTime);
-        if (!Number.isNaN(parsed.getTime())) el.textContent = fmt.format(parsed);
+        if (Number.isNaN(parsed.getTime())) continue;
+        const formatter = parsed.toDateString() === today ? fmt : dated;
+        el.textContent = formatter.format(parsed);
     }
 }
 formatTimes(document);
@@ -95,16 +100,18 @@ formatTimes(document);
 const $ = (id) => document.getElementById(id);
 const todoRoot = $("todo-root");
 const agentsRoot = $("agents-root");
+const prsRoot = $("prs-root");
+const machineRoot = $("machine-root");
 const safetyRoot = $("safety-root");
-const activeRoot = todoRoot || agentsRoot || safetyRoot;
-const screenName = todoRoot ? "todo" : agentsRoot ? "agents" : safetyRoot ? "safety" : null;
+const activeRoot = todoRoot || agentsRoot || prsRoot || machineRoot || safetyRoot;
+const screenName = todoRoot ? "todo" : agentsRoot ? "agents" : prsRoot ? "prs" : machineRoot ? "machine" : safetyRoot ? "safety" : null;
 
 if (activeRoot && screenName) {
     const wide = matchMedia("(min-width:700px)");
     const [note, badgeEl, dTop, dName, dRole, dBanner, dMeta, dDot, dState, dAi, dTime] = [
         "stream-note", "todo-badge", "d-top", "d-name", "d-role", "d-banner", "d-meta", "d-dot", "d-state", "d-ai", "d-time",
     ].map($);
-    const selQuery = todoRoot ? ".card.sel[data-id]" : ".row[data-id]";
+    const selQuery = (todoRoot || prsRoot) ? ".card.sel[data-id]" : ".row[data-id]";
     let selectedId = activeRoot.querySelector(".on[data-id]")?.dataset.id || null;
 
     function syncStatus() {
@@ -183,6 +190,70 @@ if (activeRoot && screenName) {
         if (stamp) appendMeta(dMeta, "Updated", stamp.cloneNode(true));
     }
 
+    function syncPrDetail(card) {
+        if (!dTop || !dMeta) return;
+        const stamp = prsRoot.querySelector("header time[datetime]");
+
+        if (!card) {
+            dTop.className = "top b14";
+            dName.textContent = prsRoot.querySelector(".empty-title")?.textContent || "Select a pull request";
+            dRole.textContent = "";
+            dMeta.hidden = true;
+            return;
+        }
+        dMeta.hidden = false;
+        dTop.className = "top " + (card.dataset.band || "b14");
+        const pr = card.querySelector(".pr").textContent;
+        const owner = card.querySelector(".owner")?.textContent;
+        dName.textContent = card.querySelector("h2").textContent;
+        dRole.textContent = [pr, owner].filter(Boolean).join(" · ");
+        dMeta.replaceChildren();
+        appendMeta(dMeta, "Pull request", pr);
+        const tag = card.querySelector("p.tag");
+        if (tag) {
+            const span = document.createElement("span");
+            span.className = "tag";
+            span.append(...Array.from(tag.childNodes, (n) => n.cloneNode(true)));
+            appendMeta(dMeta, "Status", span);
+        }
+        if (owner) appendMeta(dMeta, "Owner", owner);
+        if (card.dataset.base) appendMeta(dMeta, "Base", card.dataset.base);
+        if (card.dataset.head) appendMeta(dMeta, "Head", card.dataset.head);
+        appendMeta(dMeta, "Gate", card.querySelector(".gate").textContent);
+        if (card.dataset.failures) appendMeta(dMeta, "Failing", card.dataset.failures);
+        const ext = card.querySelector("a.ext");
+        if (ext) appendMeta(dMeta, "GitHub", ext.cloneNode(true));
+        if (stamp) appendMeta(dMeta, "Data from", stamp.cloneNode(true));
+    }
+
+    function syncMachineDetail() {
+        if (!dTop || !dMeta) return;
+        const stamp = machineRoot.querySelector("header time[datetime]");
+        const alertBanner = machineRoot.querySelector("p.banner");
+        const rows = machineRoot.querySelectorAll("li[data-id]");
+        if (!rows.length) {
+            dName.textContent = "Machine unavailable";
+            dRole.textContent = "Check the Mac";
+            dMeta.hidden = true;
+            return;
+        }
+        dMeta.hidden = false;
+        dName.textContent = "This Mac";
+        dRole.textContent = alertBanner ? "Showing last known readings" : "Usage, load and watchers";
+        dMeta.replaceChildren();
+        for (const li of rows) {
+            const label = li.querySelector(".mrow b")?.textContent?.trim() || "";
+            const val = li.querySelector(".mrow .s")?.textContent?.trim() || "";
+            const extra = li.querySelector(":scope > p.s")?.textContent?.trim() || "";
+            if (label) appendMeta(dMeta, label, extra ? `${val} · ${extra}` : val);
+        }
+        const running = machineRoot.querySelector("p.hint")?.textContent?.replace(/^Running:\s*/, "").trim();
+        if (running) appendMeta(dMeta, "Active runs", running);
+        const watcher = machineRoot.querySelector("article .tag span")?.textContent?.trim();
+        if (watcher) appendMeta(dMeta, "Watchers", watcher);
+        if (stamp) appendMeta(dMeta, "Data from", stamp.cloneNode(true));
+    }
+
     function selectItem(el) {
         for (const cur of activeRoot.querySelectorAll(".on[data-id]")) {
             cur.classList.remove("on");
@@ -195,9 +266,11 @@ if (activeRoot && screenName) {
         selectedId = el?.dataset.id || null;
         if (agentsRoot) syncAgentDetail(el);
         else if (todoRoot) syncTodoDetail(el);
+        else if (prsRoot) syncPrDetail(el);
+        else if (machineRoot) syncMachineDetail();
     }
 
-    if (todoRoot || agentsRoot) {
+    if (todoRoot || agentsRoot || prsRoot) {
         activeRoot.addEventListener("click", (e) => {
             if (!wide.matches || e.target.closest("a")) return;
             const item = e.target.closest(selQuery);

@@ -74,7 +74,7 @@ impl Identity {
         }
         Ok(id)
     }
-    fn independent(&self, author: &Self) -> bool {
+    pub(crate) fn independent(&self, author: &Self) -> bool {
         self.session != author.session
             && (self.kind != "agy"
                 || author.kind != "agy"

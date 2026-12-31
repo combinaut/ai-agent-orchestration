@@ -23,6 +23,8 @@ fn signed_in_pages_show_todo_agents_and_safety_with_legacy_redirects() {
         for (path, shown) in [
             ("todo", "<h1>To do</h1>"),
             ("agents", "<h1>Agents</h1>"),
+            ("prs", "<h1>PRs</h1>"),
+            ("machine", "<h1>Machine</h1>"),
             ("safety", "Phone 1"),
         ] {
             let page = browser.get(path);
@@ -42,13 +44,17 @@ fn signed_in_pages_show_todo_agents_and_safety_with_legacy_redirects() {
 fn signed_out_browsers_see_only_sign_in_and_pairing() {
     run(|addr, _| {
         let browser = Browser::open(addr);
-        for path in ["todo", "agents", "safety", "devices", "log"] {
+        for path in [
+            "todo", "agents", "prs", "machine", "safety", "devices", "log",
+        ] {
             let page = browser.get(path);
             assert_eq!(status(&page), "303", "{path}");
             assert!(page.contains("location: /\r\n"), "{page}");
         }
         assert_eq!(status(&browser.get("agents/stream")), "401");
         assert_eq!(status(&browser.get("stream?screen=todo")), "401");
+        assert_eq!(status(&browser.get("stream?screen=prs")), "401");
+        assert_eq!(status(&browser.get("stream?screen=machine")), "401");
         assert!(browser.get("").contains("id=\"login\""));
         assert!(browser.get("pair").contains("id=\"pair\""));
     });
@@ -61,8 +67,8 @@ fn only_the_start_redirect_leaves_the_idle_time_running() {
         make_idle(own, 15);
         assert_eq!(status(&browser.get("")), "303");
         assert!(refresh(&browser.get_from("same-site", "todo")) <= 286);
-        for path in ["todo", "agents", "safety"] {
-            make_idle(own, 15);
+        for path in ["todo", "agents", "prs", "machine", "safety"] {
+            make_idle(own, 10);
             assert!(refresh(&browser.get(path)) > 295, "{path}");
         }
     });

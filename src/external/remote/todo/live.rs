@@ -1,4 +1,4 @@
-use super::{HashSet, Paths, Row, stuck::AgentRow};
+use super::{HashSet, Paths, Reading, Row, stuck::AgentRow};
 use crate::{
     domain::{agents::text, todo::follow::PANE},
     external::{agents::questions, status_file},
@@ -139,4 +139,24 @@ pub(super) fn merge(
         }
     }
     seen
+}
+
+impl super::Readings {
+    pub(in crate::external::remote) fn resolve_owners(
+        &self,
+        snap: &mut crate::domain::remote::prs::PrsSnapshot,
+    ) {
+        let roster = &self.roster.agents;
+        if snap.items.iter().any(|item| !item.owner.is_empty())
+            && let Reading::Stale { since, .. } | Reading::Unavailable(since) = roster
+        {
+            snap.failures.push(("PR owners", *since));
+        }
+        for item in snap.items.iter_mut().filter(|item| !item.owner.is_empty()) {
+            let label = roster
+                .last()
+                .and_then(|panes| panes.owners.get(&item.owner));
+            item.owner = label.cloned().unwrap_or_else(|| "Owner unavailable".into());
+        }
+    }
 }

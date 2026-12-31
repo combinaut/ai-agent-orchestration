@@ -1,61 +1,40 @@
-use super::{
-    AgentsSnapshot, Clock, Collected, MultiSource, Published, Render, Shared, TodoRender,
-    TodoSnapshot,
-};
-use crate::domain::remote::{agents::mark_stale, todo::mark_stale as mark_todo_stale};
+use super::types::Medium;
+use super::{Clock, Collected, MEDIUM_FACTOR, MultiSource, Published, Renderers, Shared};
+use crate::domain::remote::{agents, machine, prs, todo};
 use std::{sync::Arc, time::Instant};
 
-fn snapshots(collected: Collected, last: &Published, now: u64) -> (AgentsSnapshot, TodoSnapshot) {
-    let snapshot = match collected.agents {
+fn step(shared: &Shared, collected: Collected, render: &Renderers, now: u64) {
+    let mut view = shared.tx.borrow().clone();
+    let read = collected.agents;
+    let mut next = match read {
         Ok(value) => value,
-        Err(_) if last.snapshot.rev == 0 => super::unavailable(now),
-        Err(_) => mark_stale(&last.snapshot, now),
+        Err(_) if view.snapshot.rev == 0 => super::unavailable(now),
+        Err(_) => agents::mark_stale(&view.snapshot, now),
     };
-    let todo = match collected.todo {
+    if view.snapshot.rev == 0 || !view.snapshot.same_view(&next) {
+        next.rev = view.snapshot.rev + 1;
+        let view = Arc::make_mut(&mut view);
+        view.fragment = (render.agents)(&next);
+        view.snapshot = next;
+    }
+    let read = collected.todo;
+    let mut next = match read {
         Ok(value) => value,
-        Err(_) if last.todo.rev == 0 => super::todo_unavailable(now),
-        Err(_) => mark_todo_stale(&last.todo, now),
+        Err(_) if view.todo.rev == 0 => super::todo_unavailable(now),
+        Err(_) => todo::mark_stale(&view.todo, now),
     };
-    (snapshot, todo)
-}
-
-fn step(
-    shared: &Shared,
-    source: &mut MultiSource,
-    render: &Render,
-    todo_render: &TodoRender,
-    now: u64,
-) {
-    let collected = source(now);
-    let last = shared.tx.borrow().clone();
-    let (mut snapshot, mut todo) = snapshots(collected, &last, now);
-    let agents_changed = last.snapshot.rev == 0 || !snapshot.same_view(&last.snapshot);
-    let todo_changed = last.todo.rev == 0 || !todo.same_view(&last.todo);
-    if agents_changed || todo_changed {
-        snapshot.rev = last.snapshot.rev + u64::from(agents_changed);
-        todo.rev = last.todo.rev + u64::from(todo_changed);
-        let fragment = if agents_changed {
-            render(&snapshot)
-        } else {
-            snapshot = last.snapshot.clone();
-            last.fragment.clone()
-        };
-        let todo_fragment = if todo_changed {
-            todo_render(&todo)
-        } else {
-            todo = last.todo.clone();
-            last.todo_fragment.clone()
-        };
-        shared.tx.send_replace(Arc::new(Published {
-            snapshot,
-            fragment,
-            todo,
-            todo_fragment,
-        }));
+    if view.todo.rev == 0 || !view.todo.same_view(&next) {
+        next.rev = view.todo.rev + 1;
+        let view = Arc::make_mut(&mut view);
+        view.todo_fragment = (render.todo)(&next);
+        view.todo = next;
+    }
+    medium(&mut view, collected.prs, collected.machine, render, now);
+    if !Arc::ptr_eq(&view, &shared.tx.borrow()) {
+        shared.tx.send_replace(view);
     }
     mark_published(shared);
 }
-
 fn mark_published(shared: &Shared) {
     if let Ok(mut state) = shared.state.lock() {
         state.in_flight = false;
@@ -64,15 +43,15 @@ fn mark_published(shared: &Shared) {
     shared.completed.send_modify(|n| *n = n.wrapping_add(1));
 }
 
-pub(super) fn run(
-    shared: &Shared,
-    source: &mut MultiSource,
-    render_agents: &Render,
-    render_todo: &TodoRender,
-    clock: &Clock,
-) {
+pub(super) fn run(shared: &Shared, source: &mut MultiSource, renderers: &Renderers, clock: &Clock) {
+    let mut last: Option<Instant> = None;
     while wait_for_work(shared) {
-        step(shared, source, render_agents, render_todo, clock());
+        let medium = last.is_none_or(|at| at.elapsed() >= shared.poll_interval * MEDIUM_FACTOR);
+        if medium {
+            last = Some(Instant::now());
+        }
+        let now = clock();
+        step(shared, source(now, medium), renderers, now);
         pause_between_ticks(shared);
     }
 }
@@ -108,4 +87,39 @@ fn pause_between_ticks(shared: &Shared) {
         return;
     }
     let _ = shared.wake.wait_timeout(state, shared.poll_interval);
+}
+
+fn medium(
+    view: &mut Arc<Published>,
+    prs: Medium<prs::PrsSnapshot>,
+    machine: Medium<machine::MachineSnapshot>,
+    render: &Renderers,
+    now: u64,
+) {
+    if let Some(read) = prs {
+        let mut next = read.unwrap_or_else(|failure| {
+            let mut snap = prs::mark_stale(&view.prs, now);
+            snap.failures = vec![failure];
+            snap
+        });
+        if view.prs.rev == 0 || !view.prs.same_view(&next) {
+            next.rev = view.prs.rev + 1;
+            let view = Arc::make_mut(view);
+            view.prs_fragment = (render.prs)(&next);
+            view.prs = next;
+        }
+    }
+    if let Some(read) = machine {
+        let mut next = read.unwrap_or_else(|failure| {
+            let mut snap = machine::mark_stale(&view.machine, now);
+            snap.failures = vec![failure];
+            snap
+        });
+        if view.machine.rev == 0 || !view.machine.same_view(&next) {
+            next.rev = view.machine.rev + 1;
+            let view = Arc::make_mut(view);
+            view.machine_fragment = (render.machine)(&next);
+            view.machine = next;
+        }
+    }
 }

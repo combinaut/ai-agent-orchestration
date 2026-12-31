@@ -86,6 +86,17 @@ fn first_owner_failure_is_reported() {
     snap.local
         .insert("failed:owners".into(), "missing agent list".into());
     let (state, alerts) = step(&State::default(), &snap, 1).unwrap();
+    assert_eq!(state.before["captured_utc"], 1);
     assert!(alerts.iter().any(|a| a.text == "PULLS READFAIL owners"));
     assert_eq!(step(&state, &snap, 2).unwrap().1, Vec::new());
+}
+
+#[test]
+fn first_failed_search_marks_list_unreadable_without_readfail_alert() {
+    let mut snap = fixture(Mode::Pulls);
+    snap.rows.clear();
+    snap.local.insert("failed:github:0".into(), "down".into());
+    let (first, events) = step(&State::default(), &snap, 0).unwrap();
+    assert_eq!(first.before["unreadable"], json!(["github:0"]));
+    assert!(!events.iter().any(|e| e.text.contains("READFAIL")));
 }

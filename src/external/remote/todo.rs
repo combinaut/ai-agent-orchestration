@@ -20,8 +20,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-mod reading;
-use reading::Reading;
+use super::reading::Reading;
 
 #[derive(Default)]
 pub(super) struct Readings {
@@ -42,6 +41,14 @@ struct Roster {
 }
 
 impl Readings {
+    pub(super) fn settings_error(&self, now: u64) -> (&'static str, u64) {
+        let since = match self.settings {
+            Reading::Stale { since, .. } | Reading::Unavailable(since) => since,
+            Reading::Live(_) | Reading::Initial => now,
+        };
+        ("Settings", since)
+    }
+
     pub(super) fn collect(
         &mut self,
         paths: &Paths,

@@ -43,8 +43,7 @@ fn build_own(
     let (auth, code) = auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();
     let hub = AgentsHub::start_all(
         source,
-        Arc::new(pages::agents::fragment),
-        Arc::new(pages::todo::fragment),
+        pages::renderers(),
         Duration::from_millis(50),
         Arc::new(|| 1_767_180_000),
     );
@@ -64,9 +63,11 @@ fn run_agents(
     test: impl FnOnce(SocketAddr, &Own) + Send + 'static,
 ) {
     run_multi(
-        Box::new(move |now| Collected {
+        Box::new(move |now, _| Collected {
             agents: source(now),
             todo: Ok(crate::domain::remote::todo::empty(now)),
+            prs: Some(Ok(crate::domain::remote::prs::empty(now))),
+            machine: Some(Ok(crate::domain::remote::machine::empty(now))),
         }),
         stream_max,
         test,

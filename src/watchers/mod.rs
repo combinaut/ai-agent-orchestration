@@ -165,8 +165,8 @@ pub(crate) fn values() -> Result<crate::domain::settings::Values> {
     crate::external::settings::values().map_err(|e| Error::Invalid(e.to_string()))
 }
 
-fn slot_dir(paths: &Paths, cfg: &crate::domain::settings::Values) -> std::path::PathBuf {
-    match cfg["ORCH_HEAVY_SLOTS_DIR"].as_str() {
+pub(crate) fn slot_dir(paths: &Paths, cfg: &crate::domain::settings::Values) -> std::path::PathBuf {
+    match cfg.get("ORCH_HEAVY_SLOTS_DIR").map_or("", String::as_str) {
         "" => paths.slot_dir(),
         dir => dir.into(),
     }

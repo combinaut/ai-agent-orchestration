@@ -122,11 +122,11 @@ pub(super) fn observe(
     }
     next.before["prs"][&key] = current;
 }
-pub(super) fn finish(next: &mut State, old: &State, events: &mut Vec<Alert>) {
+pub(super) fn finish(next: &mut State, old: &State, events: &mut Vec<Alert>, now: i64) {
     if next.before.is_null() {
         next.before = json!({"prs":{}});
     }
-    next.before["unreadable"] = json!([]);
+    next.before["captured_utc"] = now.into();
     if !old.since.contains_key("baseline") {
         let count = next.before["prs"]
             .as_object()
