@@ -129,6 +129,22 @@
   }
 }
 
+.k-ios .kit-split-left .kit-tabs {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.k-ios .kit-split-left .kit-tabs .k-toolbar-pane {
+  pointer-events: auto;
+}
+
+.k-ios .kit-split-left main .k-page {
+  padding-bottom: calc(var(--k-safe-area-bottom) + 6rem);
+  scroll-padding-bottom: calc(var(--k-safe-area-bottom) + 6rem);
+}
+
 .kit-tabs * {
   font-size: clamp(10px, 0.7rem, 13px);
 }

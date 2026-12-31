@@ -44,9 +44,17 @@ async function openRow(page: Page, { width, colorScheme }: Setting, { row, detai
   }
 }
 
-async function checkFrameDetails(page: Page, { width }: Setting) {
+async function checkFrameDetails(page: Page, { look, width }: Setting) {
   const offsets = await arrowOffsets(page);
   assert.ok(offsets.length > 0 && offsets.every((gap) => gap <= 3), `arrow gaps: ${offsets}`);
+
+  if (look === "ios") {
+    const [view, tabs] = [
+      await page.locator("main .k-page").first().boundingBox(),
+      await page.locator("nav").boundingBox(),
+    ];
+    assert.ok(view && tabs && view.y + view.height >= tabs.y + tabs.height - 1);
+  }
 
   if (width >= 700) {
     assert.ok((await pickedRowGap(page)) <= 2);
