@@ -3,6 +3,7 @@ import { empty as emptyMachine, full as fullMachine } from "#test/machine/sample
 import { empty as emptyPrs, full as fullPrs } from "#test/prs/sample.ts";
 import { full as fullSafety } from "#test/safety/sample.ts";
 import { full as fullTodo } from "#test/todo/sample.ts";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 
@@ -14,12 +15,29 @@ export const LONG_OWNER = long(48);
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFile(new URL(path, root), "utf8");
-const PAGES = ["/", "/todo", "/agents", "/prs", "/machine", "/safety", "/pair"];
-const FILES: Record<string, [string, string]> = {
-  "/app.js": ["app.js", "text/javascript"],
-  "/app.css": ["app.css", "text/css; charset=utf-8"],
-  ...Object.fromEntries(PAGES.map((path) => [path, ["index.html", "text/html; charset=utf-8"]])),
+const PAGES = new Set(["/", "/todo", "/agents", "/prs", "/machine", "/safety", "/pair"]);
+const FILES = {
+  "index.html": "text/html; charset=utf-8",
+  "app.js": "text/javascript; charset=utf-8",
+  "app.css": "text/css; charset=utf-8",
+  "app.webmanifest": "application/manifest+json",
+  "h180.png": "image/png",
+  "h192.png": "image/png",
+  "h512.png": "image/png",
 };
+
+type Files = Map<string, { bytes: Buffer; tag: string | null; type: string }>;
+
+async function loadFiles(): Promise<Files> {
+  const files = Object.entries(FILES).map(async ([name, type]) => {
+    const bytes = await readFile(new URL(`web/remote/dist/${name}`, root));
+    const tag =
+      name === "index.html" ? null : `"${createHash("sha256").update(bytes).digest("hex")}"`;
+    const path = tag ? `/${name}` : "/";
+    return [path, { bytes, tag, type }] as const;
+  });
+  return new Map(await Promise.all(files));
+}
 
 /** The header that the Rust server sends, read from its source. */
 async function policy(): Promise<string> {
@@ -112,26 +130,31 @@ function safety(response: ServerResponse, mode: DataMode) {
   response.end(JSON.stringify(body));
 }
 
-async function file(response: ServerResponse, path: string) {
-  const [name, type] = FILES[path] ?? [];
+function file(response: ServerResponse, path: string, files: Files) {
+  const asset = files.get(PAGES.has(path) ? "/" : path);
 
-  if (!name) {
+  if (!asset) {
     response.writeHead(404).end();
     return;
   }
 
-  try {
-    const text = await read(`web/remote/dist/${name}`);
-    response.writeHead(200, { "content-type": type }).end(text);
-  } catch {
-    response.writeHead(500).end();
+  response.setHeader("content-type", asset.type);
+  if (asset.tag) {
+    response.setHeader("cache-control", "no-cache");
+    response.setHeader("etag", asset.tag);
+    if (response.req.headers["if-none-match"] === asset.tag) {
+      response.writeHead(304).end();
+      return;
+    }
   }
+
+  response.end(asset.bytes);
 }
 
 function route(
   url: string,
   response: ServerResponse,
-  options: { session: string; mode: DataMode },
+  options: { session: string; mode: DataMode; files: Files },
 ) {
   if (url === "/api/stream") {
     stream(response, options.mode);
@@ -144,19 +167,22 @@ function route(
   } else if (url === "/signout") {
     response.end("null");
   } else {
-    void file(response, url);
+    file(response, url, options.files);
   }
 }
 
 /** Serves the committed build with sample data on 127.0.0.1. */
 export async function serve(signedIn: boolean, mode: DataMode = "full") {
   const csp = await policy();
+  const files = await loadFiles();
   const session = JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300 });
   const server = createServer((request, response) => {
     response.setHeader("content-security-policy", csp);
-    route(request.url ?? "", response, { session, mode });
+    response.setHeader("cache-control", "no-store");
+    route(request.url ?? "", response, { session, mode, files });
   });
 
+  server.maxConnections = 16;
   const { promise, resolve } = Promise.withResolvers<void>();
   server.listen(0, "127.0.0.1", resolve);
   await promise;

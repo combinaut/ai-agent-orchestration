@@ -49,6 +49,10 @@ fn damaged_device_file_stops_every_page() {
         for path in [
             "",
             "app.js",
+            "app.webmanifest",
+            "h180.png",
+            "h192.png",
+            "h512.png",
             "todo",
             "safety",
             "pair",
@@ -145,6 +149,7 @@ fn overload_refuses_excess_then_recovers() {
             assert!(response.starts_with("HTTP/1.1 200"));
         }
         assert!(get(addr, "app.js", HOST, LOGIN).starts_with("HTTP/1.1 200"));
+        assert_eq!(status(&get(addr, "app.webmanifest", HOST, LOGIN)), "200");
     });
 }
 

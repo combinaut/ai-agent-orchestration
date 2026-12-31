@@ -13,9 +13,9 @@ pnpm --dir web/remote typecheck
 pnpm --dir web/remote test
 pnpm --dir web/remote build
 
-files=$(find web/remote/dist -type f | sort | tr '\n' ' ')
-[ "$files" = "web/remote/dist/app.css web/remote/dist/app.js web/remote/dist/index.html " ] || {
-  printf 'The app must be three files, found: %s\n' "$files" >&2
+files=$(cd web/remote/dist && find . -type f | LC_ALL=C sort | tr '\n' ' ')
+[ "$files" = "./app.css ./app.js ./app.webmanifest ./h180.png ./h192.png ./h512.png ./index.html " ] || {
+  printf 'Unexpected app files: %s\n' "$files" >&2
   exit 1
 }
 bytes=$(cat web/remote/dist/* | wc -c)

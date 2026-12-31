@@ -8,8 +8,7 @@ const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.u
 
 export default defineConfig({
   root: path("src"),
-  base: "./",
-  publicDir: false,
+  publicDir: path("public"),
   plugins: [
     // Hoisted static markup is written through innerHTML.
     vue({
