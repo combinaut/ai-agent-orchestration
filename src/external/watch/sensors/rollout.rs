@@ -21,7 +21,20 @@ pub(super) fn locate(root: &Path, id: &str) -> Option<PathBuf> {
     }
     None
 }
+#[cfg(feature = "remote")]
+pub(super) fn model(path: &Path, id: &str, fallback: Option<String>) -> Option<String> {
+    let (head, chunk) = read_edges(path, id)?;
+    turn(&chunk).or(fallback).or_else(|| turn(&head))
+}
+
 pub(super) fn usage(path: &Path, id: &str, model: Option<String>) -> Option<Value> {
+    let (head, chunk) = read_edges(path, id)?;
+    let mut data = chunk.split(|b| *b == b'\n').rev().find_map(token_count)?;
+    data["model"] = turn(&chunk).or(model).or_else(|| turn(&head)).into();
+    Some(data)
+}
+
+fn read_edges(path: &Path, id: &str) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut f = File::open(path).ok()?;
     let mut head = vec![];
     f.by_ref().take(LIMIT).read_to_end(&mut head).ok()?;
@@ -36,13 +49,11 @@ pub(super) fn usage(path: &Path, id: &str, model: Option<String>) -> Option<Valu
     f.seek(SeekFrom::Start(offset.saturating_sub(1))).ok()?;
     f.take(LIMIT + 1).read_to_end(&mut tail).ok()?;
     let chunk = if offset == 0 {
-        &tail[..]
+        tail
     } else {
-        &tail[tail.iter().position(|b| *b == b'\n')? + 1..]
+        tail[tail.iter().position(|b| *b == b'\n')? + 1..].to_vec()
     };
-    let mut data = chunk.split(|b| *b == b'\n').rev().find_map(token_count)?;
-    data["model"] = turn(chunk).or(model).or_else(|| turn(&head)).into();
-    Some(data)
+    Some((head, chunk))
 }
 fn turn(bytes: &[u8]) -> Option<String> {
     bytes.split(|b| *b == b'\n').rev().find_map(|l| {

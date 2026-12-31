@@ -1,3 +1,4 @@
+pub(crate) mod agents;
 mod auth;
 mod clock;
 mod commands;

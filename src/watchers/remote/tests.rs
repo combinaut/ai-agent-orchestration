@@ -1,0 +1,111 @@
+use super::*;
+use crate::domain::remote::agents::{AgentsSnapshot, SourceStatus};
+use std::{
+    sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
+    thread,
+};
+
+fn live(now_utc: u64) -> AgentsSnapshot {
+    AgentsSnapshot {
+        rev: 0,
+        captured_utc: now_utc,
+        status: SourceStatus::Live,
+        coordinator: None,
+        groups: Vec::new(),
+        others: Vec::new(),
+        omitted: 0,
+        order_degraded: false,
+    }
+}
+
+fn device(seed: u8) -> DeviceId {
+    DeviceId::from_random([seed; 16])
+}
+
+#[test]
+fn enforces_one_stream_per_device_and_eight_total() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let source: Source = Arc::new(move |t| {
+        count.fetch_add(1, Ordering::SeqCst);
+        Ok(live(t))
+    });
+    let render: Render = Arc::new(|s| format!("r{}", s.rev));
+    let hub = AgentsHub::start(source, render, POLL_INTERVAL, Arc::new(|| 1000));
+    // Producer must stay idle while zero streams are open.
+    thread::sleep(Duration::from_millis(60));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    let first = hub.subscribe(device(1)).unwrap();
+    assert!(hub.subscribe(device(1)).is_none());
+
+    let mut leases = vec![first];
+    for seed in 2..=u8::try_from(MAX_STREAMS).unwrap() {
+        leases.push(hub.subscribe(device(seed)).unwrap());
+    }
+    for seed in 9..=16u8 {
+        assert!(hub.subscribe(device(seed)).is_none(), "device {seed}");
+    }
+    drop(leases.pop());
+    assert!(hub.subscribe(device(9)).is_some());
+    hub.stop();
+}
+
+fn fake_source(calls: Arc<AtomicUsize>, fail: Arc<AtomicBool>) -> Source {
+    Arc::new(move |t| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(40));
+        if fail.load(Ordering::SeqCst) {
+            Err("down".into())
+        } else {
+            Ok(live(t))
+        }
+    })
+}
+
+async fn next_stale(updates: &mut watch::Receiver<Arc<Published>>, expected_ok: u64) -> bool {
+    loop {
+        updates.changed().await.unwrap();
+        let status = &updates.borrow().snapshot.status;
+        if *status == (SourceStatus::Stale { last_ok_utc: expected_ok }) {
+            return true;
+        }
+    }
+}
+
+#[test]
+fn coalesces_concurrent_cold_reads_and_tracks_stale_transitions() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let fail = Arc::new(AtomicBool::new(false));
+        let clock = Arc::new(AtomicU64::new(1000));
+        let source = fake_source(calls.clone(), fail.clone());
+        let render: Render = Arc::new(|s| format!("frag-{}", s.rev));
+        let clk = clock.clone();
+        let hub = AgentsHub::start(
+            source,
+            render,
+            Duration::from_millis(30),
+            Arc::new(move || clk.load(Ordering::SeqCst)),
+        );
+        let (a, b, c_res) = tokio::join!(hub.latest(), hub.latest(), hub.latest());
+        assert_eq!(a.snapshot.status, SourceStatus::Live);
+        assert_eq!(a.fragment, format!("frag-{}", a.snapshot.rev));
+        assert_eq!(a.snapshot.rev, b.snapshot.rev);
+        assert_eq!(b.snapshot.rev, c_res.snapshot.rev);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let mut lease = hub.subscribe(device(1)).unwrap();
+        fail.store(true, Ordering::SeqCst);
+        clock.store(1020, Ordering::SeqCst);
+        let found = tokio::time::timeout(Duration::from_secs(2), next_stale(&mut lease.updates, 1000)).await;
+        assert_eq!(found, Ok(true));
+        hub.on_lockout();
+        assert!(lease.lockout.has_changed().unwrap());
+        hub.stop();
+    });
+}

@@ -1,4 +1,4 @@
-mod gemini;
+pub(crate) mod gemini;
 use super::{ClaudePaths, files, probe};
 use crate::Provider;
 use rusqlite::{Connection, OpenFlags};

@@ -12,9 +12,13 @@ mod config;
 mod font;
 mod frame;
 mod lifecycle;
+#[cfg(feature = "remote")]
+mod remote;
 mod rpc;
 mod tabbar;
 mod tags;
+#[cfg(feature = "remote")]
+pub(crate) use remote::socket_path;
 const SOURCE: &str = "plugin:combinaut.agents";
 pub(crate) struct Session {
     pending: PathBuf,

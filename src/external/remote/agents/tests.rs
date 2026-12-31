@@ -1,0 +1,133 @@
+use super::*;
+use crate::domain::remote::agents::{AgentState, AiFamily};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    os::unix::net::UnixListener,
+    path::Path,
+    sync::Arc,
+    thread,
+};
+
+fn serve_one(listener: &UnixListener, snapshot: &Value, agent_list: &Option<Value>) -> bool {
+    let Ok((mut stream, _)) = listener.accept() else {
+        return false;
+    };
+    let mut line = String::new();
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let _ = reader.read_line(&mut line);
+    let req: Value = serde_json::from_str(&line).unwrap_or_default();
+    let result = match req["method"].as_str() {
+        Some("session.snapshot") => json!({"snapshot": snapshot}),
+        Some("agent.list") => json!({"agents": agent_list.clone().unwrap_or(json!([]))}),
+        _ => json!({}),
+    };
+    let reply = json!({"id": req["id"], "result": result});
+    let _ = writeln!(stream, "{reply}");
+    true
+}
+
+fn fake_herdr(
+    dir: &Path,
+    snapshot: Value,
+    agent_list: Option<Value>,
+    replies: usize,
+) -> (PathBuf, thread::JoinHandle<()>) {
+    let sock = dir.join("herdr.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    let handle = thread::spawn(move || {
+        let _ = (0..replies)
+            .take_while(|_| serve_one(&listener, &snapshot, &agent_list))
+            .count();
+    });
+    (sock, handle)
+}
+
+fn temp_paths(home: &Path) -> Paths {
+    Paths::resolve(|key| match key {
+        "HOME" => Some(home.as_os_str().to_owned()),
+        _ => None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn collects_live_models_via_socket_and_never_uses_settings() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = temp_paths(home.path());
+    let claude_dir = paths.claude.root().join("context-usage");
+    fs::create_dir_all(&claude_dir).unwrap();
+    fs::write(claude_dir.join("c-sid.model"), "claude-opus-4-6\n").unwrap();
+    let gem_dir = home.path().join(".gemini/antigravity-cli/conversations");
+    fs::create_dir_all(&gem_dir).unwrap();
+    let db = rusqlite::Connection::open(gem_dir.join("g-sid.db")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE gen_metadata(idx INTEGER,data BLOB);
+         INSERT INTO gen_metadata VALUES(1,x'0a0caa01036167794a045202082a');",
+    )
+    .unwrap();
+    drop(db);
+    let snap = json!({
+        "workspaces": [
+            {"workspace_id": "w-c", "label": "Coordinator"},
+            {"workspace_id": "w-a", "label": "Harbor"},
+            {"workspace_id": "w-g", "label": "dock", "tokens": {"owner": "w-a"}},
+            {"workspace_id": "w-p", "label": "clover", "tokens": {"owner": "w-a"}}
+        ],
+        "panes": [
+            {"workspace_id": "w-c", "pane_id": "p0", "tokens": {"role": "coordinator"}},
+            {"workspace_id": "w-a", "pane_id": "p1", "tokens": {"role": "architect"}}
+        ],
+        "agents": [
+            {"workspace_id": "w-c", "pane_id": "p0", "name": "Coordinator", "agent": "claude", "agent_status": "working", "tokens": {"role": "coordinator"}},
+            {"workspace_id": "w-a", "pane_id": "p1", "name": "Architect::Harbor", "agent": "claude", "agent_status": "working", "tokens": {"role": "architect"}},
+            {"workspace_id": "w-g", "pane_id": "p2", "name": "dock-tests", "agent": "agy", "agent_status": "done", "tokens": {}},
+            {"workspace_id": "w-p", "pane_id": "p3", "name": "clover", "agent": "pi", "agent_status": "idle", "tokens": {}}
+        ]
+    });
+    let list = json!([
+        {"pane_id": "p0", "agent_session": {"value": "c-sid"}},
+        {"pane_id": "p1", "agent_session": {"value": "missing-sid"}},
+        {"pane_id": "p2", "agent_session": {"value": "g-sid"}},
+        {"pane_id": "p3", "agent_session": {"value": "pi-sid"}}
+    ]);
+    let (sock, handle) = fake_herdr(home.path(), snap, Some(list), 2);
+    let result = Collector::new(paths, sock).collect(1700).unwrap();
+    handle.join().unwrap();
+    let coord = result.coordinator.as_ref().unwrap();
+    assert_eq!(coord.model_text(), "claude-opus-4-6");
+    assert_eq!(coord.state, AgentState::Working);
+    let arch = result.groups[0].architect.as_ref().unwrap();
+    assert_eq!(arch.model_text(), "Model unknown");
+    assert_eq!(result.groups[0].workers[0].family, AiFamily::Gemini);
+    assert_eq!(result.groups[0].workers[0].model_text(), "agy");
+    assert_eq!(result.groups[0].workers[1].family, AiFamily::Pi);
+    assert_eq!(result.groups[0].workers[1].model_text(), "Model unknown");
+    assert!(!result.order_degraded);
+}
+
+#[test]
+fn corrupt_order_file_falls_back_with_degraded_flag() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = temp_paths(home.path());
+    let snap = json!({"workspaces": [], "panes": [], "agents": []});
+    let (sock, handle) = fake_herdr(home.path(), snap, None, 1);
+    let dir = paths.orch.state("sidebar");
+    fs::create_dir_all(&dir).unwrap();
+    let order = sidebar::order_path(&dir, &sock);
+    fs::write(order, "{not-valid-json").unwrap();
+    let result = Collector::new(paths, sock).collect(1700).unwrap();
+    handle.join().unwrap();
+    assert!(result.order_degraded);
+    assert_eq!(result.total_shown(), 0);
+}
+
+#[test]
+fn unreachable_socket_returns_error() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = temp_paths(home.path());
+    let missing = home.path().join("no-herdr.sock");
+    let _ = Arc::new(Collector::from_env());
+    assert!(Collector::new(paths, missing).collect(1700).is_err());
+}

@@ -1,3 +1,5 @@
+#[cfg(feature = "remote")]
+mod model;
 mod rollout;
 use super::{Connection, File, Path, PathBuf, Read, Value, files, json, read, roster::Agent};
 use crate::paths::Paths;
