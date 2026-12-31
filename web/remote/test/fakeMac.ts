@@ -1,6 +1,6 @@
 import { afterEach, vi } from "vitest";
 
-type Reply = Response | Error | "silent" | Promise<Response>;
+export type Reply = Response | Error | "silent" | Promise<Response>;
 export interface Call {
   path: string;
   csrf: string | null;
@@ -28,7 +28,7 @@ export function fakeMac(replies: Record<string, Reply[]>) {
 
   vi.stubGlobal("fetch", vi.fn(answer));
 
-  return { calls, sent: (path: string) => calls.filter((call) => call.path === path) };
+  return { sent: (path: string) => calls.filter((call) => call.path === path) };
 }
 
 const settle = (reply: Response | Error | Promise<Response>) =>

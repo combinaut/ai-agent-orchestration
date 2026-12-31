@@ -23,5 +23,9 @@ export function useAction(action: () => Promise<void>, failure: string) {
     }
   }
 
-  return { busy, error, run };
+  const forget = () => {
+    error.value = "";
+  };
+
+  return { busy, error, run, forget };
 }

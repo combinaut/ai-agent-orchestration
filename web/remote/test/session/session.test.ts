@@ -10,15 +10,12 @@ const gone = () => json(null, 410);
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-function tap(tag = "button", isTrusted = true) {
-  return { isTrusted, target: document.createElement(tag) } as unknown as Event;
-}
-
 async function open(replies: Parameters<typeof fakeMac>[0]) {
   const mac = fakeMac(replies);
   const clearData = vi.fn<() => void>();
   const session = new Session(clearData);
   await session.check();
+  clearData.mockClear();
 
   return { mac, clearData, session };
 }
@@ -34,13 +31,51 @@ test("the session ends by itself one second after the time left, without a netwo
   assert.equal(session.unreachable.value, true);
 });
 
-test("a page that wakes up after the end clears its data before it asks", async () => {
-  const { session, clearData } = await open({ [CHECK]: [signedIn(60), "silent"] });
-  vi.setSystemTime(Date.now() + 61_000);
+test.each([
+  ["at the end", 61_000],
+  ["with a clock that went backwards", -1],
+])("a page that wakes up %s clears its data before it asks", async (_, ms) => {
+  const { session, clearData } = await open({ [CHECK]: [signedIn(60)] });
+  const clearedAtRequest: number[] = [];
+  vi.mocked(fetch).mockImplementation(() => {
+    clearedAtRequest.push(clearData.mock.calls.length);
+    return new Promise(() => {});
+  });
+  session.leave();
+  vi.setSystemTime(Date.now() + ms);
 
   void session.arrive();
   assert.equal(session.phase.value, "out");
-  assert.equal(clearData.mock.calls.length, 1);
+  assert.deepEqual(clearedAtRequest, [1]);
+});
+
+test("a return in time stays signed in and is confirmed only by the Mac", async () => {
+  const { session, clearData } = await open({ [CHECK]: [signedIn(60), signedIn(50)] });
+  assert.equal(session.isConfirmed.value, true);
+  session.leave();
+  vi.setSystemTime(Date.now() + 10_000);
+
+  const answer = session.arrive();
+  assert.deepEqual([session.phase.value, session.isConfirmed.value], ["in", false]);
+  assert.equal(await answer, "in");
+  assert.equal(session.isConfirmed.value, true);
+  assert.equal(clearData.mock.calls.length, 0);
+});
+
+test("a report from before a hop does not extend the session", async () => {
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const { session } = await open({ [CHECK]: [signedIn(60)], [ACTIVITY]: [promise] });
+  session.used();
+  session.leave();
+  vi.setSystemTime(Date.now() + 50_000);
+  await session.arrive();
+  resolve(json(300));
+  await vi.advanceTimersByTimeAsync(0);
+
+  await vi.advanceTimersByTimeAsync(10_999);
+  assert.equal(session.phase.value, "in");
+  await vi.advanceTimersByTimeAsync(1);
+  assert.equal(session.phase.value, "out");
 });
 
 test("a check that began before a lock-out does not sign in again", async () => {
@@ -86,37 +121,28 @@ test("a request of an ended session is not sent again", async () => {
   assert.equal(session.phase.value, "out");
 });
 
-test("only a real tap on a button or link counts, at most once in 30 seconds", async () => {
-  const { mac, session } = await open({
-    [CHECK]: [signedIn(60)],
-    [ACTIVITY]: [json(300), json(300)],
-  });
-
-  await session.tapped(tap("button", false));
-  await session.tapped(tap("p"));
-  assert.equal(mac.sent(ACTIVITY).length, 0);
-
-  await session.tapped(tap());
-  await vi.advanceTimersByTimeAsync(29_999);
-  await session.tapped(tap("a"));
-  assert.equal(mac.sent(ACTIVITY).length, 1);
-  await vi.advanceTimersByTimeAsync(1);
-  await session.tapped(tap("a"));
-  assert.equal(mac.sent(ACTIVITY).length, 2);
-
-  await vi.advanceTimersByTimeAsync(200_000);
-  assert.equal(session.phase.value, "in");
-});
-
-test("a refused tap locks the page", async () => {
+test("refused use locks the page", async () => {
   const { clearData, session } = await open({
     [CHECK]: [signedIn(), signedOut()],
     [ACTIVITY]: [json(null, 401)],
   });
 
-  await session.tapped(tap());
+  session.used();
+  await vi.advanceTimersByTimeAsync(0);
   assert.equal(session.phase.value, "out");
   assert.equal(clearData.mock.calls.length > 0, true);
+});
+
+test("a late answer to a report leaves a newer session alone", async () => {
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const { session } = await open({ [CHECK]: [signedIn(), signedIn()], [ACTIVITY]: [promise] });
+
+  session.used();
+  session.lock();
+  await vi.advanceTimersByTimeAsync(0);
+  resolve(json(null, 401));
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(session.phase.value, "in");
 });
 
 test("leaving the page aborts a running check", async () => {
@@ -128,7 +154,7 @@ test("leaving the page aborts a running check", async () => {
   const signal = vi.mocked(fetch).mock.lastCall?.[1]?.signal;
   assert.equal(signal?.aborted, true);
   assert.equal(await answer, "dropped");
-  assert.equal(session.phase.value, "checking");
+  assert.equal(session.phase.value, "in");
 });
 
 test("a hidden page does not end or renew the session until it is shown again", async () => {
@@ -137,7 +163,7 @@ test("a hidden page does not end or renew the session until it is shown again", 
   session.leave();
   await vi.advanceTimersByTimeAsync(200_000);
   assert.equal(mac.sent(CHECK).length, 1);
-  assert.equal(session.phase.value, "checking");
+  assert.equal(session.phase.value, "in");
 
   assert.equal(await session.arrive(), "in");
   assert.equal(mac.sent(CHECK).length, 2);
@@ -150,11 +176,11 @@ test.each([
   const { promise, resolve } = Promise.withResolvers<Response>();
   const { mac, session } = await open({ [CHECK]: [signedIn(60)], [ACTIVITY]: [promise] });
 
-  const tapped = session.tapped(tap());
+  session.used();
   session.leave();
   resolve(late());
-  await tapped;
+  await vi.advanceTimersByTimeAsync(0);
   await vi.advanceTimersByTimeAsync(400_000);
   assert.deepEqual([mac.sent(CHECK).length, mac.sent(ACTIVITY).length], [1, 1]);
-  assert.equal(session.phase.value, "checking");
+  assert.equal(session.phase.value, "in");
 });

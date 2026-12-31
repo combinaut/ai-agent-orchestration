@@ -1,10 +1,9 @@
-import App from "#app/App.vue";
-import { fakeMac, fakePasskeys, json, signedIn, signedOut } from "#test/fakeMac.ts";
-import { fakeStreams } from "#test/fakeStream.ts";
+import { type fakeMac, fakePasskeys, json, signedIn, signedOut } from "#test/fakeMac.ts";
 import { full } from "#test/todo/sample.ts";
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
+import { openApp } from "#test/openApp.ts";
 
 const CHECK = "/api/session";
 const START = { publicKey: {} };
@@ -13,11 +12,8 @@ enableAutoUnmount(afterEach);
 afterEach(() => vi.restoreAllMocks());
 
 async function open(replies: Parameters<typeof fakeMac>[0], answer = true) {
-  const newest = fakeStreams();
   fakePasskeys(answer);
-  const mac = fakeMac(replies);
-  const app = mount(App);
-  await flushPromises();
+  const { app, mac, newest } = await openApp(replies);
 
   async function press(text: string) {
     const button = app.findAll("button").find((one) => one.text().includes(text));
@@ -58,7 +54,7 @@ test("a cancelled passkey says so and lets the person try again", async () => {
   assert.equal(page.app.find("button").attributes("disabled"), undefined);
 });
 
-test("a sign-in that ends while the page is hidden waits for the check of the return", async () => {
+test("a sign-in that ends while the page is hidden shows no data before its own stream", async () => {
   const { promise, resolve } = Promise.withResolvers<Response>();
   const page = await open({
     [CHECK]: [signedOut(), signedIn(), "silent"],
@@ -75,7 +71,9 @@ test("a sign-in that ends while the page is hidden waits for the check of the re
   state.mockReturnValue("visible");
   document.dispatchEvent(new Event("visibilitychange"));
   await flushPromises();
-  assert.equal(page.app.text(), "Connecting…");
+  assert.equal(page.app.find("nav").exists(), true);
+  assert.match(page.app.text(), /Connecting…/);
+  assert.equal(page.app.find(".kit-row").exists(), false);
 });
 
 test("a button is off while its request runs", async () => {
@@ -116,6 +114,10 @@ test("a wrong code stays in the field", async () => {
   await typeCode(wrong);
   assert.match(wrong.app.text(), /Check the code and try again/);
   assert.equal(wrong.app.find("input").element.value, "ABCD1234");
+
+  await wrong.press("Back to sign in");
+  await wrong.press("Pair this device");
+  assert.doesNotMatch(wrong.app.text(), /Check the code and try again/);
 });
 
 test("a used code leaves the field", async () => {
@@ -123,6 +125,20 @@ test("a used code leaves the field", async () => {
   await typeCode(used);
   assert.match(used.app.text(), /This code is used up/);
   assert.equal(used.app.find("input").element.value, "");
+
+  await used.press("Back to sign in");
+  await used.press("Pair this device");
+  assert.doesNotMatch(used.app.text(), /This code is used up/);
+});
+
+test("leaving the sign-in form clears its error", async () => {
+  const page = await open({ [CHECK]: [signedOut()], "/auth": [json(START)] }, false);
+
+  await page.press("Sign in");
+  assert.match(page.app.text(), /Could not sign in/);
+  await page.press("Pair this device");
+  await page.press("Back to sign in");
+  assert.doesNotMatch(page.app.text(), /Could not sign in/);
 });
 
 test("a failed sign-out says how to switch off, a good one locks the page", async () => {

@@ -37,12 +37,28 @@ fn only_activity_keeps_a_session() {
         Some(Duration::from_secs(1))
     );
     assert_eq!(
-        sessions.touch(used, after(299)),
+        sessions.touch(used, after(299), Duration::ZERO),
         Some(Duration::from_secs(300))
     );
     assert!(sessions.load(read, after(300)).is_none());
-    assert!(sessions.touch(read, after(300)).is_none());
+    assert!(sessions.touch(read, after(300), Duration::ZERO).is_none());
     assert!(sessions.load(used, after(598)).is_some());
+}
+
+#[test]
+fn use_of_one_device_keeps_no_other() {
+    let mut sessions = Sessions::default();
+    let [used, forgotten] = [1, 2].map(|seed| add(&mut sessions, Some(seed), NOW).unwrap());
+    for minute in 1..=20 {
+        let now = after(minute * 60);
+        assert!(
+            sessions.touch(used, now, Duration::ZERO).is_some(),
+            "{minute}"
+        );
+        assert_eq!(sessions.load(forgotten, now).is_some(), minute < 5);
+    }
+    sessions.sweep(&[id(1), id(2)], after(1200));
+    assert_eq!(sessions.signed_in(), 1);
 }
 
 #[test]

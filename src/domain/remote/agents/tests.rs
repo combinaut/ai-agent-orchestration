@@ -1,5 +1,6 @@
 mod guards;
 mod names;
+mod task;
 use super::*;
 use crate::domain::agents::COORDINATOR_BAND;
 use serde_json::json;

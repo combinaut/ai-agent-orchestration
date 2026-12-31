@@ -1,6 +1,6 @@
 import TodoDetail from "#app/todo/TodoDetail.vue";
 import TodoList from "#app/todo/TodoList.vue";
-import { stuckBand, stuckText } from "#app/todo/words.ts";
+import { stuckSign, stuckText } from "#app/todo/words.ts";
 import type { StuckReason } from "#app/types/StuckReason.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
@@ -15,18 +15,36 @@ const listOf = (list: TodoSnapshot, paused = false) =>
   mountInApp(() => h(TodoList, { list, paused }));
 const detailOf = (item: TodoItem, list = full) => mountInApp(() => h(TodoDetail, { list, item }));
 
-test("the list shows each section with its rows and the short facts", () => {
+test("the reminder that is due is the open card, the others are rows below it", () => {
   const list = listOf(full);
-  const rows = list.findAll("button").map((row) => row.text());
+  const card = list.find(".todo-card");
+  const rows = list.findAll(".k-list .kit-row").map((row) => row.text());
 
+  assert.match(card.text(), /Lantern asks · Reminder due.*5m.*date picker/s);
   assert.deepEqual(
-    list.findAll("h2").map((title) => title.text()),
-    ["Merges to approve", "Questions", "Stuck agents"],
+    card.findAll("ol li").map((choice) => choice.text()),
+    ["First free day", "Today"],
   );
-  assert.match(list.text(), /3 items need you · Updated .*1 snoozed on Mac/s);
-  assert.match(rows[0] ?? "", /Harbor.*example\/shop#214/s);
-  assert.match(rows[1] ?? "", /5m.*Reminder due · 2 choices · Answer queued on Mac/s);
-  assert.match(rows[2] ?? "", /Meadow.*Waiting 22m/s);
+  assert.match(card.text(), /Answer queued on Mac$/);
+  assert.equal(rows.length, 2);
+  assert.match(rows[0] ?? "", /Keep the theme.*Harbor wants to merge/s);
+  assert.match(rows[1] ?? "", /dock-tests.*Meadow is stuck · Waiting 22m/s);
+  assert.match(list.text(), /1 snoozed on Mac/);
+  assert.doesNotMatch(list.text(), /need you|Updated/);
+});
+
+test("without a reminder the card is the first merge", () => {
+  const card = listOf({ ...full, questions: [{ ...question, reminder_due: false }] }).find(
+    ".todo-card",
+  );
+
+  assert.match(card.text(), /Harbor wants to merge.*Approve on your Mac/s);
+});
+
+test("a row says that the answer is queued", () => {
+  const list = listOf({ ...full, questions: [{ ...question, reminder_due: false }] });
+
+  assert.match(list.find(".k-list").text(), /Lantern asks · Answer queued/);
 });
 
 const lost: TodoSnapshot = { ...empty, status: { kind: "Unavailable", data: { since_utc: 0 } } };
@@ -35,8 +53,8 @@ const partial: TodoSnapshot = { ...empty, failures: [["Questions", 0]] };
 const EMPTY: [string, TodoSnapshot, RegExp][] = [
   ["unavailable", lost, /To-do data unavailable since.*To-do list unavailable/s],
   ["stale", old, /To-do data unreachable — last updated.*To-do list unavailable/s],
-  ["partial", partial, /Partial data.*Questions unavailable since.*To-do list unavailable/s],
-  ["cut", { ...empty, omitted: 1 }, /1 item needs you.*\+1 more items not shown/s],
+  ["partial", partial, /Questions unavailable since.*To-do list unavailable/s],
+  ["cut", { ...empty, omitted: 1 }, /\+1 more items not shown/s],
 ];
 
 test("an empty live list says that nothing is needed", () => {
@@ -106,10 +124,10 @@ const STUCK: [StuckReason["kind"], number | null, string][] = [
 
 test.each(STUCK)("%s for %s minutes reads %s", (kind, minutes, text) => {
   assert.equal(stuckText({ kind }, minutes), text);
-  assert.equal(stuckBand({ kind }), kind === "Error" ? 15 : 8);
+  assert.equal(stuckSign({ kind }), kind === "Error" ? "fail" : "stuck");
 });
 
-test("a stuck agent row and detail show why it is stuck with the matching severity dot", () => {
+test("a stuck agent row and detail show why it is stuck with the matching severity mark", () => {
   const errored: TodoItem = {
     ...stuck,
     id: "s-4",
@@ -119,9 +137,9 @@ test("a stuck agent row and detail show why it is stuck with the matching severi
   const rows = list.findAll(".kit-row");
 
   assert.match(rows[0]?.text() ?? "", /Waiting 22m/);
-  assert.equal(rows[0]?.find(".band-8").exists(), true);
+  assert.equal(rows[0]?.find(".kit-mark-stuck").exists(), true);
   assert.match(rows[1]?.text() ?? "", /Error/);
-  assert.equal(rows[1]?.find(".band-15").exists(), true);
-  assert.equal(detailOf(stuck).find(".band-8").exists(), true);
-  assert.equal(detailOf(errored).find(".band-15").exists(), true);
+  assert.equal(rows[1]?.find(".kit-mark-fail").exists(), true);
+  assert.equal(detailOf(stuck).find(".kit-mark-stuck").exists(), true);
+  assert.equal(detailOf(errored).find(".kit-mark-fail").exists(), true);
 });

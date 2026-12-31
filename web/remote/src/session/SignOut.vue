@@ -13,7 +13,7 @@ const { busy, error, run } = useAction(
 
 <template>
   <kit-action
-    class="py-4 px-safe-4"
+    class="pt-1 px-safe-4 pb-3"
     label="Sign out"
     quiet
     :busy="busy"

@@ -1,68 +1,77 @@
 <script setup lang="ts">
-import AgentRowItem from "#app/agents/AgentRowItem.vue";
-import { emptyTitle, groupRows, isFilled, workingCount } from "#app/agents/words.ts";
+import AgentBlock from "#app/agents/AgentBlock.vue";
+import { emptyTitle, groupRows, isFilled } from "#app/agents/words.ts";
 import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitSource from "#app/kit/KitSource.vue";
+import { useMoves } from "#app/kit/useMoves.ts";
 import { isStale } from "#app/kit/source.ts";
-import KitTime from "#app/kit/KitTime.vue";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
-import { kBlockTitle, kList } from "konsta/vue";
+import { kBlockTitle } from "konsta/vue";
 import { computed } from "vue";
 
 const { list, paused } = defineProps<{
   list: AgentsSnapshot;
   selected?: string;
+  /** The cards whose finished agents are shown. */
+  open?: ReadonlySet<string>;
   paused: boolean;
 }>();
-const emit = defineEmits<{ pick: [id: string] }>();
+const emit = defineEmits<{ pick: [id: string]; fold: [card: string] }>();
 
 const stale = computed(() => paused || isStale(list));
 const empty = computed(() => emptyTitle(list, paused));
-const groups = computed(() => list.groups.map(groupRows).filter(isFilled));
+const cards = computed(() =>
+  list.groups
+    .filter((group) => isFilled(groupRows(group)))
+    .map(({ architect, band, workers }) => ({
+      name: architect?.id ?? `band ${band}`,
+      lead: architect ?? undefined,
+      rows: workers,
+    })),
+);
+useMoves();
 </script>
 
 <template>
-  <p v-if="list.status.kind === 'Live'" class="kit-soft pt-2 px-safe-4 text-sm" aria-live="polite">
-    {{ workingCount(list) }} working · Updated
-    <kit-time :utc="list.captured_utc" />
-  </p>
   <kit-source name="Herdr" :status="list.status" />
   <p v-if="list.order_degraded" class="kit-banner" role="status">
     Sidebar order unavailable; showing default colours.
   </p>
-  <k-list v-if="list.coordinator" strong inset>
-    <agent-row-item
-      :row="list.coordinator"
-      :selected="list.coordinator.id === selected"
-      :stale="stale"
-      @pick="emit('pick', list.coordinator.id)"
-    />
-  </k-list>
-  <template v-if="groups.length > 0">
-    <k-block-title component="h2">Architects and their workers</k-block-title>
-    <k-list v-for="rows in groups" :key="rows[0].id" strong inset>
-      <agent-row-item
-        v-for="row in rows"
-        :key="row.id"
-        :row="row"
-        :selected="row.id === selected"
-        :stale="stale"
-        @pick="emit('pick', row.id)"
-      />
-    </k-list>
-  </template>
+  <agent-block
+    v-if="list.coordinator"
+    data-move="coordinator"
+    data-leaves
+    :lead="list.coordinator"
+    :rows="[]"
+    :selected="selected"
+    :stale="stale"
+    @pick="emit('pick', $event)"
+  />
+  <agent-block
+    v-for="{ name, lead, rows } in cards"
+    :key="name"
+    :data-move="`card:${name}`"
+    data-leaves
+    :lead="lead"
+    :rows="rows"
+    :open="open?.has(name)"
+    :selected="selected"
+    :stale="stale"
+    @pick="emit('pick', $event)"
+    @fold="emit('fold', name)"
+  />
   <template v-if="list.others.length > 0">
     <k-block-title component="h2">Other agents</k-block-title>
-    <k-list strong inset>
-      <agent-row-item
-        v-for="row in list.others"
-        :key="row.id"
-        :row="row"
-        :selected="row.id === selected"
-        :stale="stale"
-        @pick="emit('pick', row.id)"
-      />
-    </k-list>
+    <agent-block
+      data-move="others"
+      data-leaves
+      :rows="list.others"
+      :open="open?.has('others')"
+      :selected="selected"
+      :stale="stale"
+      @pick="emit('pick', $event)"
+      @fold="emit('fold', 'others')"
+    />
   </template>
   <kit-empty
     v-if="empty"
@@ -73,7 +82,5 @@ const groups = computed(() => list.groups.map(groupRows).filter(isFilled));
         : 'Running agents appear here automatically.'
     "
   />
-  <p v-if="list.omitted > 0" class="kit-soft px-safe-4 pb-4">
-    +{{ list.omitted }} more agents not shown
-  </p>
+  <p v-if="list.omitted > 0" class="kit-footnote">+{{ list.omitted }} more agents not shown</p>
 </template>

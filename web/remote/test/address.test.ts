@@ -1,11 +1,9 @@
-import App from "#app/App.vue";
-import KitScreen from "#app/kit/KitScreen.vue";
-import { fakeMac, fakePasskeys, json, signedIn, signedOut } from "#test/fakeMac.ts";
-import { fakeStreams } from "#test/fakeStream.ts";
+import { type fakeMac, fakePasskeys, json, signedIn, signedOut } from "#test/fakeMac.ts";
 import { full as fullSafety } from "#test/safety/sample.ts";
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
+import { openApp } from "#test/openApp.ts";
 
 const CHECK = "/api/session";
 
@@ -14,11 +12,8 @@ afterEach(() => vi.restoreAllMocks());
 
 async function openAt(address: string, replies: Parameters<typeof fakeMac>[0]) {
   history.replaceState(null, "", address);
-  fakeStreams();
   fakePasskeys();
-  const mac = fakeMac(replies);
-  const app = mount(App);
-  await flushPromises();
+  const { app, mac } = await openApp(replies);
 
   async function press(text: string) {
     await app
@@ -28,7 +23,7 @@ async function openAt(address: string, replies: Parameters<typeof fakeMac>[0]) {
     await flushPromises();
   }
 
-  return { app, mac, press, title: () => app.findComponent(KitScreen).props("title") };
+  return { app, mac, press, title: () => app.get("h1").text() };
 }
 
 async function show(state: DocumentVisibilityState) {

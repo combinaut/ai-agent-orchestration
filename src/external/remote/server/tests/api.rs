@@ -109,22 +109,22 @@ fn only_a_post_with_the_token_restarts_the_idle_time() {
     run(|addr, own| {
         let mut browser = Browser::signed_in(addr, own);
         browser.reload();
-        let nothing = Value::Null;
+        let now = json!(0);
         age(own, 200);
         assert_eq!(status(&browser.get("api/activity")), "405");
         let token = std::mem::replace(&mut browser.token, "wrong".into());
-        assert_eq!(status(&browser.post_to("api/activity", &nothing)), "410");
+        assert_eq!(status(&browser.post_to("api/activity", &now)), "410");
         assert!(read(&browser, "api/session")["seconds_left"].as_u64() <= Some(100));
 
         browser.token = token;
-        let answer = browser.post_to("api/activity", &nothing);
+        let answer = browser.post_to("api/activity", &now);
         assert_eq!(status(&answer), "200");
         assert!(json_body(&answer).as_u64() >= Some(290));
         age(own, 200);
         assert_eq!(read(&browser, "api/session")["signed_in"], true);
 
         age(own, 101);
-        assert_eq!(status(&browser.post_to("api/activity", &nothing)), "410");
+        assert_eq!(status(&browser.post_to("api/activity", &now)), "410");
     });
 }
 
@@ -134,7 +134,7 @@ fn activity_of_a_removed_device_ends_its_session() {
         let mut browser = Browser::signed_in(addr, own);
         browser.reload();
         remove(&own.file, "Phone 1");
-        let answer = browser.post_to("api/activity", &Value::Null);
+        let answer = browser.post_to("api/activity", &json!(0));
         assert_eq!(status(&answer), "401");
         assert_eq!(read(&browser, "api/session")["signed_in"], false);
     });

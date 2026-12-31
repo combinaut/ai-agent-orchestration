@@ -1,6 +1,7 @@
 import SafetyDetail from "#app/safety/SafetyDetail.vue";
 import SafetyList from "#app/safety/SafetyList.vue";
-import { capitalize, detailTitle, itemsOf, type SafetyLoad } from "#app/safety/words.ts";
+import { capitalize } from "#app/kit/text.ts";
+import { detailTitle, itemsOf, type SafetyLoad } from "#app/safety/words.ts";
 import { Session } from "#app/session/Session.ts";
 import type { Safety } from "#app/types/Safety.ts";
 import { mountInApp } from "#test/inApp.ts";
@@ -11,7 +12,8 @@ import { h } from "vue";
 
 const HOSTILE = "<img src=x onerror=alert(1)>";
 const session = new Session(() => {});
-const listOf = (state: SafetyLoad) => mountInApp(() => h(SafetyList, { state, session }));
+const listOf = (state: SafetyLoad) =>
+  mountInApp(() => h(SafetyList, { state, session, paused: false }));
 const detailOf = (state: SafetyLoad, index?: number) => {
   const item = index === undefined ? undefined : itemsOf(state)[index];
 
@@ -36,7 +38,7 @@ test("loading, failed, empty and full are four distinct pictures", () => {
 
   const fullText = listOf({ kind: "Loaded", data: full }).text();
   assert.match(fullText, /Work iPhone.*This device.*Studio iPad.*Paired/s);
-  assert.match(fullText, /Remote app is on.*5 min idle · 15 min max.*Running/s);
+  assert.match(fullText, /Remote app is on.*Running.*5 min without use/s);
   assert.match(fullText, /Signed in.*Locked out.*A removed device.*Started/s);
   assert.match(fullText, /orch remote lock-out NAME.*orch remote off/s);
 });
@@ -76,10 +78,7 @@ test("detail shows device, activity entry, overview, loading and failed states",
   assert.equal(detailTitle(loaded), "Safety overview");
   assert.match(detailOf({ kind: "Loading" }).text(), /Loading safety status…/);
   assert.match(detailOf({ kind: "Failed" }).text(), /Could not load safety data\./);
-  assert.match(
-    detailOf(loaded).text(),
-    /5 min idle · 15 min max.*2 paired \(cap: 8\).*14% of 32 MiB/s,
-  );
+  assert.match(detailOf(loaded).text(), /5 min without use.*2 paired \(cap: 8\).*14% of 32 MiB/s);
   assert.match(detailOf(loaded, 0).text(), /Work iPhone.*2026-12-01.*This device/s);
   assert.match(detailOf(loaded, 2).text(), /Signed in.*Work iPhone/s);
 });

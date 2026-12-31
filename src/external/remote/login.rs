@@ -1,12 +1,12 @@
 use super::{
     secret,
-    sessions::{DEVICE, Look},
+    sessions::{DEVICE, Sessions},
     store::Store,
 };
 use crate::domain::remote::DeviceId;
 use axum::http::StatusCode;
 use std::time::Duration;
-use tower_sessions::Session;
+use tower_sessions::{Session, session::Id};
 
 const CSRF: &str = "csrf";
 
@@ -74,7 +74,7 @@ pub(super) fn time_left(
     session: &Session,
     store: &Store,
     now: Duration,
-    look: Look,
+    look: impl FnOnce(&mut Sessions, Id, Duration) -> Option<Duration>,
 ) -> Result<Option<Duration>, StatusCode> {
     let sessions = store.sessions();
     let mut sessions = sessions.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;

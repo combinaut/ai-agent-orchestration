@@ -60,3 +60,25 @@ fn a_device_has_one_stream_and_needs_a_session() {
         assert_eq!(status(&browser.get("api/stream")), "429");
     });
 }
+
+#[test]
+fn use_keeps_the_session_over_many_streams_and_a_stream_alone_does_not() {
+    let source = counted_source(Arc::new(AtomicUsize::new(0)));
+    run_multi(source, Duration::from_millis(150), |addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        browser.reload();
+        let sessions = || own.app.sessions.sessions().unwrap();
+        let whole_stream = |cookie: &str| read_while(&mut open_stream(addr, cookie), |_| true);
+        for _ in 0..5 {
+            sessions().age(Duration::from_secs(240));
+            assert_eq!(status(&browser.post_to("api/activity", &json!(0))), "200");
+            let stream = whole_stream(&browser.cookie);
+            assert!(stream.contains("event: agents\n"), "{stream}");
+            assert!(!stream.contains("event: locked"), "{stream}");
+        }
+        for (seconds, answer) in [(150, "200"), (149, "200"), (1, "401")] {
+            sessions().age(Duration::from_secs(seconds));
+            assert_eq!(status(&whole_stream(&browser.cookie)), answer, "{seconds}");
+        }
+    });
+}

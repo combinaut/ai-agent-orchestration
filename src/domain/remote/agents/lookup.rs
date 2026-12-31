@@ -39,15 +39,16 @@ impl<'a> Lookup<'a> {
         }
     }
 
+    pub(super) fn workspace(&self, id: &str) -> Option<&str> {
+        self.spaces.get(id).copied().filter(|v| *v != id)
+    }
+
     pub(super) fn name(&self, agent: &Value, worker: bool) -> String {
         let ws = text(agent, "workspace_id");
         let vendor = text(agent, "agent");
         let fallback = title(if vendor.is_empty() { "Agent" } else { vendor });
         let workspace = self
-            .spaces
-            .get(ws)
-            .copied()
-            .filter(|v| *v != ws)
+            .workspace(ws)
             .map(redact_label)
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| fallback.clone());

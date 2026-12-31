@@ -10,6 +10,7 @@ export const coord: AgentRow = {
   family: { kind: "Claude" },
   model: "claude-opus-4-6",
   band: 7,
+  task: "Watching two architects",
 };
 
 export const harbor: AgentRow = {
@@ -21,6 +22,7 @@ export const harbor: AgentRow = {
   family: { kind: "Claude" },
   model: "claude-opus-4-6",
   band: 3,
+  task: "Keeping the theme on tab change",
 };
 
 export const tide: AgentRow = {
@@ -32,6 +34,7 @@ export const tide: AgentRow = {
   family: { kind: "Codex" },
   model: "gpt-5.4",
   band: 3,
+  task: "Waiting for a date picker choice",
 };
 
 export const scout: AgentRow = {
@@ -43,6 +46,7 @@ export const scout: AgentRow = {
   family: { kind: "Gemini" },
   model: "gemini-3.1-pro",
   band: 3,
+  task: "Checking image upload tests",
 };
 
 export const meadow: AgentRow = {

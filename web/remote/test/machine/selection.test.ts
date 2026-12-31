@@ -1,45 +1,15 @@
-import App from "#app/App.vue";
-import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
-import { fakeMac, signedIn } from "#test/fakeMac.ts";
-import { FakeStream, fakeStreams } from "#test/fakeStream.ts";
+import { FakeStream } from "#test/fakeStream.ts";
 import { full, geminiUsage, swapMetric } from "#test/machine/sample.ts";
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { openFeed } from "#test/selection.ts";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
 enableAutoUnmount(afterEach);
 afterEach(() => vi.unstubAllGlobals());
 
-async function open(wide: boolean, sendInitial = true) {
-  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: wide }));
-  fakeMac({ "/api/session": [signedIn(), signedIn()] });
-  const newest = fakeStreams();
-  const app = mount(App);
-  await flushPromises();
-
-  const machineTab = app.findAll("nav button")[3];
-  await machineTab?.trigger("click");
-  await flushPromises();
-
-  async function send(list: MachineSnapshot) {
-    newest().send("machine", list);
-    await flushPromises();
-  }
-
-  if (sendInitial) {
-    await send(full);
-  }
-
-  return {
-    app,
-    newest,
-    send,
-    pick: (row: number) => app.findAll(".kit-row button")[row]?.trigger("click"),
-    marked: () => app.findAll('.kit-row [aria-current="true"]').map((row) => row.text()),
-    detail: () => app.find("section h2").text(),
-    sheet: () => app.find("[role=dialog]"),
-  };
-}
+const open = (wide: boolean, sendInitial = true) =>
+  openFeed("machine", wide, sendInitial ? full : undefined);
 
 test("a wide page keeps the picked reading across updates and falls back when it is gone", async () => {
   const page = await open(true);
@@ -80,11 +50,11 @@ test("opening Machine while the stream is down pauses and drops the green watche
   assert.doesNotMatch(page.app.text(), /All fresh/);
 
   await page.send(full);
-  assert.equal(page.app.find(".machine-dot-ok").exists(), true);
+  assert.equal(page.app.find(".kit-mark-okay").exists(), true);
 
   page.newest().fail(FakeStream.CLOSED);
   await flushPromises();
   assert.match(page.app.text(), /Showing data from/);
-  assert.equal(page.app.find(".machine-dot-ok").exists(), false);
+  assert.equal(page.app.find(".kit-mark-okay").exists(), false);
   assert.match(page.app.text(), /Last known fresh/);
 });

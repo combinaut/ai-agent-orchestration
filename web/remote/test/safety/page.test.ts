@@ -1,22 +1,30 @@
-import App from "#app/App.vue";
-import { fakeMac, json, signedIn, signedOut } from "#test/fakeMac.ts";
-import { FakeStream, fakeStreams } from "#test/fakeStream.ts";
+import { type fakeMac, json, signedIn, signedOut } from "#test/fakeMac.ts";
+import { FakeStream } from "#test/fakeStream.ts";
 import { full, phone } from "#test/safety/sample.ts";
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
+import { openApp } from "#test/openApp.ts";
+import { listOf } from "#test/selection.ts";
 
 enableAutoUnmount(afterEach);
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => vi.restoreAllMocks());
 
 async function open(wide: boolean, replies: Parameters<typeof fakeMac>[0]) {
-  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: wide }));
-  fakeMac({ "/api/session": [signedIn(), signedIn()], ...replies });
-  const newest = fakeStreams();
-  const app = mount(App);
-  await flushPromises();
+  const { app, newest } = await openApp(
+    { "/api/session": [signedIn(), signedIn()], ...replies },
+    { wide },
+  );
 
   async function goTab(index: number) {
+    if (!wide && index === 4) {
+      await app.findAll("nav button")[3]?.trigger("click");
+      await flushPromises();
+      await app.findAll(".kit-row button")[1]?.trigger("click");
+      await flushPromises();
+      return;
+    }
+
     await app.findAll("nav button")[index]?.trigger("click");
     await flushPromises();
   }
@@ -25,7 +33,12 @@ async function open(wide: boolean, replies: Parameters<typeof fakeMac>[0]) {
     app,
     newest,
     goTab,
-    pick: (row: number) => app.findAll(".kit-row button")[row]?.trigger("click"),
+    pick: (row: number) => app.findAll(`${listOf(app)} .kit-row button`)[row]?.trigger("click"),
+    rows: () =>
+      app
+        .findAll(".kit-row")
+        .map((row) => row.text())
+        .join(),
     detail: () => app.find("section h2").text(),
     sheet: () => app.find("[role=dialog]"),
   };
@@ -66,10 +79,10 @@ test("Safety still loads independently when the live stream is down", async () =
 
   await page.goTab(4);
   assert.match(page.app.text(), /Work iPhone.*Remote app is on.*Signed in/s);
-  assert.doesNotMatch(page.app.text(), /Reconnecting…/);
+  assert.doesNotMatch(page.app.find(".kit-push").text(), /Reconnecting…/);
 });
 
-test("a disappearing device closes the sheet on narrow and falls back to overview on wide", async () => {
+test("a gone device leaves the list, and a tab return resets the selection", async () => {
   const onlyPhone = { ...full, devices: [phone] };
   const narrow = await open(false, { "/api/safety": [json(full), json(onlyPhone)] });
   await narrow.goTab(4);
@@ -79,10 +92,10 @@ test("a disappearing device closes the sheet on narrow and falls back to overvie
 
   await narrow.goTab(0);
   await narrow.goTab(4);
+  assert.doesNotMatch(narrow.rows(), /Studio iPad/);
   assert.notEqual(narrow.sheet().attributes("inert"), undefined);
 
   const wide = await open(true, {
-    "/api/session": [signedIn(), signedIn(), signedOut()],
     "/api/safety": [json(full), json(onlyPhone)],
   });
   await wide.goTab(4);
@@ -93,5 +106,62 @@ test("a disappearing device closes the sheet on narrow and falls back to overvie
 
   await wide.goTab(0);
   await wide.goTab(4);
+  assert.doesNotMatch(wide.rows(), /Studio iPad/);
   assert.equal(wide.detail(), "Safety overview");
+});
+
+async function hop() {
+  const state = vi.spyOn(document, "visibilityState", "get");
+
+  for (const next of ["hidden", "visible"] as const) {
+    state.mockReturnValue(next);
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+
+  await flushPromises();
+}
+
+test("a return to Safety keeps its rows without green dots until it is read again", async () => {
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const { promise: safety, resolve: sendSafety } = Promise.withResolvers<Response>();
+  const page = await open(false, {
+    "/api/session": [signedIn(), promise, signedIn()],
+    "/api/safety": [json(full), safety, json(null, 500)],
+  });
+  const dots = () => page.app.findAll(".kit-mark-okay").length;
+  await page.goTab(4);
+  await page.pick(1);
+  assert.equal(dots(), 2);
+
+  function assertMarkedAsOld(text: RegExp) {
+    assert.match(page.rows(), /Studio iPad/);
+    assert.match(page.sheet().text(), /Studio iPad/);
+    assert.match(page.sheet().text(), text);
+    assert.equal(dots(), 0);
+  }
+
+  await hop();
+  assertMarkedAsOld(/Paused until the Mac answers\..*Showing data from/s);
+  assert.equal(vi.mocked(fetch).mock.calls.filter(([path]) => path === "/api/safety").length, 1);
+  resolve(signedIn());
+  await flushPromises();
+  assertMarkedAsOld(/Paused/);
+  sendSafety(json(full));
+  await flushPromises();
+  assert.equal(dots(), 2);
+  assert.doesNotMatch(page.sheet().text(), /Paused/);
+
+  await hop();
+  assertMarkedAsOld(/Could not update safety data\./);
+});
+
+test("a return to Safety without a network offers a reload beside the old rows", async () => {
+  const page = await open(false, {
+    "/api/session": [signedIn()],
+    "/api/safety": [json(full)],
+  });
+  await page.goTab(4);
+  await hop();
+  assert.match(page.rows(), /Studio iPad/);
+  assert.match(page.app.text(), /Paused until the Mac answers\..*Reload/s);
 });

@@ -1,3 +1,4 @@
+import { capitalize } from "#app/kit/text.ts";
 import type { Activity } from "#app/types/Activity.ts";
 import type { ActivityLog } from "#app/types/ActivityLog.ts";
 import type { PairedDevice } from "#app/types/PairedDevice.ts";
@@ -5,7 +6,7 @@ import type { Safety } from "#app/types/Safety.ts";
 
 export const LOCK_OUT = "orch remote lock-out NAME";
 export const SWITCH_OFF = "orch remote off";
-export const SESSION_POLICY = "5 min idle · 15 min max";
+export const SESSION_POLICY = "5 min without use";
 export const NEW_LOG = "On the Mac, run orch remote off, move the log away and start again.";
 export const DEVICE_CAP = 8;
 
@@ -15,12 +16,6 @@ export type SafetyLoad =
 export type SafetyItem =
   | { kind: "device"; id: string; title: string; device: PairedDevice }
   | { kind: "activity"; id: string; title: string; entry: Activity };
-
-export function capitalize(text: string): string {
-  const [first, ...rest] = [...text];
-
-  return first ? `${first.toUpperCase()}${rest.join("")}` : "";
-}
 
 export const deviceId = (device: PairedDevice) => `device:${device.name}:${device.paired}`;
 

@@ -2,23 +2,42 @@ import { empty as emptyAgents, full as fullAgents } from "#test/agents/sample.ts
 import { empty as emptyMachine, full as fullMachine } from "#test/machine/sample.ts";
 import { empty as emptyPrs, full as fullPrs } from "#test/prs/sample.ts";
 import { full as fullSafety } from "#test/safety/sample.ts";
-import { full as fullTodo } from "#test/todo/sample.ts";
+import { empty as emptyTodo, full as fullTodo } from "#test/todo/sample.ts";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 
-export type DataMode = "full" | "failed" | "long";
+export type DataMode = "full" | "failed" | "long" | "calm";
 
 export const LONG_TITLE = "Keep every word of this title ".repeat(6).slice(0, 160);
 const long = (letters: number) => "w".repeat(letters);
+export const LONG_OWNER = long(48);
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFile(new URL(path, root), "utf8");
-const PAGES = ["/", "/todo", "/agents", "/prs", "/machine", "/safety", "/pair"];
-const FILES: Record<string, [string, string]> = {
-  "/app.js": ["app.js", "text/javascript"],
-  "/app.css": ["app.css", "text/css; charset=utf-8"],
-  ...Object.fromEntries(PAGES.map((path) => [path, ["index.html", "text/html; charset=utf-8"]])),
+const PAGES = new Set(["/", "/todo", "/agents", "/prs", "/machine", "/safety", "/pair"]);
+const FILES = {
+  "index.html": "text/html; charset=utf-8",
+  "app.js": "text/javascript; charset=utf-8",
+  "app.css": "text/css; charset=utf-8",
+  "app.webmanifest": "application/manifest+json",
+  "h180.png": "image/png",
+  "h192.png": "image/png",
+  "h512.png": "image/png",
 };
+
+type Files = Map<string, { bytes: Buffer; tag: string | null; type: string }>;
+
+async function loadFiles(): Promise<Files> {
+  const files = Object.entries(FILES).map(async ([name, type]) => {
+    const bytes = await readFile(new URL(`web/remote/dist/${name}`, root));
+    const tag =
+      name === "index.html" ? null : `"${createHash("sha256").update(bytes).digest("hex")}"`;
+    const path = tag ? `/${name}` : "/";
+    return [path, { bytes, tag, type }] as const;
+  });
+  return new Map(await Promise.all(files));
+}
 
 /** The header that the Rust server sends, read from its source. */
 async function policy(): Promise<string> {
@@ -51,8 +70,9 @@ function longSnapshots(now: number) {
     repo: `example/${long(60)}`,
     owner: long(48),
   }));
-  const [architect, ...others] = fullAgents.others;
-  const named = { ...architect, ...fullAgents.groups[0]?.workers[0], owner_name: long(48) };
+  const [loneWorker, ...others] = fullAgents.others;
+  const worker = fullAgents.groups[0]?.workers[0];
+  const named = { ...worker, id: loneWorker?.id, owner_name: LONG_OWNER, task: long(96) };
 
   return {
     todo: {
@@ -81,7 +101,7 @@ function snapshots(now: number, mode: DataMode) {
   );
 
   return {
-    todo: { ...fullTodo, captured_utc: now },
+    todo: { ...(mode === "calm" ? emptyTodo : fullTodo), captured_utc: now },
     agents: { ...fullAgents, captured_utc: now },
     prs: { ...fullPrs, captured_utc: now },
     machine: { ...fullMachine, captured_utc: now, usage },
@@ -110,22 +130,31 @@ function safety(response: ServerResponse, mode: DataMode) {
   response.end(JSON.stringify(body));
 }
 
-async function file(response: ServerResponse, path: string) {
-  const [name, type] = FILES[path] ?? [];
+function file(response: ServerResponse, path: string, files: Files) {
+  const asset = files.get(PAGES.has(path) ? "/" : path);
 
-  if (!name) {
+  if (!asset) {
     response.writeHead(404).end();
     return;
   }
 
-  response.writeHead(200, { "content-type": type });
-  response.end(await read(`web/remote/dist/${name}`));
+  response.setHeader("content-type", asset.type);
+  if (asset.tag) {
+    response.setHeader("cache-control", "no-cache");
+    response.setHeader("etag", asset.tag);
+    if (response.req.headers["if-none-match"] === asset.tag) {
+      response.writeHead(304).end();
+      return;
+    }
+  }
+
+  response.end(asset.bytes);
 }
 
 function route(
   url: string,
   response: ServerResponse,
-  options: { session: string; mode: DataMode },
+  options: { session: string; mode: DataMode; files: Files },
 ) {
   if (url === "/api/stream") {
     stream(response, options.mode);
@@ -138,19 +167,22 @@ function route(
   } else if (url === "/signout") {
     response.end("null");
   } else {
-    void file(response, url);
+    file(response, url, options.files);
   }
 }
 
 /** Serves the committed build with sample data on 127.0.0.1. */
 export async function serve(signedIn: boolean, mode: DataMode = "full") {
   const csp = await policy();
+  const files = await loadFiles();
   const session = JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300 });
   const server = createServer((request, response) => {
     response.setHeader("content-security-policy", csp);
-    route(request.url ?? "", response, { session, mode });
+    response.setHeader("cache-control", "no-store");
+    route(request.url ?? "", response, { session, mode, files });
   });
 
+  server.maxConnections = 16;
   const { promise, resolve } = Promise.withResolvers<void>();
   server.listen(0, "127.0.0.1", resolve);
   await promise;

@@ -20,7 +20,7 @@ use axum::{
 pub(super) use progress::Progress;
 use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::SameSite};
 
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; manifest-src 'self'; img-src 'self'";
 
 /// The app reads its tab, or the pairing view, from the address.
 const PAGES: [&str; 7] = [
@@ -44,8 +44,7 @@ pub(super) fn router(app: App) -> Router {
     pages
         .route("/devices", get(to_safety))
         .route("/log", get(to_safety))
-        .route("/app.js", get(assets::script))
-        .route("/app.css", get(assets::style))
+        .merge(assets::routes())
         .route("/api/session", get(visits::api::session))
         .route("/api/activity", post(visits::api::activity))
         .route("/api/safety", get(visits::api::safety))

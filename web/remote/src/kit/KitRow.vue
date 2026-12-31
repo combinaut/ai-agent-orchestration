@@ -1,12 +1,13 @@
 <script setup lang="ts">
+import KitMark from "#app/kit/KitMark.vue";
+import type { Sign } from "#app/kit/marks.ts";
 import { kListItem } from "konsta/vue";
 
-/** `band` is the colour number that the orch sidebar uses. */
 defineProps<{
   title: string;
-  text: string;
+  text?: string;
   after?: string;
-  band: number;
+  sign?: Sign;
   selected?: boolean;
   stale?: boolean;
 }>();
@@ -20,7 +21,6 @@ const emit = defineEmits<{ pick: [] }>();
     :link-props="{ type: 'button', 'aria-current': selected ? 'true' : undefined }"
     class="kit-row"
     :class="{ 'kit-stale': stale }"
-    :title="title"
     :text="text"
     :after="after"
     title-wrap-class="items-start!"
@@ -28,7 +28,12 @@ const emit = defineEmits<{ pick: [] }>();
     title-font-size-material="text-base"
     @click="emit('pick')"
   >
-    <template #media><span class="kit-dot" :class="`band-${band}`" /></template>
-    <template v-if="$slots.default" #footer><slot /></template>
+    <template v-if="sign || $slots.media" #media>
+      <slot name="media"><kit-mark v-if="sign" :sign="sign" /></slot>
+    </template>
+    <template #title>
+      <span class="line-clamp-2">{{ title }}</span>
+    </template>
+    <template v-if="$slots.text" #text><slot name="text" /></template>
   </k-list-item>
 </template>

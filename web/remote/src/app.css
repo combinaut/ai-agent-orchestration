@@ -1,7 +1,13 @@
 @import "tailwindcss" source(".");
-@import "konsta/vue/theme.css";
+@import "konsta/theme.css";
 @import "./kit/kit.css";
 @import "./agents/agents.css";
 @import "./machine/machine.css";
+@import "./prs/prs.css";
 @import "./safety/safety.css";
+@import "./todo/todo.css";
+@source "../node_modules/konsta/shared/*.js";
+@source "../node_modules/konsta/shared/{classes,colors}/{App,Block,BlockTitle,Button,List,ListItem,Page}{Classes,Colors}.js";
+@source "../node_modules/konsta/vue/components/{App,Block,BlockTitle,Button,List,ListItem,Page}.vue";
+@source "../node_modules/konsta/vue/components/icons/ChevronIcon.vue";
 @custom-variant dark (@media (prefers-color-scheme: dark));

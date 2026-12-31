@@ -1,18 +1,20 @@
 use axum::{
+    Router,
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
+    routing::get,
 };
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
 
 struct Asset {
     kind: &'static str,
-    body: &'static str,
+    body: &'static [u8],
     tag: String,
 }
 
 impl Asset {
-    fn new(kind: &'static str, body: &'static str) -> Self {
+    fn new(kind: &'static str, body: &'static [u8]) -> Self {
         let tag = format!("\"{}\"", hex::encode(Sha256::digest(body)));
         Self { kind, body, tag }
     }
@@ -32,24 +34,38 @@ impl Asset {
     }
 }
 
-static SCRIPT: LazyLock<Asset> = LazyLock::new(|| {
-    let body = include_str!("../../../../web/remote/dist/app.js");
-    Asset::new("text/javascript; charset=utf-8", body)
+macro_rules! asset {
+    ($file:literal, $kind:literal) => {
+        (
+            concat!("/", $file),
+            Asset::new(
+                $kind,
+                include_bytes!(concat!("../../../../web/remote/dist/", $file)),
+            ),
+        )
+    };
+}
+
+static FILES: LazyLock<[(&str, Asset); 6]> = LazyLock::new(|| {
+    [
+        asset!("app.js", "text/javascript; charset=utf-8"),
+        asset!("app.css", "text/css; charset=utf-8"),
+        asset!("app.webmanifest", "application/manifest+json"),
+        asset!("h180.png", "image/png"),
+        asset!("h192.png", "image/png"),
+        asset!("h512.png", "image/png"),
+    ]
 });
 
-static STYLE: LazyLock<Asset> = LazyLock::new(|| {
-    let body = include_str!("../../../../web/remote/dist/app.css");
-    Asset::new("text/css; charset=utf-8", body)
-});
+pub(super) fn routes() -> Router<super::App> {
+    FILES.iter().fold(Router::new(), |router, (path, asset)| {
+        router.route(
+            path,
+            get(move |headers: HeaderMap| async move { asset.answer(&headers) }),
+        )
+    })
+}
 
 pub(super) async fn page() -> Html<&'static str> {
     Html(include_str!("../../../../web/remote/dist/index.html"))
-}
-
-pub(super) async fn script(headers: HeaderMap) -> Response {
-    SCRIPT.answer(&headers)
-}
-
-pub(super) async fn style(headers: HeaderMap) -> Response {
-    STYLE.answer(&headers)
 }

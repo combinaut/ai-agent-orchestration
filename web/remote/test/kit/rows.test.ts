@@ -21,6 +21,7 @@ test("tabs are buttons with the open one marked and a count up to 99", async () 
   const tabs = mountInApp(() => h(KitTabs, { tabs: TABS, active: "todo", onPick }));
   const [todo, agents] = tabs.findAll("button");
 
+  assert.equal(tabs.findAll("button").length, TABS.length);
   assert.equal(tabs.find("nav").attributes("aria-label"), "Screens");
   assert.equal(todo?.attributes("aria-current"), "page");
   assert.equal(agents?.attributes("aria-current"), undefined);
@@ -31,16 +32,25 @@ test("tabs are buttons with the open one marked and a count up to 99", async () 
   assert.deepEqual(picked, ["agents"]);
 });
 
+test("a tab with alert shows a problem dot", () => {
+  const withAlert = [{ name: "more", label: "More", icon: "more", alert: true }] as const;
+  const tabs = mountInApp(() => h(KitTabs, { tabs: withAlert, active: "more" }));
+  const more = tabs.find("button");
+
+  assert.equal(more.find(".kit-alert-dot").exists(), true);
+  assert.match(more.text(), /needs attention/);
+});
+
 test("a row is a button, shows hostile text as text and says when it is selected", async () => {
   const title = "<img src=x onerror=alert(1)>";
-  const props = { title, text: "Coordinator", band: 3, selected: true };
+  const props = { title, text: "Coordinator", sign: "okay", selected: true } as const;
   const row = mountInApp(() => h(KitRow, props));
   const button = row.find("button");
 
   assert.equal(button.attributes("aria-current"), "true");
   assert.equal(row.find("img").exists(), false);
   assert.ok(row.text().includes(title));
-  assert.ok(row.find(".band-3").exists());
+  assert.ok(row.find(".kit-mark-okay").exists());
 
   await button.trigger("click");
   assert.equal(row.findComponent(KitRow).emitted("pick")?.length, 1);
