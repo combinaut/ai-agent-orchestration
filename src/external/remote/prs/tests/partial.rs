@@ -64,7 +64,7 @@ fn unreadable_pr_absent_from_file_is_counted() {
     );
     let list = pulls(&paths.orch.state("watchers").join("pulls.json"), 1).unwrap();
     assert_eq!(list.unreadable, 1);
-    assert!(list.items.is_empty());
+    assert_eq!(list.items, []);
 }
 
 #[test]

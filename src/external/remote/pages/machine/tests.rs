@@ -111,3 +111,11 @@ fn stale_watchers_have_matching_detail_and_card_labels() {
         assert!(detail_html(&snap).into_string().contains(label));
     }
 }
+
+#[test]
+fn stale_fresh_reading_has_no_green_dot() {
+    let snap = crate::domain::remote::machine::mark_stale(&sample_snapshot(), 2);
+    let html = fragment(&snap);
+    assert!(!html.contains("<i class=\"g\""));
+    assert!(html.contains("Last known fresh"));
+}

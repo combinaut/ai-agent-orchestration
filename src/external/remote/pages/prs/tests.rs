@@ -36,8 +36,6 @@ fn renders_gate_without_sweep_on_mac_and_includes_quiet_merge_note() {
     assert!(html.contains("CI and the sweep are checked again at the merge."));
     assert!(html.contains("example/shop#214"));
     assert!(html.contains("Harbor"));
-    assert!(!html.contains("Failing: "));
-    assert!(detail_html(&snap).into_string().contains("<dd>lint</dd>"));
     assert!(html.contains("https://github.com/example/shop/pull/214"));
     assert!(!html.contains("<script>alert(1)</script>"));
     assert!(!html.contains("style="));
@@ -155,4 +153,24 @@ fn unreadable_rows_do_not_prove_an_empty_list() {
         assert!(html.contains("Pull requests unavailable"));
         assert!(!html.contains("No open pull requests"));
     }
+}
+
+#[test]
+fn failing_checks_appear_in_the_selected_detail() {
+    let snap = project(&[sample_raw(8, "First"), sample_raw(9, "Second")], 1, None).unwrap();
+    assert!(!fragment(&snap).contains("Failing: "));
+    assert_eq!(
+        detail_html(&snap)
+            .into_string()
+            .matches("<dd>lint</dd>")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn empty_list_with_failed_sources_is_unavailable() {
+    let mut snap = empty(1);
+    snap.failures = vec![("PR owners", 1)];
+    assert!(fragment(&snap).contains("Pull requests unavailable"));
 }
