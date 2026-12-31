@@ -27,11 +27,13 @@ function sources(window: Window) {
       );
     }
   }
+
   return { Source, streams };
 }
 
 function visibilityFor(window: Window) {
   const { document } = window;
+
   return function visibility(value: "hidden" | "visible") {
     Object.defineProperty(document, "visibilityState", { configurable: true, value });
     document.dispatchEvent(new window.Event("visibilitychange"));
@@ -65,6 +67,7 @@ function start() {
     AbortController,
     matchMedia: () => ({ matches: true }),
   });
+
   return { document, streams, fetch, reload, visibility: visibilityFor(window) };
 }
 
