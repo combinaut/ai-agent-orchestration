@@ -94,11 +94,11 @@ async function focusReturns(page: Page) {
   assert.equal(await row.evaluate((one) => one === document.activeElement), true);
 }
 
-async function keepsPlace(page: Page, tab: string) {
+async function keepsPlace(page: Page, tab: string, textSize: number) {
   await page.setViewportSize({ width: 390, height: 420 });
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = "200%";
-  });
+  await page.evaluate((size) => {
+    document.documentElement.style.fontSize = `${size}%`;
+  }, textSize);
   await openPage(page, tab);
   const last = page.locator(".kit-push dl > *").last();
   const unscrolled = await topOf(last);
@@ -122,6 +122,13 @@ async function keepsPlace(page: Page, tab: string) {
   const movedBack = (await topOf(last)) - top;
   assert.ok(Math.abs(movedBack) <= 1, `the page moved back by ${movedBack}`);
 }
+
+const RETURNS = ["Agents", "PRs"].flatMap((tab) =>
+  [185, 200].map((size) => ({
+    name: `a return keeps the place on an open page of ${tab}, text at ${size} %`,
+    visit: (page: Page) => keepsPlace(page, tab, size),
+  })),
+);
 
 type Spot = [x: number, y: number];
 
@@ -358,8 +365,8 @@ for (const look of ["ios", "android"] as const) {
 
     check("the focus goes back to the tapped row", focusReturns);
 
-    for (const tab of ["Agents", "PRs"]) {
-      check(`a return keeps the place on an open page of ${tab}`, (page) => keepsPlace(page, tab));
+    for (const { name, visit } of RETURNS) {
+      check(name, visit);
     }
 
     for (const { name, visit } of look === "android" ? DRAGS : []) {
