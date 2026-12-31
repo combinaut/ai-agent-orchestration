@@ -68,8 +68,7 @@ fn row_html(row: &AgentRow, selected: bool) -> Html {
     }
 }
 
-fn group_html(group: &AgentGroup, stale: bool, first_id: Option<&str>) -> Html {
-    let class = if stale { "group stale" } else { "group" };
+fn group_html(group: &AgentGroup, class: &str, first_id: Option<&str>) -> Html {
     html! {
         ul class=(class) {
             @if let Some(arch) = &group.architect {
@@ -140,7 +139,7 @@ fn render_fragment(snap: &AgentsSnapshot) -> Html {
             }
             @if !snap.groups.is_empty() {
                 h3 { "Architects and their workers" }
-                @for group in &snap.groups { (group_html(group, stale, first_id)) }
+                @for group in &snap.groups { (group_html(group, group_class, first_id)) }
             }
             @if !snap.others.is_empty() {
                 h3 { "Other agents" }

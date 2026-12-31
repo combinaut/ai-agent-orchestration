@@ -1,5 +1,6 @@
 use super::{
-    AgentGroup, AgentRow, AgentsSnapshot, MAX_AGENTS, MAX_MODEL, ORPHAN_BAND, Role, SourceStatus,
+    AgentGroup, AgentRow, AgentsSnapshot, MAX_AGENTS, MAX_MODEL, Names, ORPHAN_BAND, Role,
+    SourceStatus,
     lookup::{Lookup, coordinator_index, family_of, ordered_agents, panes_with_role, state_of},
     sanitize,
 };
@@ -57,34 +58,30 @@ impl<'a> Collector<'a> {
         lookup: &Lookup<'_>,
         inputs: &'a Inputs<'a>,
         seen: &mut HashMap<String, usize>,
+        names: &Names,
     ) {
         let owner = inputs.groups.owner(text(agent, "workspace_id"));
         let is_group = inputs.groups.order.iter().any(|o| o == owner);
         let role = role_for(agent, owner, is_coord, lookup);
         let band = band_for(inputs.groups, owner, is_coord, is_group);
         let id = stable_id(agent, seen);
-        let row = make_row(id, agent, lookup, inputs, role, band);
+        let row = make_row(id, agent, names, inputs, role, band);
         self.push(row, owner, is_coord, is_group);
     }
 
     fn finish(mut self) -> (Option<AgentRow>, Vec<AgentGroup>, Vec<AgentRow>) {
         let groups = self
             .order
-            .into_iter()
-            .filter_map(|owner| {
-                let mut group = self.grouped.remove(owner)?;
-                if let Some(arch) = &group.architect {
-                    set_owner_names(&mut group.workers, &arch.name);
-                }
-                Some(group)
-            })
+            .iter()
+            .filter_map(|owner| self.grouped.remove(owner))
             .collect();
         (self.coordinator, groups, self.others)
     }
 }
 
-pub(super) fn build(inputs: &Inputs<'_>) -> AgentsSnapshot {
+pub(super) fn build(inputs: &Inputs<'_>) -> (AgentsSnapshot, Names) {
     let lookup = Lookup::new(inputs.data, inputs.groups);
+    let names = Names::resolve(inputs.data, inputs.groups, &lookup);
     let ordered = ordered_agents(inputs.data, inputs.groups);
     let omitted = ordered.len().saturating_sub(MAX_AGENTS);
     let capped = &ordered[..ordered.len().min(MAX_AGENTS)];
@@ -92,19 +89,29 @@ pub(super) fn build(inputs: &Inputs<'_>) -> AgentsSnapshot {
     let coord_idx = coordinator_index(capped, &coord_panes, &lookup.worker_panes);
     let (mut collector, mut seen) = (Collector::default(), HashMap::new());
     for (idx, agent) in capped.iter().copied().enumerate() {
-        collector.add(agent, coord_idx == Some(idx), &lookup, inputs, &mut seen);
+        collector.add(
+            agent,
+            coord_idx == Some(idx),
+            &lookup,
+            inputs,
+            &mut seen,
+            &names,
+        );
     }
     let (coordinator, groups, others) = collector.finish();
-    AgentsSnapshot {
-        rev: 0,
-        captured_utc: inputs.now_utc,
-        status: SourceStatus::Live,
-        coordinator,
-        groups,
-        others,
-        omitted,
-        order_degraded: inputs.order_degraded,
-    }
+    (
+        AgentsSnapshot {
+            rev: 0,
+            captured_utc: inputs.now_utc,
+            status: SourceStatus::Live,
+            coordinator,
+            groups,
+            others,
+            omitted,
+            order_degraded: inputs.order_degraded,
+        },
+        names,
+    )
 }
 
 fn stable_id(agent: &Value, seen: &mut HashMap<String, usize>) -> String {
@@ -131,7 +138,7 @@ fn stable_id(agent: &Value, seen: &mut HashMap<String, usize>) -> String {
     format!("a{num:016x}")
 }
 
-fn role_for(agent: &Value, owner: &str, is_coord: bool, lookup: &Lookup<'_>) -> Role {
+pub(super) fn role_for(agent: &Value, owner: &str, is_coord: bool, lookup: &Lookup<'_>) -> Role {
     if is_coord {
         Role::Coordinator
     } else if is_worker(agent, owner)
@@ -158,7 +165,7 @@ fn band_for(groups: &Groups, owner: &str, is_coord: bool, is_group: bool) -> u8 
 fn make_row(
     id: String,
     agent: &Value,
-    lookup: &Lookup<'_>,
+    names: &Names,
     inputs: &Inputs<'_>,
     role: Role,
     band: u8,
@@ -168,20 +175,17 @@ fn make_row(
         .get(text(agent, "pane_id"))
         .map(|m| sanitize(m, MAX_MODEL))
         .filter(|m| !m.is_empty());
+    let identity = names.panes.get(text(agent, "pane_id"));
     AgentRow {
         id,
-        name: lookup.name(agent, role == Role::Worker),
+        name: identity.map_or_else(|| "Agent".into(), |(name, _)| name.clone()),
         role,
-        owner_name: None,
+        owner_name: identity
+            .and_then(|(_, owner)| names.owners.get(owner))
+            .cloned(),
         state: state_of(agent, inputs.asking),
         family: family_of(text(agent, "agent")),
         model,
         band,
-    }
-}
-
-fn set_owner_names(workers: &mut [AgentRow], arch_name: &str) {
-    for worker in workers {
-        worker.owner_name = Some(arch_name.to_owned());
     }
 }

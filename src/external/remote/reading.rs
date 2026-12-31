@@ -11,6 +11,13 @@ pub(super) enum Reading<T> {
 }
 
 impl<T> Reading<T> {
+    pub(super) fn last(&self) -> Option<&T> {
+        match self {
+            Self::Live(last) | Self::Stale { last, .. } => Some(last),
+            Self::Initial | Self::Unavailable(_) => None,
+        }
+    }
+
     pub(super) fn update(
         &mut self,
         value: Option<T>,

@@ -14,14 +14,20 @@ pub(crate) enum StuckReason {
     Unreadable,
 }
 
+pub(super) fn age(minutes: u64) -> String {
+    crate::domain::todo::age(
+        std::time::Duration::from_secs(minutes.saturating_mul(60)).as_secs_f64(),
+    )
+}
+
 impl StuckReason {
     pub(crate) fn label(self, minutes: Option<u64>) -> String {
         match (self, minutes) {
-            (Self::Waiting, Some(m)) => format!("Waiting {m}m"),
+            (Self::Waiting, Some(m)) => format!("Waiting {}", age(m)),
             (Self::Waiting, None) => "Waiting".into(),
             (Self::Blocked, _) => "Blocked".into(),
             (Self::Error, _) => "Error".into(),
-            (Self::ArchitectIdle, Some(m)) => format!("Idle {m}m"),
+            (Self::ArchitectIdle, Some(m)) => format!("Idle {}", age(m)),
             (Self::ArchitectIdle, None) => "Idle".into(),
             (Self::Unreadable, _) => "Status unreadable".into(),
         }

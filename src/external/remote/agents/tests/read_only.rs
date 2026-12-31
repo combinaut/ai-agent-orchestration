@@ -80,7 +80,7 @@ fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     entries
 }
 
-fn seed_aged_question(paths: &Paths) -> PathBuf {
+pub(super) fn seed_aged_question(paths: &Paths) -> PathBuf {
     let (pid, mark) = (std::process::id(), 1_700_000_000_000u64);
     fs::create_dir_all(paths.claude.sessions()).unwrap();
     let sess = json!({"sessionId": "s-idle", "startedAt": mark});
@@ -129,4 +129,48 @@ fn collect_is_read_only_with_aged_pending_question() {
     assert_eq!(result.others[0].state, AgentState::Waiting);
     assert!(qfile.exists());
     assert_eq!(tree_snapshot(home.path()), before);
+}
+
+fn stuck_roster() -> serde_json::Value {
+    json!({
+        "panes":[],
+        "workspaces":[{"workspace_id":"w1","label":"Harbor"},{"workspace_id":"w2","label":"dock-tests"}],
+        "agents":[
+            {"workspace_id":"w1","pane_id":"a","agent_status":"working","tokens":{"role":"architect"}},
+            {"workspace_id":"w2","pane_id":"b","agent_status":"blocked","tokens":{"role":"worker","owner":"w1"}},
+            {"workspace_id":"w2","pane_id":"c","agent_status":"idle","name":"Lint"}
+        ]
+    })
+}
+
+#[test]
+fn stuck_workers_use_roster_names_and_owner_labels() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = temp_paths(tmp.path());
+    let dir = paths.orch.state("watchers");
+    fs::create_dir_all(&dir).unwrap();
+    let wait = json!({"row":{"pane_id":"c"},"since":1,"stage":1,"owner":"w1"});
+    fs::write(
+        dir.join("workers.json"),
+        json!({"before":{"waiting":{"c":wait}}}).to_string(),
+    )
+    .unwrap();
+    let (socket, server) = fake_herdr(tmp.path(), stuck_roster(), None, 1);
+    let (_, live) = Collector::new(temp_paths(tmp.path()), socket)
+        .collect_with_raw(10)
+        .unwrap();
+    server.join().unwrap();
+    let mut cache = crate::external::remote::todo::Readings::default();
+    let snap = cache.collect(
+        &paths,
+        Some((
+            &crate::domain::settings::Values::new(),
+            crate::domain::agents::name_format::NameFormat::default(),
+        )),
+        Some(live),
+        10,
+    );
+    assert_eq!(snap.stuck[0].title, "dock-tests");
+    assert_eq!(snap.stuck[1].title, "Lint");
+    assert!(snap.stuck.iter().all(|row| row.owner == "Harbor"));
 }

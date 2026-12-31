@@ -15,6 +15,8 @@ pub(crate) use super::json::truthy;
 #[cfg(feature = "remote")]
 pub(crate) use answers::CHOICE;
 pub use answers::choices;
+#[cfg(feature = "remote")]
+pub(crate) use merge::age;
 pub(crate) use merge::{Pending, State};
 pub use reminders::remind_until;
 pub(crate) use status::{Item, Scan, Source};

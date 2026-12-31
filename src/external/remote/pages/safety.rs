@@ -9,6 +9,9 @@ use crate::{
 use maud::{Html, html};
 use time::OffsetDateTime;
 
+const LOCK_OUT: &str = "orch remote lock-out NAME";
+const SWITCH_OFF: &str = "orch remote off";
+const SESSION: &str = "5 min idle · 15 min max";
 const NEW_LOG: &str = "On the Mac, run orch remote off, move the log away and start again.";
 
 fn capitalize_first(text: &str) -> String {
@@ -33,16 +36,13 @@ fn named(id: &str, devices: &[Listed]) -> String {
 
 fn entry_time(dt: OffsetDateTime) -> Html {
     let iso = format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-        dt.year(),
-        u8::from(dt.month()),
-        dt.day(),
+        "{}T{:02}:{:02}:{:02}Z",
+        dt.date(),
         dt.hour(),
         dt.minute(),
-        dt.second(),
+        dt.second()
     );
-    let shown = format!("{:02}:{:02}", dt.hour(), dt.minute());
-    html! { time datetime=(iso) { (shown) } }
+    html! { time datetime=(iso) data-utc { (dt.date()) " " (format!("{:02}:{:02} UTC",dt.hour(),dt.minute())) } }
 }
 
 fn devices_section(devices: &[Listed], own: DeviceId) -> Html {
@@ -70,7 +70,7 @@ fn devices_section(devices: &[Listed], own: DeviceId) -> Html {
         }
         p class="hint" {
             "To lock a device out, run on the Mac: "
-            span class="code-hint" { "orch remote lock-out NAME" }
+            span class="code-hint" { (LOCK_OUT) }
         }
     }
 }
@@ -83,7 +83,7 @@ fn off_section() -> Html {
                 div class="row" {
                     span {
                         b { "Remote app is on" }
-                        small { "Locks after 5 min idle · 15 min max" }
+                        small { "Locks after " (SESSION) }
                     }
                     span class="tag" {
                         i class="g" aria-hidden="true" {}
@@ -94,9 +94,10 @@ fn off_section() -> Html {
         }
         p class="hint" {
             "To switch off from the Mac: "
-            span class="code-hint" { "orch remote off" }
+            span class="code-hint" { (SWITCH_OFF) }
         }
         button type="button" class="btn-signout" id="signout" { "Sign out" }
+        p id="signout-status" role="status" class="s" {}
     }
 }
 
@@ -151,7 +152,6 @@ pub(crate) fn fragment(devices: &[Listed], own: DeviceId, glance: Option<&Glance
             (devices_section(devices, own))
             (off_section())
             (log_section(glance, devices))
-            p role="status" class="s" {}
         }
     }
 }
@@ -169,17 +169,17 @@ pub(crate) fn detail_html(devices: &[Listed], glance: Option<&Glance>) -> Html {
             }
             dl class="meta" {
                 dt { "Session" }
-                dd { "5 min idle · 15 min max" }
+                dd { (SESSION) }
                 dt { "Devices" }
                 dd { (devices.len()) " paired (cap: 8)" }
                 dt { "Log space" }
                 dd { (space) }
                 dt { "Lock out" }
-                dd { span class="code-hint" { "orch remote lock-out NAME" } }
+                dd { span class="code-hint" { (LOCK_OUT) } }
                 dt { "Switch off" }
-                dd { span class="code-hint" { "orch remote off" } }
+                dd { span class="code-hint" { (SWITCH_OFF) } }
             }
-            p class="ro" { "Device lock-out and remote off from the phone arrive in part 4." }
+            p class="ro" { "Use the Mac to lock out a device or switch off remote access." }
         }
     }
 }

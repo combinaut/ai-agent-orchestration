@@ -1,5 +1,5 @@
 use crate::{
-    domain::{agents::name_format::NameFormat, settings::Values},
+    domain::agents::name_format::NameFormat,
     external::{
         remote::{
             agents::Collector, auth::Auth, clock, jobs::Jobs, machine, pages, prs, site::Site,
@@ -37,26 +37,28 @@ fn collect_all(readings: &mut Readings, now_utc: u64, include_medium: bool) -> C
             machine: include_medium.then_some(Err(("Home folder", now_utc))),
         };
     };
-    let values = settings::values().unwrap_or_else(|_| Values::default());
-    let format = NameFormat::settings(&values).unwrap_or_default();
-    let (agents, raw) = match Collector::from_env() {
-        Some(collector) => match collector.collect_with_raw(now_utc) {
-            Ok((snap, raw)) => (Ok(snap), Some(raw)),
-            Err(err) => (Err(err), None),
-        },
-        None => (Err("missing HOME".into()), None),
-    };
-    let todo_snap = readings
-        .todo
-        .collect(&paths, &values, &format, raw, now_utc);
-    let prs_snap = include_medium.then(|| Ok(readings.prs.collect(&paths, &values, now_utc)));
-    let machine_snap =
-        include_medium.then(|| Ok(readings.machine.collect(&paths, &values, now_utc)));
+    let values = settings::values().ok();
+    let config = values
+        .as_ref()
+        .and_then(|v| Some((v, NameFormat::settings(v).ok()?)));
+    let (agents, raw) = collect_agents(config.as_ref().map(|(v, _)| *v), now_utc);
+    let settings = config.as_ref().map(|(v, _)| *v);
+    let todo = readings.todo.collect(&paths, config, raw, now_utc);
+    let settings = settings.ok_or_else(|| readings.todo.settings_error(now_utc));
+    let prs = include_medium.then(|| {
+        settings.map(|values| {
+            let mut snap = readings.prs.collect(&paths, values, now_utc);
+            readings.todo.resolve_owners(&mut snap);
+            snap
+        })
+    });
+    let machine = include_medium
+        .then(|| settings.map(|values| readings.machine.collect(&paths, values, now_utc)));
     Collected {
         agents,
-        todo: Ok(todo_snap),
-        prs: prs_snap,
-        machine: machine_snap,
+        todo: Ok(todo),
+        prs,
+        machine,
     }
 }
 
@@ -114,5 +116,21 @@ impl App {
         };
         sessions.sweep(&paired, clock::now());
         self.agents.set_paired(paired);
+    }
+}
+
+fn collect_agents(
+    values: Option<&crate::domain::settings::Values>,
+    now: u64,
+) -> (
+    Result<crate::domain::remote::agents::AgentsSnapshot, String>,
+    Option<todo::Live>,
+) {
+    let Some(collector) = values.and_then(Collector::from_env) else {
+        return (Err("Settings unavailable".into()), None);
+    };
+    match collector.collect_with_raw(now) {
+        Ok((snap, raw)) => (Ok(snap), Some(raw)),
+        Err(err) => (Err(err), None),
     }
 }

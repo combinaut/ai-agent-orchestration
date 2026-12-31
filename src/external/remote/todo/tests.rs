@@ -11,7 +11,7 @@ fn collect(
     now: u64,
 ) -> TodoSnapshot {
     let live = agents.map(|a| Live::read(paths, &mut a.to_vec()).unwrap());
-    Readings::default().collect(paths, values, format, live, now)
+    Readings::default().collect(paths, Some((values, format.clone())), live, now)
 }
 
 fn write_todo_files(todo_dir: &Path, queue_dir: &Path) {

@@ -112,13 +112,12 @@ impl SessionStream {
             .auth
             .paired()
             .is_ok_and(|list| list.contains(&self.device));
-        if paired && self.session_live() && Instant::now() < self.deadline {
-            return true;
-        }
+
         if !paired || !self.session_live() {
             let _ = self.send(sse_frame("locked", "")).await;
+            return false;
         }
-        false
+        Instant::now() < self.deadline
     }
 
     async fn step(&mut self) -> bool {
