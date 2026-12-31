@@ -95,10 +95,10 @@ test("narrow shows four tabs with More navigating to Machine, Safety and back", 
   assert.equal(location.pathname, "/machine");
   assert.equal(app.findAll("nav button")[3]?.attributes("aria-current"), "page");
 
-  await click(app.find("button.k-navbar-back-link"));
+  await click(app.find("button.kit-push-back"));
   await click(app.findAll(".kit-row button")[1]);
   assert.equal(location.pathname, "/safety");
-  assert.equal(app.find("button.k-navbar-back-link").exists(), true);
+  assert.equal(app.find("button.kit-push-back").exists(), true);
 });
 
 test("wide sidebar keeps all five tabs open without More", async () => {
@@ -163,7 +163,7 @@ test("More tab mark tracks failed, problem, and recovered Safety data", async ()
   await click(app.findAll("button").find((button) => button.text().includes("Try again")));
   assert.equal(hasMark(), true);
 
-  await click(app.find("button.k-navbar-back-link"));
+  await click(app.find("button.kit-push-back"));
   await click(app.findAll(".kit-row button")[1]);
   assert.equal(hasMark(), false);
 });
@@ -185,7 +185,7 @@ test("More and its mark show no problem from old data after a return", async () 
   await flushPromises();
   await click(app.findAll("nav button")[3]);
   await click(app.findAll(".kit-row button")[1]);
-  await click(app.find("button.k-navbar-back-link"));
+  await click(app.find("button.kit-push-back"));
   assert.equal(marks(), 3);
   assert.equal(app.text().match(/Needs attention/g)?.length, 2);
 

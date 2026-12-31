@@ -195,11 +195,12 @@ async function visitWithNotch(page: Page) {
   }
 }
 
-async function readActiveTab(page: Page) {
+async function readActiveTab(page: Page, look: Setting["look"]) {
   await page.getByText("Merges to approve").waitFor();
+  const word = page.locator("nav").getByText("To do", { exact: true });
   const contrast = await drawnContrast(
     page,
-    page.locator("nav").getByText("To do", { exact: true }),
+    look === "ios" ? page.locator("nav .kit-tab-on .kit-tab-icon") : word,
   );
   assert.ok(contrast >= 4.5, `contrast ${contrast.toFixed(2)}`);
 }
@@ -226,7 +227,7 @@ function testContrast(look: Setting["look"], browser: () => Browser) {
     test(`the active tab is readable in ${colorScheme}`, async () => {
       const setting = { look, width: 390, colorScheme, signedIn: true };
       // Playwright's own screenshot style is refused by the CSP and shows up as a fault in WebKit.
-      await onPhone(browser(), setting, readActiveTab);
+      await onPhone(browser(), setting, (page) => readActiveTab(page, look));
     });
   }
 }

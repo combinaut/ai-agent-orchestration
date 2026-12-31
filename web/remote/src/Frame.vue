@@ -22,6 +22,8 @@ import { useSelection } from "#app/kit/useSelection.ts";
 import { useWide } from "#app/kit/useWide.ts";
 import type { Live } from "#app/live/Live.ts";
 import LivePause from "#app/live/LivePause.vue";
+import LiveState from "#app/live/LiveState.vue";
+import { isOffline } from "#app/live/offline.ts";
 import MachineDetail from "#app/machine/MachineDetail.vue";
 import MachineList from "#app/machine/MachineList.vue";
 import { emptyTitle as machineEmptyTitle, itemsOf as machineItemsOf } from "#app/machine/words.ts";
@@ -129,6 +131,8 @@ const dataFrom = computed(() => {
     }
   }
 });
+/** Only then the bar says how old the rows are. */
+const offline = computed(() => isOffline(pause.value, dataFrom.value));
 const label = computed(() => LABELS[active.value]);
 const backLabel = computed(() =>
   !wide.value && (active.value === "machine" || active.value === "safety") ? "More" : undefined,
@@ -235,7 +239,14 @@ function pickTab(next: View) {
               :back-label="backLabel"
               @back="pickTab('more')"
             >
-              <live-pause v-if="pause" :pause="pause" :data-from="dataFrom" />
+              <template #state>
+                <live-state :pause="pause" :data-from="dataFrom" />
+              </template>
+              <live-pause
+                v-if="pause && (pause.reload || !offline)"
+                :pause="pause"
+                :data-from="offline ? undefined : dataFrom"
+              />
               <more-list
                 v-if="active === 'more'"
                 :machine="machine"

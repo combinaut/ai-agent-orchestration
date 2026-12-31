@@ -87,7 +87,7 @@ async function visitScreen(page: Page, setting: Setting, screen: ScreenCheck) {
   await openRow(page, setting, screen);
 
   if (screen.viaMore && setting.width < 700) {
-    await page.locator(".k-navbar button.k-navbar-back-link").click();
+    await page.locator(".kit-screen button.kit-push-back").click();
     await page
       .getByText("AI usage, Mac health, watchers")
       .or(page.getByText("Needs attention"))

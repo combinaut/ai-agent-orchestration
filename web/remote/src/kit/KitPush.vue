@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import KitBar from "#app/kit/KitBar.vue";
 import { returnFocus } from "#app/kit/returnFocus.ts";
-import { kGlass, kNavbarBackLink, kPage } from "konsta/vue";
+import { useScrolled } from "#app/kit/useScrolled.ts";
+import { kPage } from "konsta/vue";
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 
 const EDGE_PX = 36;
@@ -18,6 +20,7 @@ const emit = defineEmits<{ close: [] }>();
 const heading = useTemplateRef<HTMLElement>("heading");
 const panel = useTemplateRef<HTMLElement>("panel");
 const id = useId();
+const { scrolled, follow } = useScrolled();
 const dragX = ref(0);
 let finger: number | undefined;
 let startX: number | undefined;
@@ -142,32 +145,22 @@ function onUp(event: PointerEvent) {
     @pointerup="onUp"
     @pointercancel="onCancel"
   >
-    <k-page>
-      <header
-        class="kit-push-head"
-        :class="band !== undefined ? ['kit-push-banded', `band-${band}`] : undefined"
+    <kit-bar :back-label="backLabel" :scrolled="scrolled" @back="emit('close')">
+      <div
+        class="kit-bar-names"
+        :class="band !== undefined ? ['kit-bar-banded', `band-${band}`] : undefined"
       >
-        <div class="kit-push-bar">
-          <k-glass class="kit-push-back-pill">
-            <k-navbar-back-link
-              component="button"
-              type="button"
-              :text="backLabel"
-              show-text
-              class="kit-push-back"
-              @click="emit('close')"
-            />
-          </k-glass>
-          <div class="kit-push-title-wrap">
-            <h2 :id="id" ref="heading" tabindex="-1" class="kit-focus-target kit-push-title">
-              {{ title }}
-            </h2>
-            <p v-if="subtitle" class="kit-push-sub">{{ subtitle }}</p>
-            <div v-if="$slots.sub" class="kit-push-sub"><slot name="sub" /></div>
-          </div>
-          <div class="kit-push-spacer" aria-hidden="true" />
+        <h2 :id="id" ref="heading" tabindex="-1" class="kit-focus-target kit-bar-title">
+          {{ title }}
+        </h2>
+        <div v-if="subtitle || $slots.sub" class="kit-bar-sub">
+          <span v-if="subtitle" class="truncate">{{ subtitle }}</span>
+          <span v-if="$slots.sub && subtitle" aria-hidden="true">·</span>
+          <slot name="sub" />
         </div>
-      </header>
+      </div>
+    </kit-bar>
+    <k-page class="kit-page" @scroll.passive="follow">
       <slot />
     </k-page>
   </div>
