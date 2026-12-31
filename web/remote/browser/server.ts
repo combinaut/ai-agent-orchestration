@@ -108,8 +108,7 @@ function snapshots(now: number, mode: DataMode) {
   };
 }
 
-function stream(response: ServerResponse, mode: DataMode) {
-  const now = Math.floor(Date.now() / 1000);
+function stream(response: ServerResponse, mode: DataMode, now: number) {
   const events = snapshots(now, mode);
   response.writeHead(200, { "content-type": "text/event-stream" });
 
@@ -154,10 +153,10 @@ function file(response: ServerResponse, path: string, files: Files) {
 function route(
   url: string,
   response: ServerResponse,
-  options: { session: string; mode: DataMode; files: Files },
+  options: { session: string; mode: DataMode; files: Files; nextUtc: () => number },
 ) {
   if (url === "/api/stream") {
-    stream(response, options.mode);
+    stream(response, options.mode, options.nextUtc());
   } else if (url === "/api/session") {
     response.end(options.session);
   } else if (url === "/api/safety") {
@@ -171,15 +170,28 @@ function route(
   }
 }
 
+/** Each call gives a time one minute after the last one. */
+function minutesFromNow() {
+  let minutes = 0;
+
+  return () => {
+    const utc = Math.floor(Date.now() / 1000) + 60 * minutes;
+    minutes += 1;
+
+    return utc;
+  };
+}
+
 /** Serves the committed build with sample data on 127.0.0.1. */
 export async function serve(signedIn: boolean, mode: DataMode = "full") {
   const csp = await policy();
   const files = await loadFiles();
   const session = JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300 });
+  const nextUtc = minutesFromNow();
   const server = createServer((request, response) => {
     response.setHeader("content-security-policy", csp);
     response.setHeader("cache-control", "no-store");
-    route(request.url ?? "", response, { session, mode, files });
+    route(request.url ?? "", response, { session, mode, files, nextUtc });
   });
 
   server.maxConnections = 16;
