@@ -1,3 +1,5 @@
+mod entry;
+use entry::Entry;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -22,14 +24,6 @@ struct Pause {
     next: i64,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Entry {
-    generation: i64,
-    confirmed: Option<i64>,
-    elapsed: i64,
-    last_live: Option<i64>,
-}
-
 pub(crate) struct Question {
     pub id: String,
     pub owner: String,
@@ -40,35 +34,6 @@ impl Question {
     pub(crate) fn token(&self) -> String {
         let hash = Sha256::digest(format!("{}\0{}", self.id, self.generation));
         hex::encode(&hash[..8])
-    }
-}
-
-impl Entry {
-    fn new(q: &Question, now: i64) -> Self {
-        Self {
-            generation: q.generation,
-            confirmed: None,
-            elapsed: 0,
-            last_live: Some(now),
-        }
-    }
-
-    fn confirm(&mut self, now: i64) {
-        self.confirmed = Some(now);
-        self.elapsed = 0;
-        self.last_live = None;
-    }
-
-    fn tick(&mut self, now: i64) {
-        if self.confirmed.is_some() {
-            return;
-        }
-        if let Some(at) = self.last_live.replace(now) {
-            let gap = now.saturating_sub(at);
-            if (0..=MAX_GAP).contains(&gap) {
-                self.elapsed = self.elapsed.saturating_add(gap).min(DAY);
-            }
-        }
     }
 }
 
@@ -88,24 +53,38 @@ impl Review {
         self.entries.get(id).is_none_or(|entry| entry.elapsed < DAY)
     }
 
-    pub(crate) fn observe(&mut self, live: &[Question], now: i64) -> Vec<String> {
+    fn ready(&self, q: &Question, now: i64) -> bool {
+        self.due(q, now)
+            && !self.attempts.contains_key(&q.owner)
+            && self
+                .missing
+                .get(&q.owner)
+                .is_none_or(|pause| now >= pause.next)
+    }
+
+    pub(crate) fn observe(
+        &mut self,
+        live: &[Question],
+        now: i64,
+        receiver: impl Fn(&str) -> Option<String>,
+    ) -> Vec<String> {
         self.sent.retain(|_, at| now.saturating_sub(*at) < DAY);
         self.attempts
             .retain(|_, at| now.saturating_sub(*at) < RETRY);
         self.missing
             .retain(|_, pause| now.saturating_sub(pause.next) < DAY);
+        let mut receivers = BTreeMap::new();
         let mut seen = std::collections::BTreeSet::new();
         let mut owners = Vec::new();
         for q in live {
             seen.insert(&q.id);
-            self.update(q, now);
-            if self.due(q, now)
-                && !self.attempts.contains_key(&q.owner)
-                && self
-                    .missing
-                    .get(&q.owner)
-                    .is_none_or(|pause| now >= pause.next)
-            {
+            if self.entries.contains_key(&q.id) {
+                let id = receivers
+                    .entry(&q.owner)
+                    .or_insert_with(|| receiver(&q.owner));
+                self.update(q, now, id.as_deref());
+            }
+            if self.ready(q, now) {
                 self.attempts.insert(q.owner.clone(), now);
                 owners.push(q.owner.clone());
             }
@@ -118,15 +97,21 @@ impl Review {
         owners
     }
 
-    fn update(&mut self, q: &Question, now: i64) {
+    fn update(&mut self, q: &Question, now: i64, receiver: Option<&str>) {
         let Some(entry) = self.entries.get_mut(&q.id) else {
             return;
         };
-        if entry.generation != q.generation {
+        if entry.generation != q.generation
+            || (entry.confirmed.is_none() && receiver.is_some_and(|id| id != entry.receiver))
+        {
             self.entries.remove(&q.id);
             return;
         }
-        entry.tick(now);
+        if receiver.is_some() {
+            entry.tick(now);
+        } else {
+            entry.last_live = None;
+        }
     }
 
     pub(crate) fn due(&self, q: &Question, now: i64) -> bool {
@@ -138,7 +123,7 @@ impl Review {
             return false;
         }
         let since = match self.entries.get(&q.id) {
-            None => q.generation,
+            None | Some(Entry { pending: true, .. }) => q.generation,
             Some(entry) => match entry.confirmed {
                 Some(at) => at,
                 None => return false,
@@ -147,15 +132,34 @@ impl Review {
         now.saturating_sub(since) >= 2 * DAY
     }
 
-    pub(crate) fn delivered(&mut self, batch: &[Question], now: i64) {
+    pub(crate) fn reserve(&mut self, batch: &[Question], receiver: &str, now: i64) {
         for q in batch {
             self.sent.insert(q.owner.clone(), now);
-            self.entries.insert(q.id.clone(), Entry::new(q, now));
+            let mut entry = Entry::new(q, receiver);
+            entry.confirmed = self.entries.get(&q.id).and_then(|old| old.confirmed);
+            self.entries.insert(q.id.clone(), entry);
         }
     }
 
-    pub(crate) fn reserve(&mut self, owner: &str, now: i64) {
-        self.sent.insert(owner.into(), now);
+    pub(crate) fn finish(&mut self, batch: &[Question], now: i64, delivered: bool) {
+        for q in batch {
+            let Some(entry) = self.entries.get_mut(&q.id) else {
+                continue;
+            };
+            if !entry.pending || entry.generation != q.generation {
+                continue;
+            }
+            entry.pending = false;
+            if delivered {
+                entry.confirmed = None;
+                entry.last_live = Some(now);
+                continue;
+            }
+            self.sent.remove(&q.owner);
+            if entry.confirmed.is_none() {
+                self.entries.remove(&q.id);
+            }
+        }
     }
 
     pub(crate) fn unbound(&mut self, owner: &str, now: i64) -> bool {
@@ -172,10 +176,6 @@ impl Review {
 
     pub(crate) fn rebound(&mut self, owner: &str) -> bool {
         self.missing.remove(owner).is_some()
-    }
-
-    pub(crate) fn failed(&mut self, owner: &str) {
-        self.sent.remove(owner);
     }
 
     pub(crate) fn keep(&mut self, q: &Question, now: i64) -> bool {

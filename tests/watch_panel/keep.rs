@@ -1,5 +1,5 @@
 use super::{
-    review::{delivered, near_expiry},
+    review::{delivered, due, near_expiry, read},
     run,
 };
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
@@ -37,10 +37,8 @@ fn keep_restores_the_original_wait_after_a_recycle() {
         "Nothing waits on you.\n"
     );
     agents(root);
-    let message = fs::read_to_string(root.join("messages")).unwrap();
-    let command = message.split_once("orch todo keep ").unwrap().1;
-    let id = command.split_whitespace().next().unwrap();
-    assert!(keep(root, id).status.success());
+    let id = token(root);
+    assert!(keep(root, &id).status.success());
     run(root, "todo");
     let text = fs::read_to_string(output).unwrap();
     assert!(text.contains("## new <!-- workspace-w1.md -->") && text.contains("Deploy?"));
@@ -63,15 +61,8 @@ fn keep_rejects_a_different_architect() {
         r#""agents":["#, r#""agents":[{"name":"Kit","pane_id":"p1","workspace_id":"w1","tokens":{"role":"architect"}},"#,
     );
     fs::write(root.join("herdr"), script).unwrap();
-    let message = fs::read_to_string(root.join("messages")).unwrap();
-    let id = message
-        .split_once("orch todo keep ")
-        .unwrap()
-        .1
-        .split_whitespace()
-        .next()
-        .unwrap();
-    assert!(!keep(root, id).status.success());
+    let id = token(root);
+    assert!(!keep(root, &id).status.success());
 }
 
 fn keep(root: &Path, id: &str) -> std::process::Output {
@@ -82,4 +73,49 @@ fn keep(root: &Path, id: &str) -> std::process::Output {
         .args(["todo", "keep", id])
         .output()
         .unwrap()
+}
+
+fn token(root: &Path) -> String {
+    let message = fs::read_to_string(root.join("messages")).unwrap();
+    let command = message.split_once("orch todo keep ").unwrap().1;
+    command.split_whitespace().next().unwrap().into()
+}
+
+#[test]
+fn keep_during_first_send_wins() {
+    during_send(false);
+}
+
+#[test]
+fn keep_during_repeat_send_wins() {
+    during_send(true);
+}
+
+fn during_send(repeat: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    due(root);
+    agents(root);
+    let state = root.join(".claude/coordinator/user-todo.state.json");
+    let id = "workspace-w1.md\0Deploy?";
+    if repeat {
+        run(root, "inbox");
+        let mut data = read(root);
+        data["review"]["entries"][id]["confirmed"] = 1.into();
+        data["review"]["sent"]["w1"] = 1.into();
+        data["review"]["attempts"]["w1"] = 1.into();
+        fs::write(&state, data.to_string()).unwrap();
+        run(root, "todo");
+    }
+    let script = format!(
+        r#"#!/bin/sh
+id=${{5##*orch todo keep }}
+'{}' todo keep "$id" && echo kept > "$HOME/kept""#,
+        env!("CARGO_BIN_EXE_orch")
+    );
+    fs::write(root.join("codex"), script).unwrap();
+    run(root, "inbox");
+    assert!(root.join("kept").exists());
+    let entry = read(root)["review"]["entries"][id].clone();
+    assert!(entry["confirmed"].as_i64().is_some_and(|t| t > 1));
 }

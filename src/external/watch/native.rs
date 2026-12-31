@@ -55,16 +55,11 @@ fn bound(paths: &Paths, path: &Path, text: &str) -> Result<()> {
     deliver(paths, path, text, None)
 }
 
-pub(crate) fn architect_binding(base: &Path, owner: &str) -> Result<std::path::PathBuf> {
+pub(crate) fn architect_binding(base: &Path, owner: &str) -> Result<Value> {
     if owner.is_empty() || !super::owner_chars(owner) {
         return Err(invalid());
     }
-    Ok(base.join(format!("watchers/bindings/architect-{owner}.json")))
-}
-
-pub(crate) fn send_architect(paths: &Paths, owner: &str, text: &str) -> Result<()> {
-    let base = paths.claude.root().join("coordinator");
-    bound(paths, &architect_binding(&base, owner)?, text)
+    binding(&base.join(format!("watchers/bindings/architect-{owner}.json")))
 }
 
 pub(crate) fn ready(paths: &Paths, id: &str) -> bool {
@@ -114,7 +109,7 @@ pub(crate) fn resume(paths: &Paths, id: &str) -> Result<()> {
     )
 }
 
-fn deliver(paths: &Paths, path: &Path, text: &str, expected: Option<&str>) -> Result<()> {
+fn binding(path: &Path) -> Result<Value> {
     let info = path.symlink_metadata().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound && path.ends_with("coordinator.json") {
             return Error::UnboundCoordinator;
@@ -124,14 +119,22 @@ fn deliver(paths: &Paths, path: &Path, text: &str, expected: Option<&str>) -> Re
     if !info.is_file() || info.uid() != getuid().as_raw() || info.mode() & 0o7777 != 0o600 {
         return Err(invalid());
     }
-    let data: Value = serde_json::from_str(&read(path, 65536)?)?;
+    Ok(serde_json::from_str(&read(path, 65536)?)?)
+}
+
+fn deliver(paths: &Paths, path: &Path, text: &str, expected: Option<&str>) -> Result<()> {
+    let data = binding(path)?;
     if expected.is_some_and(|id| data["session_id"] != id || data["runtime"] == "codex") {
         return Err(invalid());
     }
+    send_bound(paths, &data, text)
+}
+
+pub(crate) fn send_bound(paths: &Paths, data: &Value, text: &str) -> Result<()> {
     if data["runtime"] == "codex" {
-        return codex(&data, text);
+        return codex(data, text);
     }
-    claude(&paths.claude.sessions(), &data, text)
+    claude(&paths.claude.sessions(), data, text)
 }
 pub(super) fn codex(data: &Value, text: &str) -> Result<()> {
     let session = data["session_id"].as_str().ok_or_else(invalid)?;

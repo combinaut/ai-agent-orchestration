@@ -3,6 +3,8 @@ use crate::{
     domain::todo::{State, review::Question},
     external::todo::{Labels, live, review, state_lock},
 };
+use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{fmt::Write, path::Path};
 
 pub(super) fn observe(state: &mut State, labels: &Labels, base: &Path, now: i64) -> Vec<Alert> {
@@ -12,9 +14,13 @@ pub(super) fn observe(state: &mut State, labels: &Labels, base: &Path, now: i64)
     let live = review::questions(state, labels);
     state
         .review
-        .observe(&live, now)
+        .observe(&live, now, |owner| {
+            watch::native::architect_binding(base, owner)
+                .ok()
+                .map(|binding| receiver(&binding))
+        })
         .into_iter()
-        .filter(|owner| bound(state, base, owner, now))
+        .filter(|owner| bound(state, base, owner, now).is_some())
         .map(|owner| {
             let mut alert = Alert::start("TODO CHECK");
             alert.owner = Some(owner);
@@ -23,17 +29,22 @@ pub(super) fn observe(state: &mut State, labels: &Labels, base: &Path, now: i64)
         .collect()
 }
 
-fn bound(state: &mut State, base: &Path, owner: &str, now: i64) -> bool {
-    if watch::native::architect_binding(base, owner).is_ok_and(|path| path.is_file()) {
+fn receiver(binding: &Value) -> String {
+    let identity = (&binding["session_id"], &binding["proc_start"]);
+    hex::encode(Sha256::digest(serde_json::json!(identity).to_string()))
+}
+
+fn bound(state: &mut State, base: &Path, owner: &str, now: i64) -> Option<Value> {
+    if let Ok(binding) = watch::native::architect_binding(base, owner) {
         if state.review.rebound(owner) {
             eprintln!("todo check for {owner}: binding restored");
         }
-        return true;
+        return Some(binding);
     }
     if state.review.unbound(owner, now) {
         eprintln!("todo check for {owner}: missing binding");
     }
-    false
+    None
 }
 
 pub(in crate::watchers) fn deliver(
@@ -59,22 +70,13 @@ fn send(paths: &Paths, owner: &str, now: i64) -> Result<()> {
     let files = super::panel::Files::resolve(paths, &base, &cfg);
     let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
     let labels = Labels::from_agents(live::agents(&herdr).as_deref());
-    let Some((mut batch, text)) = reserve(&files, &labels, owner, now)? else {
+    let Some((batch, text, binding)) = reserve(&files, &labels, owner, now)? else {
         return Ok(());
     };
-    let result = watch::native::send_architect(paths, owner, &text);
+    let result = watch::native::send_bound(paths, &binding, &text);
     let _guard = lock(&files.state)?;
     let mut state = load(&files.state)?;
-    if result.is_ok() {
-        batch.retain(|q| {
-            state.items.contains_key(&q.id)
-                && !state.dismissed.contains(&q.id)
-                && review::generation(&state, &q.id) == Some(q.generation)
-        });
-        state.review.delivered(&batch, now);
-    } else {
-        state.review.failed(owner);
-    }
+    state.review.finish(&batch, now, result.is_ok());
     watch::atomic(&files.state, &serde_json::to_vec(&state)?)?;
     result
 }
@@ -92,13 +94,13 @@ fn reserve(
     labels: &Labels,
     owner: &str,
     now: i64,
-) -> Result<Option<(Vec<Question>, String)>> {
+) -> Result<Option<(Vec<Question>, String, Value)>> {
     let _guard = lock(&files.state)?;
     let mut state = load(&files.state)?;
-    if !bound(&mut state, &files.base, owner, now) {
+    let Some(binding) = bound(&mut state, &files.base, owner, now) else {
         watch::atomic(&files.state, &serde_json::to_vec(&state)?)?;
         return Ok(None);
-    }
+    };
     let mut batch = review::questions(&state, labels)
         .into_iter()
         .filter(|q| q.owner == owner && state.review.due(q, now))
@@ -108,9 +110,9 @@ fn reserve(
         return Ok(None);
     }
     let text = message(&batch)?;
-    state.review.reserve(owner, now);
+    state.review.reserve(&batch, &receiver(&binding), now);
     watch::atomic(&files.state, &serde_json::to_vec(&state)?)?;
-    Ok(Some((batch, text)))
+    Ok(Some((batch, text, binding)))
 }
 
 fn message(batch: &[Question]) -> Result<String> {

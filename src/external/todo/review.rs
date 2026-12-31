@@ -30,19 +30,16 @@ pub(crate) fn questions(state: &State, labels: &Labels) -> Vec<Question> {
                 return None;
             }
             let owner = roster.owner(source)?;
+            let age =
+                Duration::try_from_secs_f64(state.first_seen.get(&item.id)?.as_f64()?).ok()?;
 
             Some(Question {
                 id: item.id.clone(),
                 owner: owner.into(),
-                generation: generation(state, &item.id)?,
+                generation: i64::try_from(age.as_secs()).ok()?,
             })
         })
         .collect()
-}
-
-pub(crate) fn generation(state: &State, id: &str) -> Option<i64> {
-    let age = Duration::try_from_secs_f64(state.first_seen.get(id)?.as_f64()?).ok()?;
-    i64::try_from(age.as_secs()).ok()
 }
 
 pub(crate) fn current(dir: &Path, questions: &mut Vec<Question>) {

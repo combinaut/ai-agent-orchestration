@@ -1,6 +1,6 @@
 use super::{
     peers,
-    review::{due, read},
+    review::{delivered, due, near_expiry, read},
     run,
 };
 use std::{fs, path::Path, process::Command};
@@ -135,4 +135,54 @@ fn removed_wait_during_send_gets_no_clock() {
     let data = read(root);
     assert!(data["items"]["workspace-w1.md\0Deploy?"].is_null());
     assert!(data["review"]["entries"]["workspace-w1.md\0Deploy?"].is_null());
+}
+
+#[test]
+fn successor_gets_a_fresh_check_after_the_daily_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    delivered(root);
+    near_expiry(root);
+    let binding = root.join(".claude/coordinator/watchers/bindings/architect-w1.json");
+    let saved = fs::read_to_string(&binding).unwrap();
+    fs::write(&binding, saved.replace("444444444444", "555555555555")).unwrap();
+    run(root, "todo");
+    run(root, "inbox");
+    let output = root.join(".claude/coordinator/user-todo.md");
+    assert!(fs::read_to_string(output).unwrap().contains("Deploy?"));
+    let messages = root.join("messages");
+    let initial = fs::read_to_string(&messages).unwrap();
+    assert_eq!(initial.matches("orch todo keep").count(), 1);
+    let mut data = read(root);
+    data["review"]["sent"]["w1"] = 1.into();
+    data["review"]["attempts"]["w1"] = 1.into();
+    fs::write(
+        root.join(".claude/coordinator/user-todo.state.json"),
+        data.to_string(),
+    )
+    .unwrap();
+    run(root, "todo");
+    run(root, "inbox");
+    assert!(
+        fs::read_to_string(messages)
+            .unwrap()
+            .contains("555555555555")
+    );
+}
+
+#[test]
+fn daily_reservation_is_persisted_before_native_send() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    due(root);
+    fs::write(
+        root.join("codex"),
+        r#"#!/bin/sh
+/bin/cp "$HOME/.claude/coordinator/user-todo.state.json" "$HOME/during""#,
+    )
+    .unwrap();
+    run(root, "inbox");
+    let state: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("during")).unwrap()).unwrap();
+    assert!(state["review"]["sent"]["w1"].is_number());
 }
