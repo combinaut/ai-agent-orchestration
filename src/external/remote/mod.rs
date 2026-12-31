@@ -18,6 +18,7 @@ mod site;
 mod stop;
 mod store;
 mod stream;
+pub(crate) mod todo;
 
 use crate::domain::remote::Code;
 pub(crate) use commands::{devices, lock_out, off};

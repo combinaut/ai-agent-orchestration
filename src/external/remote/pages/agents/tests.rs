@@ -64,7 +64,7 @@ fn hostile_text_is_escaped_and_single_line_with_no_inline_styles() {
         csrf: "tok",
         left: Duration::from_secs(60),
     };
-    let full = page(&signed, &snap).into_string();
+    let full = page(&signed, &snap, 0).into_string();
     assert!(!full.contains("style=") && full.contains("href=\"/app.css\""));
     assert!(full.contains("aria-current=\"page\""));
 }
@@ -85,7 +85,7 @@ fn css_matches_sidebar_swatches_and_family_colours() {
 #[test]
 fn css_preserves_contrast_wrap_and_stripe_widths() {
     let css = include_str!("../../app.css");
-    assert!(!css.contains("--red:"));
+    assert!(css.contains("--red:") && css.contains(".tag i.d{background:var(--red)}"));
     assert!(!css.contains(".group.stale{opacity:") && !css.contains(".meta.stale{opacity:"));
     assert!(css.contains("width:7px") && css.contains(".row.sub::after{width:3px}"));
     let tag = css
@@ -111,7 +111,7 @@ fn css_preserves_contrast_wrap_and_stripe_widths() {
 }
 
 #[test]
-fn fragment_caps_large_agent_lists_within_64_kib() {
+fn fragment_caps_large_agent_lists_within_36_kib() {
     let groups: Vec<_> = (0..128)
         .map(|i| AgentGroup {
             band: u8::try_from(i % 16).unwrap(),
@@ -143,7 +143,7 @@ fn assert_down_page(down: &AgentsSnapshot) {
         csrf: "tok",
         left: Duration::from_secs(60),
     };
-    let html = page(&signed, down).into_string();
+    let html = page(&signed, down, 0).into_string();
     assert!(!html.contains("No agents running") && html.contains("Herdr unavailable"));
     assert!(html.find("id=\"stream-note\"").unwrap() < html.find("id=\"agents-root\"").unwrap());
 }

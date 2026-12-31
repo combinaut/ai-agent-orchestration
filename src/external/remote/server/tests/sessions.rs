@@ -8,12 +8,12 @@ fn sign_out_ends_the_session_and_needs_the_new_token() {
         let mut browser = Browser::signed_in(addr, own);
         let null = Value::Null;
         assert_eq!(status(&browser.post_to("signout", &null)), "410");
-        assert_eq!(status(&browser.get("devices")), "200");
+        assert_eq!(status(&browser.get("safety")), "200");
         browser.reload();
         let cookie = browser.cookie.clone();
         assert_eq!(status(&browser.post_to("signout", &null)), "200");
         browser.cookie = cookie;
-        assert_eq!(status(&browser.get("devices")), "303");
+        assert_eq!(status(&browser.get("safety")), "303");
         assert_eq!(status(&browser.post_to("signout", &null)), "200");
         assert_eq!(own.app.sessions.sessions().unwrap().signed_in(), 0);
     });
@@ -27,7 +27,7 @@ fn page_loads_over_the_limit_leave_a_signed_in_phone_alone() {
             let page = get(addr, "", HOST, LOGIN);
             assert_eq!(status(&page), if n < 16 { "200" } else { "429" });
         }
-        assert_eq!(status(&browser.get("devices")), "200");
+        assert_eq!(status(&browser.get("safety")), "200");
     });
 }
 

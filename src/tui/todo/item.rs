@@ -1,5 +1,5 @@
 use super::{Row, Store};
-use crate::domain::agents::name_format::NameFormat;
+use crate::domain::{agents::name_format::NameFormat, todo::item};
 use crate::{todo::follow::printable, tui::readings::date};
 use serde_json::Value;
 use std::fmt::Write;
@@ -11,23 +11,9 @@ pub(super) struct Item {
     pub queued: bool,
 }
 
-fn label(text: &str) -> String {
-    let text = printable(text);
-    let Some((body, target)) = text.rsplit_once("->") else {
-        return text;
-    };
-    let target = target.trim();
-    let tag = if target.starts_with("http") {
-        "PR on GitHub"
-    } else {
-        target.split_once("::").map_or(target, |(_, v)| v)
-    };
-    format!("{}  [{tag}]", body.trim_end())
-}
-
 impl Item {
     pub(super) fn wait(row: Row, later: Option<f64>, store: &Store) -> Self {
-        let mut text = label(&row.text);
+        let mut text = item::label(&row.text);
         if store.flagged.contains(&row.id) {
             text.insert_str(0, "reminder: ");
         }
@@ -60,7 +46,7 @@ impl Item {
         };
         let label = format!(
             "{}  → answer: {}  (not delivered yet, queued {stamp}{reason})",
-            label(&row.text),
+            item::label(&row.text),
             printable(data["answer"].as_str()?)
         );
         Some(Self {
@@ -72,28 +58,6 @@ impl Item {
     }
 }
 
-pub(super) fn owner(item: &Item, format: &NameFormat) -> String {
-    let row = &item.row;
-    let heading = crate::domain::todo::follow::visible_heading(&row.heading, &row.source);
-    let wait = row.wait();
-    if !heading.is_empty()
-        && heading != row.source
-        && heading.strip_suffix(".md") != Some(wait.owner)
-    {
-        return printable(heading);
-    }
-    printable(
-        wait.target()
-            .filter(|name| agent_name(name, format))
-            .unwrap_or(wait.owner),
-    )
-}
-
-fn agent_name(name: &str, format: &NameFormat) -> bool {
-    use crate::domain::agents::{architect::Names, start::valid_name};
-    name == "Coordinator"
-        || valid_name(name)
-        || format
-            .identify(name)
-            .is_some_and(|area| Names::new(&area, format.clone()).is_ok())
+pub(super) fn owner(entry: &Item, format: &NameFormat) -> String {
+    item::owner(&entry.row, format)
 }

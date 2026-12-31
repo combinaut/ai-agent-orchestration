@@ -17,14 +17,14 @@ fn damaged_agents_answers_return_error() {
     for snap in cases {
         let home = tempfile::tempdir().unwrap();
         let (sock, handle) = fake_herdr(home.path(), snap.clone(), None, 1);
-        let result = Collector::new(temp_paths(home.path()), sock).collect(1700);
+        let result = Collector::new(&temp_paths(home.path()), sock).collect(1700);
         handle.join().unwrap();
         assert!(result.is_err(), "expected error for {snap}");
     }
     let home = tempfile::tempdir().unwrap();
     let empty = json!({"workspaces": [], "panes": [], "agents": []});
     let (sock, handle) = fake_herdr(home.path(), empty, None, 1);
-    let result = Collector::new(temp_paths(home.path()), sock).collect(1700);
+    let result = Collector::new(&temp_paths(home.path()), sock).collect(1700);
     handle.join().unwrap();
     assert_eq!(result.unwrap().total_shown(), 0);
 }
@@ -46,7 +46,8 @@ fn damaged_answer_retains_last_good_as_stale_and_recovers_on_next_valid_poll() {
             assert!(serve_one(&listener, &snap, None));
         }
     });
-    let collector = Collector::new(temp_paths(home.path()), sock);
+    let paths = temp_paths(home.path());
+    let collector = Collector::new(&paths, sock);
     let first = collector.collect(1000).unwrap();
     assert_eq!(first.others[0].name, "fix/reader");
     assert!(collector.collect(1010).is_err());
@@ -80,7 +81,7 @@ fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
     entries
 }
 
-fn seed_aged_question(paths: &Paths) -> PathBuf {
+pub(super) fn seed_aged_question(paths: &Paths) -> PathBuf {
     let (pid, mark) = (std::process::id(), 1_700_000_000_000u64);
     fs::create_dir_all(paths.claude.sessions()).unwrap();
     let sess = json!({"sessionId": "s-idle", "startedAt": mark});
@@ -124,9 +125,47 @@ fn collect_is_read_only_with_aged_pending_question() {
     });
     let before = tree_snapshot(home.path());
     let (sock, handle) = fake_herdr(home.path(), snap, None, 1);
-    let result = Collector::new(paths, sock).collect(1700).unwrap();
+    let result = Collector::new(&paths, sock).collect(1700).unwrap();
     handle.join().unwrap();
     assert_eq!(result.others[0].state, AgentState::Waiting);
     assert!(qfile.exists());
     assert_eq!(tree_snapshot(home.path()), before);
+}
+
+fn stuck_roster() -> serde_json::Value {
+    json!({
+        "panes":[],
+        "workspaces":[{"workspace_id":"w1","label":"Harbor"},{"workspace_id":"w2","label":"dock-tests"},{"workspace_id":"w3","label":"Library"}],
+        "agents":[
+            {"workspace_id":"w1","pane_id":"a","agent_status":"working","tokens":{"role":"architect"}},
+            {"workspace_id":"w3","pane_id":"d","agent_status":"blocked","name":"Docs"},
+            {"workspace_id":"w2","pane_id":"b","agent_status":"blocked","tokens":{"role":"worker","owner":"w1"}},
+            {"workspace_id":"w2","pane_id":"c","agent_status":"idle","name":"Lint"}
+        ]
+    })
+}
+
+#[test]
+fn stuck_workers_use_roster_names_and_owner_labels() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = temp_paths(tmp.path());
+    let dir = paths.orch.state("watchers");
+    fs::create_dir_all(&dir).unwrap();
+    let wait = json!({"row":{"pane_id":"c"},"since":1,"stage":1,"owner":"w1"});
+    fs::write(
+        dir.join("workers.json"),
+        json!({"before":{"waiting":{"c":wait}}}).to_string(),
+    )
+    .unwrap();
+    let (socket, server) = fake_herdr(tmp.path(), stuck_roster(), None, 1);
+    let (_, live) = Collector::new(&paths, socket)
+        .collect_with_raw(10, &mut PaneChecks::default())
+        .unwrap();
+    server.join().unwrap();
+    let mut cache = crate::external::remote::todo::Readings::default();
+    let snap = crate::external::remote::todo::poll(&mut cache, &paths, Some(live), 10);
+    assert_eq!(snap.stuck[1].title, "dock-tests");
+    assert_eq!(snap.stuck[2].title, "Lint");
+    assert_eq!(snap.stuck[0].owner, "Library");
+    assert!(snap.stuck[1..].iter().all(|row| row.owner == "Harbor"));
 }

@@ -47,12 +47,18 @@ function visibilityFor(window: Window) {
   };
 }
 
-function start() {
+function pageMarkup(screen: string) {
+  return `<meta name="csrf"><nav><a href="/agents">Agents</a></nav>
+    <div id="${screen}-root">${rows}</div><span id="todo-badge"></span>
+    <div id="stream-note" role="status"></div>
+    <button id="signout"></button><p id="signout-status" role="status"></p>${["top", "name", "role", "meta", "dot", "state", "ai", "time"].map((id) => `<div id="d-${id}"></div>`).join("")}`;
+}
+
+function start(screen = "agents") {
   vi.useFakeTimers();
   const window = new Window();
   const { document, DOMParser, CSS } = window;
-  document.body.innerHTML = `<meta name="csrf"><div id="agents-root">${rows}</div>
-    <div id="stream-note"></div>${["top", "name", "role", "meta", "dot", "state", "ai", "time"].map((id) => `<div id="d-${id}"></div>`).join("")}`;
+  document.body.innerHTML = pageMarkup(screen);
   const { Source, streams } = sources(window);
   const reload = vi.fn<() => void>();
   const replace = vi.fn<(url: string) => void>();
@@ -187,4 +193,36 @@ test("selection keeps stale time during reconnect and stale empty headings agree
     '<p class="banner" role="alert">Last updated</p><article class="card"><h2>No agents running</h2></article>',
   );
   assert.equal(document.getElementById("d-name")?.textContent, "No agents running");
+});
+
+test("cancelled navigation keeps the To do stream and badge live", () => {
+  const { window, document, streams } = start("todo");
+  const link = document.querySelector("nav a");
+  assert(link);
+  link.addEventListener("click", (event) => event.preventDefault());
+  link.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+  assert.equal(streams[0]?.close.mock.calls.length, 0);
+  streams[0]?.dispatchEvent(new window.MessageEvent("badge", { data: "3" }));
+  assert.equal(document.getElementById("todo-badge")?.textContent, "3");
+});
+
+test("Safety shows its capture time while paused and connects on a badge", async () => {
+  const { window, document, streams, fetch } = start("safety");
+  const stamp = document.querySelector("header time")?.textContent;
+  assert(stamp);
+  const note = document.getElementById("stream-note");
+  assert(note?.textContent.includes(stamp));
+  streams[0]?.dispatchEvent(new window.MessageEvent("badge", { data: "0" }));
+  await tick(9000);
+  assert.equal(fetch.mock.calls.length, 0);
+  assert.equal(note?.textContent, "");
+});
+
+test("failed sign-out stays beside its button after a badge update", async () => {
+  const { window, document, streams, fetch } = start("safety");
+  fetch.mockResolvedValueOnce(new Response(null, { status: 500 }));
+  document.querySelector<HTMLButtonElement>("#signout")?.click();
+  await tick(0);
+  streams[0]?.dispatchEvent(new window.MessageEvent("badge", { data: "2" }));
+  assert.match(document.querySelector("#signout-status")?.textContent ?? "", /could not sign out/i);
 });

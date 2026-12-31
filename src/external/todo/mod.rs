@@ -163,4 +163,6 @@ mod tests {
 }
 
 mod panel;
+#[cfg(feature = "remote")]
+pub(crate) mod read;
 pub(crate) use panel::Store;

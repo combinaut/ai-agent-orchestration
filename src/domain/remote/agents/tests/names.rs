@@ -63,7 +63,7 @@ fn single_name(workspace_label: &str, agent_name: &str) -> String {
         }]
     }));
     let groups = Groups::resolve(&data, Groups::default());
-    let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false);
+    let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false).0;
     snap.others[0].name.clone()
 }
 

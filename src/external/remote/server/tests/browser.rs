@@ -106,7 +106,7 @@ impl Browser {
     pub(super) fn reload(&mut self) {
         let mut page = self.get("");
         if status(&page) == "303" {
-            page = self.get("agents");
+            page = self.get("todo");
         }
         if let Some(cookie) = between(&page, "set-cookie: ", ';') {
             self.cookie = cookie.into();

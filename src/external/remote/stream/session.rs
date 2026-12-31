@@ -1,4 +1,4 @@
-use super::{WRITE_TIMEOUT, sse_frame};
+use super::{Screen, WRITE_TIMEOUT, sse_frame};
 use crate::{
     domain::remote::DeviceId,
     external::remote::{clock, http::App, login, sessions::Sessions},
@@ -15,10 +15,14 @@ pub(super) struct SessionStream {
     app: App,
     session: Session,
     device: DeviceId,
+    screen: Screen,
     lease: StreamLease,
     tx: mpsc::Sender<Bytes>,
     deadline: Instant,
     keepalive: tokio::time::Interval,
+    last_agents_rev: u64,
+    last_todo_rev: u64,
+    last_badge: Option<usize>,
 }
 
 impl SessionStream {
@@ -26,6 +30,7 @@ impl SessionStream {
         app: App,
         session: Session,
         device: DeviceId,
+        screen: Screen,
         lease: StreamLease,
         tx: mpsc::Sender<Bytes>,
         lifetime: Duration,
@@ -35,10 +40,14 @@ impl SessionStream {
             app,
             session,
             device,
+            screen,
             lease,
             tx,
             deadline: now + lifetime,
             keepalive: tokio::time::interval_at(now + KEEPALIVE, KEEPALIVE),
+            last_agents_rev: 0,
+            last_todo_rev: 0,
+            last_badge: None,
         };
         let Some(first) = me.wait_initial().await else {
             return;
@@ -46,9 +55,32 @@ impl SessionStream {
         if !me.check_initial_or_lock().await {
             return;
         }
-        if me.send(sse_frame("agents", &first.fragment)).await {
+        if me.push_snapshot(&first, true).await {
             while me.step().await {}
         }
+    }
+
+    async fn push_snapshot(&mut self, published: &Published, force: bool) -> bool {
+        let ok = match self.screen {
+            Screen::Agents if force || published.snapshot.rev != self.last_agents_rev => {
+                self.last_agents_rev = published.snapshot.rev;
+                self.send(sse_frame("agents", &published.fragment)).await
+            }
+            Screen::Todo if force || published.todo.rev != self.last_todo_rev => {
+                self.last_todo_rev = published.todo.rev;
+                self.send(sse_frame("todo", &published.todo_fragment)).await
+            }
+            _ => true,
+        };
+        if !ok {
+            return false;
+        }
+        let badge = published.todo.total_count();
+        if force || self.last_badge != Some(badge) {
+            self.last_badge = Some(badge);
+            return self.send(sse_frame("badge", &badge.to_string())).await;
+        }
+        true
     }
 
     async fn wait_initial(&mut self) -> Option<Arc<Published>> {
@@ -114,8 +146,8 @@ impl SessionStream {
         if !ok || !self.check_or_lock().await {
             return false;
         }
-        let data = self.lease.updates.borrow_and_update().fragment.clone();
-        self.send(sse_frame("agents", &data)).await
+        let published = self.lease.updates.borrow_and_update().clone();
+        self.push_snapshot(&published, false).await
     }
 
     async fn on_keepalive(&self) -> bool {

@@ -4,8 +4,9 @@ use crate::{
         remote::agents::{AgentsSnapshot, MAX_AGENTS, project},
     },
     external::{
-        agents::signals,
+        agents::{questions, signals},
         paths::Paths,
+        remote::todo::{Live, PaneChecks},
         sidebar::{self, Session},
         usage::gemini_sensor,
         watch::sensors::Sensors,
@@ -20,34 +21,56 @@ use std::{
 
 const MODEL_BUDGET: Duration = Duration::from_secs(2);
 
-pub(crate) struct Collector {
-    paths: Paths,
+pub(crate) struct Collector<'a> {
+    paths: &'a Paths,
     socket: PathBuf,
+    questions: questions::remote::Context,
 }
 
-impl Collector {
-    pub(crate) fn from_env() -> Option<Self> {
-        let paths = Paths::from_env().ok()?;
-        let socket = sidebar::socket_path(&paths);
-        Some(Self::new(paths, socket))
+impl<'a> Collector<'a> {
+    pub(super) fn configured(paths: &'a Paths, values: &crate::domain::settings::Values) -> Self {
+        let socket = sidebar::socket_path(paths, values);
+        let questions = questions::remote::Context::configured(paths, values, &socket);
+        Self {
+            paths,
+            socket,
+            questions,
+        }
     }
 
-    pub(crate) fn new(paths: Paths, socket: PathBuf) -> Self {
-        Self { paths, socket }
+    #[cfg(test)]
+    pub(crate) fn new(paths: &'a Paths, socket: PathBuf) -> Self {
+        Self {
+            paths,
+            socket,
+            questions: questions::remote::Context::default(),
+        }
     }
 
+    #[cfg(test)]
     pub(crate) fn collect(&self, now_utc: u64) -> Result<AgentsSnapshot, String> {
-        let session = Session::read_only(&self.paths, self.socket.clone());
-        let (mut data, groups, degraded) = session
-            .load_read_only(&self.paths)
-            .map_err(|e| e.to_string())?;
+        self.collect_with_raw(now_utc, &mut PaneChecks::default())
+            .map(|(snap, _)| snap)
+    }
+
+    pub(super) fn collect_with_raw(
+        &self,
+        now_utc: u64,
+        pane_checks: &mut PaneChecks,
+    ) -> Result<(AgentsSnapshot, Live), String> {
+        let session = Session::read_only(self.paths, self.socket.clone());
+        let (mut data, groups, degraded) = session.load_read_only().map_err(|e| e.to_string())?;
         if needs_session_enrichment(&data.agents) {
             enrich_sessions(&session, &mut data.agents);
         }
-        let models = read_models(&self.paths, &data.agents);
+        let mut live = Live::poll(self.paths, &mut data.agents, &self.questions, pane_checks)?;
+
+        let models = read_models(self.paths, &data.agents);
         let signals_dir = self.paths.claude.root().join("coordinator/worker-signals");
         let asking = signals::asking(&signals_dir);
-        Ok(project(&data, &groups, &models, &asking, now_utc, degraded))
+        let (snap, names) = project(&data, &groups, &models, &asking, now_utc, degraded);
+        live.resolve(names);
+        Ok((snap, live))
     }
 }
 

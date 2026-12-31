@@ -28,14 +28,14 @@ fn stable_pane_keys_survive_sibling_removal_without_leaking_pane_id() {
     ]);
     let snap1 = twin_snapshot(true);
     let groups1 = Groups::resolve(&snap1, Groups::default());
-    let before = project(&snap1, &groups1, &models, &HashSet::new(), 100, false);
+    let before = project(&snap1, &groups1, &models, &HashSet::new(), 100, false).0;
     let (w1, w2) = (&before.groups[0].workers[0], &before.groups[0].workers[1]);
     assert_ne!(w1.id, w2.id);
     assert!(!w2.id.contains("pane-twin-2"));
 
     let snap2 = twin_snapshot(false);
     let groups2 = Groups::resolve(&snap2, Groups::default());
-    let after = project(&snap2, &groups2, &models, &HashSet::new(), 100, false);
+    let after = project(&snap2, &groups2, &models, &HashSet::new(), 100, false).0;
     assert_eq!(after.groups[0].workers[0].id, w2.id);
     assert_eq!(after.groups[0].workers[0].model_text(), "model-4");
 }
@@ -54,7 +54,7 @@ fn pinned_worker_cannot_displace_coordinator() {
         ]
     }));
     let groups = Groups::resolve(&data, Groups::default());
-    let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false);
+    let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false).0;
     let coord = snap.coordinator.as_ref().unwrap();
     assert_eq!(coord.name, "Coordinator");
     assert_eq!(coord.role, Role::Coordinator);
@@ -88,7 +88,7 @@ fn remote_labels_keep_basenames_and_surrounding_text() {
         ]
     }));
     let groups = Groups::resolve(&data, Groups::default());
-    let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false);
+    let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false).0;
     assert_eq!(snap.others[0].name, "Example");
     assert!(!snap.others[0].name.contains("Fixture"));
     assert_eq!(snap.others[1].name, "secret");
@@ -113,7 +113,7 @@ fn tagged_coordinator_wins_over_earlier_roleless_name_match() {
         ("p-real".into(), "real-model".into()),
     ]);
     let groups = Groups::resolve(&data, Groups::default());
-    let snap = project(&data, &groups, &models, &HashSet::new(), 100, false);
+    let snap = project(&data, &groups, &models, &HashSet::new(), 100, false).0;
     let coord = snap.coordinator.as_ref().unwrap();
     assert_eq!(coord.model_text(), "real-model");
     assert_eq!(coord.state, AgentState::Working);
@@ -126,7 +126,7 @@ fn tagged_coordinator_wins_over_earlier_roleless_name_match() {
         "agents": [{"workspace_id": "w-fake", "pane_id": "p-fake", "name": "Coordinator", "agent": "claude", "agent_status": "idle", "tokens": {}}]
     }));
     let g2 = Groups::resolve(&no_tagged, Groups::default());
-    let s2 = project(&no_tagged, &g2, &models, &HashSet::new(), 100, false);
+    let s2 = project(&no_tagged, &g2, &models, &HashSet::new(), 100, false).0;
     assert!(s2.coordinator.is_none());
     assert_eq!(s2.others.len(), 1);
     assert_eq!(s2.others[0].role, Role::Worker);
@@ -138,7 +138,7 @@ fn projected_model_and_family_are_capped_in_characters() {
     data.agents[3]["agent"] = json!("界".repeat(60));
     let models = HashMap::from([("p3".into(), "界".repeat(60))]);
     let groups = Groups::resolve(&data, Groups::default());
-    let snap = project(&data, &groups, &models, &HashSet::new(), 100, false);
+    let snap = project(&data, &groups, &models, &HashSet::new(), 100, false).0;
     assert_eq!(snap.others[0].model_text(), format!("{}…", "界".repeat(47)));
     assert_eq!(
         snap.others[0].family.label(),

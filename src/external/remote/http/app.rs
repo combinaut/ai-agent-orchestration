@@ -1,8 +1,14 @@
 use crate::{
-    external::remote::{
-        agents::Collector, auth::Auth, clock, jobs::Jobs, pages, site::Site, store::Store, stream,
+    domain::agents::name_format::NameFormat,
+    external::{
+        remote::{
+            agents::Collector, auth::Auth, clock, jobs::Jobs, pages, site::Site, store::Store,
+            stream, todo,
+        },
+        settings,
     },
-    watchers::remote::{AgentsHub, POLL_INTERVAL, Source},
+    paths::Paths,
+    watchers::remote::{AgentsHub, Collected, MultiSource, POLL_INTERVAL},
 };
 use std::{sync::Arc, time::Duration};
 
@@ -16,15 +22,42 @@ pub(in crate::external::remote) struct App {
     pub(in crate::external::remote) stream_max: Duration,
 }
 
+fn collect_all(readings: &mut todo::Readings, now_utc: u64) -> Collected {
+    let Ok(paths) = Paths::from_env() else {
+        return Collected {
+            agents: Err("missing HOME".into()),
+            todo: Err("missing HOME".into()),
+        };
+    };
+    let values = settings::values().ok();
+    let config = values
+        .as_ref()
+        .and_then(|v| Some((v, NameFormat::settings(v).ok()?)));
+    let (agents, raw) = match config
+        .as_ref()
+        .map(|(values, _)| Collector::configured(&paths, values))
+    {
+        Some(collector) => match collector.collect_with_raw(now_utc, &mut readings.pane_checks) {
+            Ok((snap, raw)) => (Ok(snap), Some(raw)),
+            Err(err) => (Err(err), None),
+        },
+        None => (Err("Settings unavailable".into()), None),
+    };
+    let todo_snap = readings.collect(&paths, config, raw, now_utc);
+    Collected {
+        agents,
+        todo: Ok(todo_snap),
+    }
+}
+
 impl App {
     pub(in crate::external::remote) fn new(site: Site, auth: Auth) -> Self {
-        let source: Source = Arc::new(|now_utc| {
-            let collector = Collector::from_env().ok_or_else(|| "missing HOME".to_owned())?;
-            collector.collect(now_utc)
-        });
-        let agents = AgentsHub::start(
+        let mut readings = todo::Readings::default();
+        let source: MultiSource = Box::new(move |now| collect_all(&mut readings, now));
+        let agents = AgentsHub::start_all(
             source,
             Arc::new(pages::agents::fragment),
+            Arc::new(pages::todo::fragment),
             POLL_INTERVAL,
             Arc::new(clock::since_1970),
         );

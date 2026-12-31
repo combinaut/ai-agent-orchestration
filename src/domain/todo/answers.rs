@@ -1,7 +1,7 @@
 use regex::Regex;
 use std::sync::LazyLock;
 
-pub(super) static CHOICE: LazyLock<Result<Regex, regex::Error>> =
+pub(crate) static CHOICE: LazyLock<Result<Regex, regex::Error>> =
     LazyLock::new(|| Regex::new(r"\[([0-9]+): ([^\[\]\r\n]+)\]"));
 
 /// Consecutive numbered labels in the wait, excluding its jump target.

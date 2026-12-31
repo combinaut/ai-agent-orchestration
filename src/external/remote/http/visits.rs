@@ -65,10 +65,26 @@ pub(super) async fn start(
         .await?
         .is_some()
     {
-        return Ok(Redirect::to("/agents").into_response());
+        return Ok(Redirect::to("/todo").into_response());
     }
     let csrf = login::open(&session).await?;
     Ok(answer(pages::sign_in(&csrf)))
+}
+
+pub(super) async fn todo(
+    State(app): State<App>,
+    session: Session,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    if visitor(&app, &session, look(&headers)).await?.is_none() {
+        return Ok(to_start());
+    }
+    let published = app.agents.latest().await;
+    let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? else {
+        return Ok(to_start());
+    };
+    let page = pages::todo::page(&visitor.signed(), &published);
+    Ok(answer(page))
 }
 
 pub(super) async fn agents(
@@ -83,8 +99,47 @@ pub(super) async fn agents(
     let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? else {
         return Ok(to_start());
     };
-    let page = pages::agents::page(&visitor.signed(), &published.snapshot);
+    let page = pages::agents::page(
+        &visitor.signed(),
+        &published.snapshot,
+        published.todo.total_count(),
+    );
     Ok(answer(page))
+}
+
+pub(super) async fn safety(
+    State(app): State<App>,
+    session: Session,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    if visitor(&app, &session, look(&headers)).await?.is_none() {
+        return Ok(to_start());
+    }
+    let auth = app.auth.clone();
+    let glance = app.jobs.run(move || auth.glance()).await?;
+    let published = app.agents.latest().await;
+    let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? else {
+        return Ok(to_start());
+    };
+    let page = pages::safety::page(
+        &visitor.signed(),
+        &visitor.devices,
+        visitor.device,
+        glance.as_ref(),
+        published.todo.total_count(),
+    );
+    Ok(answer(page))
+}
+
+pub(super) async fn legacy_safety(
+    State(app): State<App>,
+    session: Session,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    if visitor(&app, &session, look(&headers)).await?.is_none() {
+        return Ok(to_start());
+    }
+    Ok(Redirect::to("/safety").into_response())
 }
 
 pub(super) async fn pair(session: Session) -> Result<Response, StatusCode> {
@@ -100,30 +155,4 @@ fn look(headers: &HeaderMap) -> Look {
     } else {
         Sessions::remaining
     }
-}
-
-pub(super) async fn devices(
-    State(app): State<App>,
-    session: Session,
-    headers: HeaderMap,
-) -> Result<Response, StatusCode> {
-    let Some(visitor) = visitor(&app, &session, look(&headers)).await? else {
-        return Ok(to_start());
-    };
-    let page = pages::devices(&visitor.signed(), &visitor.devices, visitor.device);
-    Ok(answer(page))
-}
-
-pub(super) async fn log(
-    State(app): State<App>,
-    session: Session,
-    headers: HeaderMap,
-) -> Result<Response, StatusCode> {
-    let Some(visitor) = visitor(&app, &session, look(&headers)).await? else {
-        return Ok(to_start());
-    };
-    let auth = app.auth.clone();
-    let glance = app.jobs.run(move || auth.glance()).await?;
-    let page = pages::log(&visitor.signed(), glance.as_ref(), &visitor.devices);
-    Ok(answer(page))
 }

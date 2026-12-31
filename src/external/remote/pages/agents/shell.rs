@@ -1,9 +1,9 @@
 use super::{ai_icon, bounded_html, time_tag};
 use crate::{
     domain::remote::agents::{AgentRow, AgentsSnapshot, AiFamily, SourceStatus},
-    external::remote::pages::{Signed, nav_html, page_head},
+    external::remote::pages::{Signed, split_page},
 };
-use maud::{DOCTYPE, Html, html};
+use maud::{Html, html};
 
 fn detail_meta(first: Option<&AgentRow>, updated: Option<u64>, stale: bool) -> Html {
     let meta_class = if stale { "meta stale" } else { "meta" };
@@ -74,26 +74,8 @@ fn detail_html(snap: &AgentsSnapshot) -> Html {
     }
 }
 
-pub(crate) fn page(signed: &Signed<'_>, snap: &AgentsSnapshot) -> Html {
+pub(crate) fn page(signed: &Signed<'_>, snap: &AgentsSnapshot, todo_count: usize) -> Html {
     let body = bounded_html(snap);
-    html! {
-        (DOCTYPE)
-        html lang="en" {
-            (page_head("Agents", signed.csrf, Some(signed.left)))
-            body {
-                div id="app" {
-                    div id="l" {
-                        main id="m" {
-                            p class="banner" id="stream-note" role="status" {}
-                            (body)
-                        }
-                        (nav_html("/agents"))
-                    }
-                    div id="r" {
-                        (detail_html(snap))
-                    }
-                }
-            }
-        }
-    }
+    let detail = detail_html(snap);
+    split_page("Agents", "/agents", signed, todo_count, &body, &detail)
 }

@@ -155,9 +155,7 @@ fn apply_pending(agents: &mut [Value], mut check: impl FnMut(&Value) -> Option<V
 }
 
 #[cfg(feature = "remote")]
-pub(crate) fn overlay_read_only(paths: &Paths, agents: &mut [Value]) {
-    apply_pending(agents, |agent| pending_read_only(paths, agent));
-}
+pub(crate) mod remote;
 
 pub(crate) fn overlay(agents: &mut [Value]) {
     let Ok(paths) = Paths::from_env() else { return };

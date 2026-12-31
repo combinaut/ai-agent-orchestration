@@ -53,7 +53,7 @@ fn projects_coordinator_architects_workers_bands_and_models() {
         ("p0".into(), "claude-opus-4-6".into()),
         ("p2".into(), "gpt-5.4".into()),
     ]);
-    let snap = project(&data, &groups, &models, &HashSet::new(), 1700, false);
+    let snap = project(&data, &groups, &models, &HashSet::new(), 1700, false).0;
     assert_coord_and_group(&snap);
     assert_eq!(snap.others.len(), 1);
     assert_eq!(snap.others[0].band, ORPHAN_BAND);
@@ -95,7 +95,7 @@ fn asking_signal_promotes_worker_to_waiting() {
     }));
     let groups = Groups::resolve(&data, Groups::default());
     let asking = HashSet::from([(Some("w".into()), Some("p1".into()))]);
-    let snap = project(&data, &groups, &HashMap::new(), &asking, 100, false);
+    let snap = project(&data, &groups, &HashMap::new(), &asking, 100, false).0;
     assert_eq!(snap.groups[0].workers[0].state, AgentState::Waiting);
 }
 
@@ -112,7 +112,7 @@ fn caps_at_max_agents_and_tracks_omitted() {
         .collect();
     let data = snapshot_of(json!({"workspaces": workspaces, "panes": panes, "agents": agents}));
     let groups = Groups::resolve(&data, Groups::default());
-    let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false);
+    let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false).0;
     assert_eq!(snap.total_shown(), MAX_AGENTS);
     assert_eq!(snap.omitted, 150 - MAX_AGENTS);
 }

@@ -7,7 +7,7 @@ use jiff::{Timestamp, tz::TimeZone};
 use maud::{Html, html};
 pub(crate) use shell::page;
 
-pub(crate) const MAX_FRAGMENT_BYTES: usize = 65_536;
+pub(crate) const MAX_FRAGMENT_BYTES: usize = 36_864;
 
 pub(super) fn ai_icon(family: &AiFamily) -> Html {
     html! {
@@ -160,7 +160,7 @@ fn render_fragment(snap: &AgentsSnapshot) -> Html {
     }
 }
 
-/// Renders the agents HTML fragment capped at 64 KiB for SSE delivery.
+/// Renders the agents HTML fragment capped at 36 KiB for SSE delivery.
 pub(crate) fn fragment(snap: &AgentsSnapshot) -> String {
     let mut trimmed = snap.clone();
     loop {

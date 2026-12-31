@@ -1,3 +1,4 @@
+mod questions_tests;
 mod read_only;
 
 use super::*;
@@ -96,7 +97,7 @@ fn collects_live_models_via_socket_and_never_uses_settings() {
     seed_model_files(home.path(), &paths);
     let (snap, list) = fixture_snapshot();
     let (sock, handle) = fake_herdr(home.path(), snap, Some(list), 2);
-    let result = Collector::new(paths, sock).collect(1700).unwrap();
+    let result = Collector::new(&paths, sock).collect(1700).unwrap();
     handle.join().unwrap();
     let coord = result.coordinator.as_ref().unwrap();
     assert_eq!(
@@ -129,7 +130,7 @@ fn corrupt_order_file_falls_back_with_degraded_flag() {
     fs::create_dir_all(&dir).unwrap();
     let order = sidebar::order_path(&dir, &sock);
     fs::write(order, "{not-valid-json").unwrap();
-    let result = Collector::new(paths, sock).collect(1700).unwrap();
+    let result = Collector::new(&paths, sock).collect(1700).unwrap();
     handle.join().unwrap();
     assert!(result.order_degraded);
     assert_eq!(result.total_shown(), 0);
@@ -153,7 +154,7 @@ fn empty_session_object_is_enriched_from_agent_list() {
         {"pane_id": "p2", "agent_session": {"value": "g-sid"}}
     ]);
     let (sock, handle) = fake_herdr(home.path(), snap, Some(list), 2);
-    let result = Collector::new(paths, sock).collect(1700).unwrap();
+    let result = Collector::new(&paths, sock).collect(1700).unwrap();
     handle.join().unwrap();
     assert_eq!(result.others[0].model_text(), "claude-opus-4-6");
     assert_eq!(result.others[1].model_text(), "agy");
@@ -163,6 +164,6 @@ fn empty_session_object_is_enriched_from_agent_list() {
 fn unreachable_socket_returns_error() {
     let home = tempfile::tempdir().unwrap();
     let missing = home.path().join("no-herdr.sock");
-    let err = Collector::new(temp_paths(home.path()), missing).collect(1700);
+    let err = Collector::new(&temp_paths(home.path()), missing).collect(1700);
     assert!(err.is_err());
 }

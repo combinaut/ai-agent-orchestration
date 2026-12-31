@@ -94,6 +94,6 @@ fn of_300_clients_16_are_handled_and_a_signed_in_phone_works_after_it() {
         assert_eq!(held(), 16);
         drop(clients);
         wait_until(|| is_served(addr));
-        assert_eq!(status(&browser.get("devices")), "200");
+        assert_eq!(status(&browser.get("safety")), "200");
     });
 }

@@ -4,6 +4,7 @@ mod answers;
 pub(crate) mod editor;
 pub(crate) mod follow;
 mod follow_wrap;
+pub(crate) mod item;
 mod merge;
 mod reminders;
 mod status;
@@ -11,7 +12,11 @@ pub(crate) mod target;
 mod view;
 
 pub(crate) use super::json::truthy;
+#[cfg(feature = "remote")]
+pub(crate) use answers::CHOICE;
 pub use answers::choices;
+#[cfg(feature = "remote")]
+pub(crate) use merge::age;
 pub(crate) use merge::{Pending, State};
 pub use reminders::remind_until;
 pub(crate) use status::{Item, Scan, Source};

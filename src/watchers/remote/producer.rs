@@ -1,36 +1,59 @@
-use super::{Clock, Published, Render, Shared, Source};
-use crate::domain::remote::agents::{AgentsSnapshot, mark_stale, unavailable};
+use super::{
+    AgentsSnapshot, Clock, Collected, MultiSource, Published, Render, Shared, TodoRender,
+    TodoSnapshot,
+};
+use crate::domain::remote::{agents::mark_stale, todo::mark_stale as mark_todo_stale};
 use std::{sync::Arc, time::Instant};
 
-struct Producer {
-    rev: u64,
-    last: Option<AgentsSnapshot>,
+fn snapshots(collected: Collected, last: &Published, now: u64) -> (AgentsSnapshot, TodoSnapshot) {
+    let snapshot = match collected.agents {
+        Ok(value) => value,
+        Err(_) if last.snapshot.rev == 0 => super::unavailable(now),
+        Err(_) => mark_stale(&last.snapshot, now),
+    };
+    let todo = match collected.todo {
+        Ok(value) => value,
+        Err(_) if last.todo.rev == 0 => super::todo_unavailable(now),
+        Err(_) => mark_todo_stale(&last.todo, now),
+    };
+    (snapshot, todo)
 }
 
-impl Producer {
-    fn step(&mut self, shared: &Shared, source: &Source, render: &Render, now: u64) {
-        let mut snap = match source(now) {
-            Ok(snap) => snap,
-            Err(_) => match &self.last {
-                Some(prev) => mark_stale(prev, now),
-                None => unavailable(now),
-            },
+fn step(
+    shared: &Shared,
+    source: &mut MultiSource,
+    render: &Render,
+    todo_render: &TodoRender,
+    now: u64,
+) {
+    let collected = source(now);
+    let last = shared.tx.borrow().clone();
+    let (mut snapshot, mut todo) = snapshots(collected, &last, now);
+    let agents_changed = last.snapshot.rev == 0 || !snapshot.same_view(&last.snapshot);
+    let todo_changed = last.todo.rev == 0 || !todo.same_view(&last.todo);
+    if agents_changed || todo_changed {
+        snapshot.rev = last.snapshot.rev + u64::from(agents_changed);
+        todo.rev = last.todo.rev + u64::from(todo_changed);
+        let fragment = if agents_changed {
+            render(&snapshot)
+        } else {
+            snapshot = last.snapshot.clone();
+            last.fragment.clone()
         };
-        if self.last.as_ref().is_some_and(|p| p.same_view(&snap)) {
-            mark_published(shared);
-            return;
-        }
-        self.rev += 1;
-        snap.rev = self.rev;
-        let fragment = render(&snap);
-        self.last = Some(snap.clone());
-        let published = Arc::new(Published {
-            snapshot: snap,
+        let todo_fragment = if todo_changed {
+            todo_render(&todo)
+        } else {
+            todo = last.todo.clone();
+            last.todo_fragment.clone()
+        };
+        shared.tx.send_replace(Arc::new(Published {
+            snapshot,
             fragment,
-        });
-        shared.tx.send_replace(published);
-        mark_published(shared);
+            todo,
+            todo_fragment,
+        }));
     }
+    mark_published(shared);
 }
 
 fn mark_published(shared: &Shared) {
@@ -41,10 +64,15 @@ fn mark_published(shared: &Shared) {
     shared.completed.send_modify(|n| *n = n.wrapping_add(1));
 }
 
-pub(super) fn run(shared: &Shared, source: &Source, render: &Render, clock: &Clock) {
-    let mut producer = Producer { rev: 0, last: None };
+pub(super) fn run(
+    shared: &Shared,
+    source: &mut MultiSource,
+    render_agents: &Render,
+    render_todo: &TodoRender,
+    clock: &Clock,
+) {
     while wait_for_work(shared) {
-        producer.step(shared, source, render, clock());
+        step(shared, source, render_agents, render_todo, clock());
         pause_between_ticks(shared);
     }
 }

@@ -42,13 +42,11 @@ impl From<RemoteSnapshot> for Snapshot {
     }
 }
 
-pub(crate) fn socket_path(paths: &Paths) -> PathBuf {
+pub(crate) fn socket_path(paths: &Paths, values: &crate::domain::settings::Values) -> PathBuf {
     if let Some(path) = env::var_os("HERDR_SOCKET_PATH").filter(|v| !v.is_empty()) {
         return PathBuf::from(path);
     }
-    if let Ok(values) = crate::external::settings::values()
-        && let Some(socket) = values.get("ORCH_HERDR_SOCKET").filter(|v| !v.is_empty())
-    {
+    if let Some(socket) = values.get("ORCH_HERDR_SOCKET").filter(|v| !v.is_empty()) {
         return PathBuf::from(socket);
     }
     let config = env::var_os("XDG_CONFIG_HOME")
@@ -71,11 +69,10 @@ impl Session {
     }
 
     /// Loads live Herdr state and sidebar order, falling back to default order on corrupt JSON.
-    pub(crate) fn load_read_only(&self, paths: &Paths) -> io::Result<(Snapshot, Groups, bool)> {
+    pub(crate) fn load_read_only(&self) -> io::Result<(Snapshot, Groups, bool)> {
         let mut result = self.call("session.snapshot", &json!({}))?;
         let parsed: RemoteSnapshot = serde_json::from_value(result["snapshot"].take())?;
-        let mut snapshot: Snapshot = parsed.into();
-        crate::external::agents::questions::overlay_read_only(paths, &mut snapshot.agents);
+        let snapshot: Snapshot = parsed.into();
         let (saved, degraded) = self.read_saved_groups();
         let groups = Groups::resolve(&snapshot, saved);
         Ok((snapshot, groups, degraded))

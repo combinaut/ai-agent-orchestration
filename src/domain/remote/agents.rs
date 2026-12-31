@@ -1,6 +1,9 @@
 mod lookup;
+mod names;
+pub(crate) use names::{Names, Owners};
 mod project;
 mod redact;
+use redact::redact_label;
 mod types;
 
 use crate::domain::agents::{Groups, Snapshot};
@@ -103,6 +106,18 @@ impl AgentsSnapshot {
     }
 }
 
+pub(crate) fn clean_text(raw: &str, max_chars: usize) -> String {
+    sanitize(&redact_label(raw), max_chars)
+}
+
+pub(crate) fn safe_name(raw: &str, fallback: &str, max_chars: usize) -> String {
+    let label = clean_text(raw.trim(), max_chars);
+    if label.is_empty() {
+        return fallback.into();
+    }
+    label
+}
+
 fn is_hidden_control(c: char) -> bool {
     c.is_control()
         || matches!(
@@ -137,7 +152,7 @@ pub(crate) fn project(
     asking: &HashSet<(Option<String>, Option<String>)>,
     now_utc: u64,
     order_degraded: bool,
-) -> AgentsSnapshot {
+) -> (AgentsSnapshot, Names) {
     project::build(&project::Inputs {
         data,
         groups,

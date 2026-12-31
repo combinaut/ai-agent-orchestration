@@ -109,6 +109,7 @@ pub(super) fn state_of(
     match text(agent, "agent_status") {
         "working" => AgentState::Working,
         "blocked" => AgentState::Waiting,
+        "error" => AgentState::Error,
         "done" => AgentState::Done,
         "idle" => AgentState::Idle,
         _ => AgentState::Unknown,

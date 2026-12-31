@@ -33,7 +33,7 @@ fn first_refresh_after_device_removal_sends_locked_not_agents() {
 
 fn end_session(browser: &mut Browser, own: &Own, sign_out: bool) {
     if sign_out {
-        let page = browser.get("devices");
+        let page = browser.get("safety");
         let token = page
             .split_once("name=\"csrf\" content=\"")
             .unwrap()
@@ -126,4 +126,46 @@ fn dropped_quiet_stream_releases_lease_promptly() {
         let second = read_until(&mut s2, "Coordinator");
         assert!(second.starts_with("HTTP/1.1 200"), "{second}");
     });
+}
+
+#[test]
+fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
+    let count = Arc::new(std::sync::atomic::AtomicUsize::new(3));
+    let source = badge_source(count.clone());
+    run_multi(source, Duration::from_secs(30), move |addr, own| {
+        let browser = Browser::signed_in(addr, own);
+        assert_eq!(status(&browser.get("stream?screen=bogus")), "400");
+        assert_eq!(status(&browser.get("stream")), "400");
+
+        let mut todo_stream = stream_request(addr, &browser.cookie, "/stream?screen=todo");
+        let first = read_until(&mut todo_stream, "event: badge\ndata: 3\n");
+        assert!(first.contains("event: badge\ndata: 3\n"));
+        count.store(0, std::sync::atomic::Ordering::Relaxed);
+        let next = read_until(&mut todo_stream, "event: badge\ndata: 0\n");
+        assert!(next.contains("event: badge\ndata: 0\n"));
+        assert!(first.contains("event: todo\n") && first.contains("event: badge\n"));
+        assert_eq!(status(&browser.get("stream?screen=agents")), "429");
+        assert_eq!(status(&browser.get("stream?screen=safety")), "429");
+
+        drop(todo_stream);
+        assert!(
+            own.app
+                .agents
+                .wait_active_streams(0, Duration::from_secs(2))
+        );
+        let mut safety_stream = stream_request(addr, &browser.cookie, "/stream?screen=safety");
+        let safety_ev = read_until(&mut safety_stream, "event: badge\n");
+        assert!(safety_ev.contains("event: badge\n") && !safety_ev.contains("event: agents\n"));
+    });
+}
+
+fn badge_source(current: Arc<std::sync::atomic::AtomicUsize>) -> MultiSource {
+    Box::new(move |now| {
+        let mut todo = crate::domain::remote::todo::empty(now);
+        todo.omitted = current.load(std::sync::atomic::Ordering::Relaxed);
+        Collected {
+            agents: Ok(sample_snapshot("Coordinator", now)),
+            todo: Ok(todo),
+        }
+    })
 }

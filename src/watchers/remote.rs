@@ -3,6 +3,7 @@ mod producer;
 use crate::domain::remote::{
     DeviceId,
     agents::{AgentsSnapshot, unavailable},
+    todo::{TodoSnapshot, unavailable as todo_unavailable},
 };
 use std::{
     collections::HashSet,
@@ -16,14 +17,24 @@ pub(crate) const MAX_STREAMS: usize = 8;
 pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const COLD_WAIT: Duration = Duration::from_secs(5);
 
+#[cfg(test)]
 pub(crate) type Source = Arc<dyn Fn(u64) -> Result<AgentsSnapshot, String> + Send + Sync>;
+pub(crate) type MultiSource = Box<dyn FnMut(u64) -> Collected + Send>;
 pub(crate) type Render = Arc<dyn Fn(&AgentsSnapshot) -> String + Send + Sync>;
+pub(crate) type TodoRender = Arc<dyn Fn(&TodoSnapshot) -> String + Send + Sync>;
 pub(crate) type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
+
+pub(crate) struct Collected {
+    pub(crate) agents: Result<AgentsSnapshot, String>,
+    pub(crate) todo: Result<TodoSnapshot, String>,
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct Published {
     pub(crate) snapshot: AgentsSnapshot,
     pub(crate) fragment: String,
+    pub(crate) todo: TodoSnapshot,
+    pub(crate) todo_fragment: String,
 }
 
 #[derive(Default)]
@@ -71,15 +82,20 @@ impl Drop for StreamLease {
 }
 
 impl AgentsHub {
-    pub(crate) fn start(
-        source: Source,
-        render: Render,
+    pub(crate) fn start_all(
+        mut source: MultiSource,
+        render_agents: Render,
+        render_todo: TodoRender,
         poll_interval: Duration,
         clock: Clock,
     ) -> Self {
+        let initial_time = clock();
+        let todo = todo_unavailable(initial_time);
         let initial = Arc::new(Published {
-            snapshot: unavailable(0),
+            snapshot: unavailable(initial_time),
             fragment: String::new(),
+            todo_fragment: render_todo(&todo),
+            todo,
         });
         let (tx, _) = watch::channel(initial);
         let (completed, _) = watch::channel(0);
@@ -96,8 +112,10 @@ impl AgentsHub {
         });
         let worker = shared.clone();
         let _ = thread::Builder::new()
-            .name("remote-agents".into())
-            .spawn(move || producer::run(&worker, &source, &render, &clock));
+            .name("remote-hub".into())
+            .spawn(move || {
+                producer::run(&worker, &mut source, &render_agents, &render_todo, &clock);
+            });
         Self { shared }
     }
 
@@ -165,35 +183,10 @@ impl AgentsHub {
         }
         false
     }
-
-    #[cfg(test)]
-    pub(crate) fn wait_idle(&self, limit: Duration) -> bool {
-        self.wait_state(limit, |s| s.idle_waits > 0)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn wait_active_streams(&self, expected: usize, limit: Duration) -> bool {
-        self.wait_state(limit, |s| s.active.len() == expected)
-    }
-
-    #[cfg(test)]
-    fn wait_state(&self, limit: Duration, ready: impl Fn(&State) -> bool) -> bool {
-        let Ok(mut state) = self.shared.state.lock() else {
-            return false;
-        };
-        let deadline = Instant::now() + limit;
-        while !ready(&state) {
-            let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
-                return false;
-            };
-            let Ok((next, _)) = self.shared.test_wake.wait_timeout(state, rem) else {
-                return false;
-            };
-            state = next;
-        }
-        true
-    }
 }
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod fixture;

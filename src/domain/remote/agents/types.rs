@@ -9,6 +9,7 @@ pub(crate) enum Role {
 pub(crate) enum AgentState {
     Working,
     Waiting,
+    Error,
     Done,
     Idle,
     Unknown,
@@ -19,6 +20,7 @@ impl AgentState {
         match self {
             Self::Working => "Working",
             Self::Waiting => "Waiting for answer",
+            Self::Error => "Error",
             Self::Done => "Done",
             Self::Idle => "Idle",
             Self::Unknown => "Status unknown",
@@ -29,6 +31,7 @@ impl AgentState {
         match self {
             Self::Working => "g",
             Self::Waiting => "o",
+            Self::Error => "d",
             Self::Done | Self::Idle | Self::Unknown => "",
         }
     }
