@@ -86,6 +86,7 @@ fn first_owner_failure_is_reported() {
     snap.local
         .insert("failed:owners".into(), "missing agent list".into());
     let (state, alerts) = step(&State::default(), &snap, 1).unwrap();
+    assert_eq!(state.before["captured_utc"], 1);
     assert!(alerts.iter().any(|a| a.text == "PULLS READFAIL owners"));
     assert_eq!(step(&state, &snap, 2).unwrap().1, Vec::new());
 }

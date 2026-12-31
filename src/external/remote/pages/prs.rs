@@ -142,7 +142,7 @@ fn body_html(snap: &PrsSnapshot) -> Html {
 
 pub(crate) fn fragment(snap: &PrsSnapshot) -> String {
     let html = html! {
-        div id="prs-root" data-count=(snap.total_count()) {
+        div id="prs-root" {
             (header_html(snap))
             (body_html(snap))
         }
@@ -150,7 +150,7 @@ pub(crate) fn fragment(snap: &PrsSnapshot) -> String {
     .into_string();
     if html.len() > MAX_PRS_FRAGMENT_BYTES {
         return html! {
-            div id="prs-root" data-count=(snap.total_count()) {
+            div id="prs-root" {
                 p class="banner" role="alert" { "Pull request list too large" }
             }
         }

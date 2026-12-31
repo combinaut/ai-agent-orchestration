@@ -6,6 +6,8 @@ fn unreadable_pr_excludes_only_that_key() {
     let file = paths.orch.state("watchers").join("pulls.json");
     for (bad, errors) in [
         (row.clone(), json!(["pr:a/b#2"])),
+        (row.clone(), json!(["settings:a/b#2"])),
+        (row.clone(), json!(["settings:a/b#2", "pr:a/b#2"])),
         (json!(null), json!([])),
         (
             json!({"title":"Bad","base":"","head":"a".repeat(40),"lines":{}}),
@@ -21,7 +23,7 @@ fn unreadable_pr_excludes_only_that_key() {
             &json!({"before":{"prs":{"a/b#1":row,"a/b#2":bad},"unreadable":errors}}),
             true,
         );
-        let list = pulls(&file, 1).unwrap();
+        let list = pulls(&file, 1, false).unwrap();
         assert_eq!(list.items.len(), 1);
         assert_eq!(list.items[0].number, 1);
         assert!(crate::external::remote::pages::prs::fragment(&list).contains("1 unreadable"));
@@ -36,7 +38,7 @@ fn failed_search_is_not_an_empty_list() {
         &json!({"before":{"prs":{},"unreadable":["github:0"]}}),
         true,
     );
-    assert!(pulls(&paths.orch.state("watchers").join("pulls.json"), 1).is_none());
+    assert!(pulls(&paths.orch.state("watchers").join("pulls.json"), 1, false).is_none());
 }
 
 #[test]
@@ -62,7 +64,7 @@ fn unreadable_pr_absent_from_file_is_counted() {
         &json!({"before":{"prs":{},"unreadable":["pr:a/b#1"]}}),
         true,
     );
-    let list = pulls(&paths.orch.state("watchers").join("pulls.json"), 1).unwrap();
+    let list = pulls(&paths.orch.state("watchers").join("pulls.json"), 1, false).unwrap();
     assert_eq!(list.unreadable, 1);
     assert_eq!(list.items, []);
 }
@@ -74,5 +76,65 @@ fn list_entry_limit_refuses_an_oversized_input() {
         .map(|n| (format!("a/b#{n}"), json!(null)))
         .collect();
     write_pulls(&paths, &json!({"before":{"prs":rows}}), true);
-    assert!(pulls(&paths.orch.state("watchers").join("pulls.json"), 1).is_none());
+    assert!(pulls(&paths.orch.state("watchers").join("pulls.json"), 1, false).is_none());
+}
+
+#[test]
+fn failed_pass_keeps_the_scan_time_and_withholds_approval_until_recovery() {
+    use crate::{
+        external::{remote::pages::prs::fragment, watch::Store},
+        watchers::{Mode, State},
+    };
+    let (root, paths) = setup_home();
+    let dir = paths.orch.state("watchers");
+    let mut db = Store::open(&dir).unwrap();
+    let head = "a".repeat(40);
+    write_gate(root.path(), "example/shop", 2, &head, "other", true);
+    let mut readings = Readings::default();
+    let mut poll = || {
+        readings.collect(
+            &paths,
+            &Values::default(),
+            crate::external::remote::clock::since_1970() + 30,
+        )
+    };
+    let state = |t: i64| State {
+        before: json!({"captured_utc":t,"prs":{"example/shop#2":{"title":"Ship","head":head,"base":"main","lines":{"APPROVED":"yes"}}}}),
+        ..State::default()
+    };
+    db.save(Mode::Pulls, state(1000), &[], 1000).unwrap();
+    let live = poll();
+    assert_eq!(live.captured_utc, 1000);
+    assert!(live.items[0].gate.review);
+    for n in 1..=3 {
+        db.outcome(Mode::Pulls, false, 1000 + n).unwrap();
+        let stale = poll();
+        assert_eq!(stale.status, PrsStatus::Stale { last_ok_utc: 1000 });
+        assert_eq!(stale.items[0].number, 2);
+        let html = fragment(&stale);
+        assert!(!html.contains('✓') && !html.contains("class=\"g\""));
+    }
+    db.save(Mode::Pulls, state(1100), &[], 1100).unwrap();
+    let recovered = poll();
+    assert_eq!(recovered.status, PrsStatus::Live);
+    assert_eq!(recovered.captured_utc, 1100);
+    assert!(recovered.items[0].gate.review);
+}
+
+#[test]
+fn missing_owners_keeps_current_rows_without_green_approvals() {
+    let (_root, paths) = setup_home();
+    let row =
+        json!({"title":"Ship","head":"a".repeat(40),"base":"main","lines":{"APPROVED":"yes"}});
+    write_pulls(
+        &paths,
+        &json!({"before":{"prs":{"a/b#1":row,"a/b#2":row},"unreadable":["owners"]}}),
+        true,
+    );
+    let now = heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
+    let snap = Readings::default().collect(&paths, &Values::default(), now);
+    assert_eq!(snap.total_count(), 2);
+    let html = crate::external::remote::pages::prs::fragment(&snap);
+    assert!(html.contains("PR owners unavailable"));
+    assert!(!html.contains("class=\"g\""));
 }

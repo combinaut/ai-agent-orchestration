@@ -74,15 +74,18 @@ impl AgentsHub {
         clock: Clock,
     ) -> Self {
         let initial_time = clock();
+        let todo = todo_unavailable(initial_time);
+        let prs = prs_unavailable(initial_time);
+        let machine = machine_unavailable(initial_time);
         let initial = Arc::new(Published {
             snapshot: unavailable(initial_time),
             fragment: String::new(),
-            todo: todo_unavailable(initial_time),
-            todo_fragment: (renderers.todo)(&todo_unavailable(initial_time)),
-            prs: prs_unavailable(initial_time),
-            prs_fragment: (renderers.prs)(&prs_unavailable(initial_time)),
-            machine: machine_unavailable(initial_time),
-            machine_fragment: (renderers.machine)(&machine_unavailable(initial_time)),
+            todo_fragment: (renderers.todo)(&todo),
+            todo,
+            prs_fragment: (renderers.prs)(&prs),
+            prs,
+            machine_fragment: (renderers.machine)(&machine),
+            machine,
         });
         let (tx, _) = watch::channel(initial);
         let (completed, _) = watch::channel(0);

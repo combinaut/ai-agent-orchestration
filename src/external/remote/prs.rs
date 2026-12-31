@@ -17,11 +17,14 @@ use std::{collections::BTreeMap, path::Path};
 
 #[derive(Deserialize)]
 struct PullsFile {
+    #[serde(default)]
+    fails: u64,
     before: PullsBefore,
 }
 
 #[derive(Deserialize)]
 struct PullsBefore {
+    captured_utc: Option<u64>,
     prs: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
     unreadable: Vec<String>,
@@ -39,27 +42,48 @@ struct PullEntry {
     check_failures: Vec<String>,
 }
 
-fn pulls(path: &Path, now: u64) -> Option<PrsSnapshot> {
+fn pulls(path: &Path, stamp: u64, cached: bool) -> Option<PrsSnapshot> {
     let file: PullsFile = serde_json::from_slice(&bytes(path, 8 * 1024 * 1024).ok()?).ok()?;
-    let PullsBefore {
-        mut prs,
-        unreadable,
-    } = file.before;
-    if prs.len() > 4096 {
+    if cached && file.fails > 0 {
         return None;
     }
-    for source in &unreadable {
-        prs.remove(source.strip_prefix("pr:")?);
+    let mut before = file.before;
+    if before.prs.len() > 4096 || before.unreadable.len() > 4096 {
+        return None;
     }
-    let total = prs.len() + unreadable.len();
-    let items: Vec<_> = prs
+    let captured = before.captured_utc.or((file.fails == 0).then_some(stamp))?;
+    let (total, owners_failed) = exclude_unreadable(&mut before)?;
+    let items: Vec<_> = before
+        .prs
         .into_iter()
         .filter_map(|(key, value)| item(&key, value))
         .collect();
     let dropped = total - items.len();
-    let mut list = snapshot(items, now, None);
+    let mut list = snapshot(items, captured);
+    if file.fails > 0 {
+        list.failures.push(("Pull request list", stamp));
+    } else if owners_failed {
+        list.failures.push(("PR owners", stamp));
+    }
     list.unreadable = dropped;
     Some(list)
+}
+
+fn exclude_unreadable(before: &mut PullsBefore) -> Option<(usize, bool)> {
+    let mut excluded = std::collections::BTreeSet::new();
+    let mut owners_failed = false;
+    for source in &before.unreadable {
+        if source == "owners" {
+            owners_failed = true;
+            continue;
+        }
+        let key = source
+            .strip_prefix("pr:")
+            .or_else(|| source.strip_prefix("settings:"))?;
+        before.prs.remove(key);
+        excluded.insert(key);
+    }
+    Some((before.prs.len() + excluded.len(), owners_failed))
 }
 
 fn item(key: &str, value: serde_json::Value) -> Option<PrItem> {
@@ -105,22 +129,24 @@ impl Readings {
             return unconfigured(now);
         }
         let mut failures = Vec::new();
+        let stamp = check_beat(&mut self.beat, &dir, now, &mut failures);
+        let next = pulls(&path, stamp.unwrap_or(now), self.list.last().is_some());
         let list = self
             .list
-            .update(pulls(&path, now), "Pull request list", now, &mut failures);
-        let stamp = check_beat(&mut self.beat, &dir, now, &mut failures);
+            .update(next, "Pull request list", now, &mut failures);
         let Some(list) = list else {
             let mut snap = unavailable(failures[0].1);
             snap.failures = failures;
             return snap;
         };
         let mut snap = list.clone();
+        failures.append(&mut snap.failures);
         if failures.is_empty() {
             self.gates
                 .refresh(paths.claude.home(), &mut snap.items, now, &mut failures);
         } else {
             snap.status = PrsStatus::Stale {
-                last_ok_utc: stamp.unwrap_or(list.captured_utc).min(list.captured_utc),
+                last_ok_utc: list.captured_utc,
             };
         }
         failures.sort_unstable();

@@ -32,23 +32,15 @@ pub(crate) fn parse_pr_key(key: &str) -> Option<Pr> {
 }
 
 #[cfg(test)]
-pub(crate) fn project(
-    raw: &[RawPr],
-    now_utc: u64,
-    stale_utc: Option<u64>,
-) -> Result<PrsSnapshot, String> {
+pub(crate) fn project(raw: &[RawPr], now_utc: u64) -> Result<PrsSnapshot, String> {
     let mut items = Vec::with_capacity(raw.len());
     for entry in raw {
         items.push(project_one(entry)?);
     }
-    Ok(snapshot(items, now_utc, stale_utc))
+    Ok(snapshot(items, now_utc))
 }
 
-pub(crate) fn snapshot(
-    mut items: Vec<PrItem>,
-    now_utc: u64,
-    stale_utc: Option<u64>,
-) -> PrsSnapshot {
+pub(crate) fn snapshot(mut items: Vec<PrItem>, now_utc: u64) -> PrsSnapshot {
     items.sort_by(|a, b| {
         a.state
             .cmp(&b.state)
@@ -57,14 +49,10 @@ pub(crate) fn snapshot(
     });
     let omitted = items.len().saturating_sub(MAX_PRS);
     items.truncate(MAX_PRS);
-    let status = match stale_utc {
-        Some(last_ok_utc) => PrsStatus::Stale { last_ok_utc },
-        None => PrsStatus::Live,
-    };
     PrsSnapshot {
         rev: 0,
         captured_utc: now_utc,
-        status,
+        status: PrsStatus::Live,
         failures: vec![],
         items,
         omitted,

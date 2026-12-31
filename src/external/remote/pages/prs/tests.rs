@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::remote::prs::{
-    PrGate, PrState, RawPr, empty, project, unavailable, unconfigured,
+    PrGate, PrState, RawPr, empty, mark_stale, project, unavailable, unconfigured,
 };
 use std::time::Duration;
 
@@ -26,7 +26,6 @@ fn renders_gate_without_sweep_on_mac_and_includes_quiet_merge_note() {
     let snap = project(
         &[sample_raw(214, "Fix <script>alert(1)</script>")],
         1_767_180_000,
-        None,
     )
     .unwrap();
     let html = fragment(&snap);
@@ -46,14 +45,8 @@ fn empty_unavailable_stale_and_unconfigured_are_distinct() {
     let e = fragment(&empty(1_767_180_000));
     let u = fragment(&unavailable(1_767_180_000));
     let c = fragment(&unconfigured(1_767_180_000));
-    let s = fragment(
-        &project(
-            &[sample_raw(5, "Old PR")],
-            1_767_181_000,
-            Some(1_767_180_000),
-        )
-        .unwrap(),
-    );
+    let live = project(&[sample_raw(5, "Old PR")], 1_767_180_000).unwrap();
+    let s = fragment(&mark_stale(&live, 1_767_181_000));
     assert!(e.contains("No open pull requests"));
     assert!(u.contains("Pull requests unavailable"));
     assert!(!u.contains("No open pull requests"));
@@ -74,9 +67,9 @@ fn all_projected_rows_fit_with_escaped_fields() {
             row
         })
         .collect();
-    let full = project(&rows[..64], 1_767_180_000, None).unwrap();
+    let full = project(&rows[..64], 1_767_180_000).unwrap();
     assert!(!fragment(&full).contains("not shown"));
-    let snap = project(&rows, 1_767_180_000, None).unwrap();
+    let snap = project(&rows, 1_767_180_000).unwrap();
     let html = fragment(&snap);
     assert!(html.len() <= MAX_PRS_FRAGMENT_BYTES, "len={}", html.len());
     assert_eq!(html.matches("<article ").count(), 64);
@@ -86,7 +79,7 @@ fn all_projected_rows_fit_with_escaped_fields() {
 
 #[test]
 fn full_page_renders_split_shell_and_ipad_detail_without_buttons() {
-    let snap = project(&[sample_raw(42, "Ship feature")], 1_767_180_000, None).unwrap();
+    let snap = project(&[sample_raw(42, "Ship feature")], 1_767_180_000).unwrap();
     let signed = Signed {
         csrf: "tok",
         left: Duration::from_secs(200),
@@ -103,7 +96,7 @@ fn full_page_renders_split_shell_and_ipad_detail_without_buttons() {
 fn clear_requires_live_zero_in_both_columns() {
     let mut snap = empty(1);
     snap.omitted = 1;
-    for view in [&snap, &crate::domain::remote::prs::mark_stale(&empty(1), 2)] {
+    for view in [&snap, &mark_stale(&empty(1), 2)] {
         assert!(!fragment(view).contains("No open pull requests"));
         assert!(
             !detail_html(view)
@@ -117,7 +110,7 @@ fn clear_requires_live_zero_in_both_columns() {
 fn stale_approval_has_no_green_dot() {
     let mut row = sample_raw(1, "Title");
     row.kinds = vec!["APPROVED".into()];
-    let snap = project(&[row], 2, Some(1)).unwrap();
+    let snap = mark_stale(&project(&[row], 1).unwrap(), 2);
     for html in [fragment(&snap), detail_html(&snap).into_string()] {
         assert!(!html.contains("class=\"g\""));
     }
@@ -125,8 +118,8 @@ fn stale_approval_has_no_green_dot() {
 
 #[test]
 fn source_outage_removes_gate_proof_in_both_columns() {
-    let live = project(&[sample_raw(1, "Ship")], 1, None).unwrap();
-    let mut stale = crate::domain::remote::prs::mark_stale(&live, 2);
+    let live = project(&[sample_raw(1, "Ship")], 1).unwrap();
+    let mut stale = mark_stale(&live, 2);
     stale.failures = vec![("Settings", 2)];
     for html in [fragment(&stale), detail_html(&stale).into_string()] {
         assert!(html.contains("Settings unavailable since"));
@@ -136,7 +129,7 @@ fn source_outage_removes_gate_proof_in_both_columns() {
 
 #[test]
 fn oversized_fragment_reports_the_limit() {
-    let mut snap = project(&[sample_raw(1, "Title")], 1, None).unwrap();
+    let mut snap = project(&[sample_raw(1, "Title")], 1).unwrap();
     snap.items[0].title = "x".repeat(MAX_PRS_FRAGMENT_BYTES);
     assert!(fragment(&snap).contains("Pull request list too large"));
 }
@@ -157,7 +150,7 @@ fn unreadable_rows_do_not_prove_an_empty_list() {
 
 #[test]
 fn failing_checks_appear_in_the_selected_detail() {
-    let snap = project(&[sample_raw(8, "First"), sample_raw(9, "Second")], 1, None).unwrap();
+    let snap = project(&[sample_raw(8, "First"), sample_raw(9, "Second")], 1).unwrap();
     assert!(!fragment(&snap).contains("Failing: "));
     assert_eq!(
         detail_html(&snap)

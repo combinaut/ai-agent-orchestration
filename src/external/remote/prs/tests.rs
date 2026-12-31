@@ -17,7 +17,7 @@ fn setup_home() -> (tempfile::TempDir, Paths) {
 
 fn write_pulls(paths: &Paths, body: &serde_json::Value, heartbeat: bool) {
     let dir = paths.orch.state("watchers");
-    fs::write(dir.join("pulls.json"), serde_json::to_vec(body).unwrap()).unwrap();
+    write_json(&dir.join("pulls.json"), body);
     if heartbeat {
         fs::write(dir.join("pulls.heartbeat"), b"").unwrap();
     }
@@ -126,7 +126,7 @@ fn damaged_or_missing_configured_pulls_returns_error_not_empty() {
 }
 
 #[test]
-fn stale_heartbeat_or_unreadable_watcher_marks_snapshot_stale() {
+fn expired_heartbeat_marks_snapshot_stale() {
     let (_root, paths) = setup_home();
     write_pulls(
         &paths,

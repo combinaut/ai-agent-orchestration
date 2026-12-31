@@ -4,8 +4,7 @@ use crate::domain::remote::{agents, machine, prs, todo};
 use std::{sync::Arc, time::Instant};
 
 fn step(shared: &Shared, collected: Collected, render: &Renderers, now: u64) {
-    let mut view = shared.tx.borrow().as_ref().clone();
-    let mut changed = false;
+    let mut view = shared.tx.borrow().clone();
     let read = collected.agents;
     let mut next = match read {
         Ok(value) => value,
@@ -14,9 +13,9 @@ fn step(shared: &Shared, collected: Collected, render: &Renderers, now: u64) {
     };
     if view.snapshot.rev == 0 || !view.snapshot.same_view(&next) {
         next.rev = view.snapshot.rev + 1;
+        let view = Arc::make_mut(&mut view);
         view.fragment = (render.agents)(&next);
         view.snapshot = next;
-        changed = true;
     }
     let read = collected.todo;
     let mut next = match read {
@@ -26,13 +25,13 @@ fn step(shared: &Shared, collected: Collected, render: &Renderers, now: u64) {
     };
     if view.todo.rev == 0 || !view.todo.same_view(&next) {
         next.rev = view.todo.rev + 1;
+        let view = Arc::make_mut(&mut view);
         view.todo_fragment = (render.todo)(&next);
         view.todo = next;
-        changed = true;
     }
-    changed |= medium(&mut view, collected.prs, collected.machine, render, now);
-    if changed {
-        shared.tx.send_replace(Arc::new(view));
+    medium(&mut view, collected.prs, collected.machine, render, now);
+    if !Arc::ptr_eq(&view, &shared.tx.borrow()) {
+        shared.tx.send_replace(view);
     }
     mark_published(shared);
 }
@@ -91,13 +90,12 @@ fn pause_between_ticks(shared: &Shared) {
 }
 
 fn medium(
-    view: &mut Published,
+    view: &mut Arc<Published>,
     prs: Medium<prs::PrsSnapshot>,
     machine: Medium<machine::MachineSnapshot>,
     render: &Renderers,
     now: u64,
-) -> bool {
-    let mut changed = false;
+) {
     if let Some(read) = prs {
         let mut next = read.unwrap_or_else(|failure| {
             let mut snap = prs::mark_stale(&view.prs, now);
@@ -106,9 +104,9 @@ fn medium(
         });
         if view.prs.rev == 0 || !view.prs.same_view(&next) {
             next.rev = view.prs.rev + 1;
+            let view = Arc::make_mut(view);
             view.prs_fragment = (render.prs)(&next);
             view.prs = next;
-            changed = true;
         }
     }
     if let Some(read) = machine {
@@ -119,10 +117,9 @@ fn medium(
         });
         if view.machine.rev == 0 || !view.machine.same_view(&next) {
             next.rev = view.machine.rev + 1;
+            let view = Arc::make_mut(view);
             view.machine_fragment = (render.machine)(&next);
             view.machine = next;
-            changed = true;
         }
     }
-    changed
 }
