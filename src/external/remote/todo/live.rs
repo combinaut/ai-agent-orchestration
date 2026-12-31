@@ -6,6 +6,12 @@ use crate::{
 use serde::Deserialize;
 use serde_json::Value;
 
+#[derive(Default)]
+pub(in crate::external::remote) struct PaneChecks {
+    next: usize,
+    cancelled: questions::remote::Cancellations,
+}
+
 pub(in crate::external::remote) struct Live {
     pub(super) panes: super::stuck::Panes,
     pub(super) questions: Option<Vec<(String, Row)>>,
@@ -34,7 +40,7 @@ impl Live {
             paths,
             agents,
             &questions::remote::Context::default(),
-            &mut 0,
+            &mut PaneChecks::default(),
         )
     }
 
@@ -42,16 +48,16 @@ impl Live {
         paths: &Paths,
         agents: &mut [Value],
         context: &questions::remote::Context,
-        next: &mut usize,
+        state: &mut PaneChecks,
     ) -> Result<Self, String> {
-        let mut checks = context.checks();
-        let start = (*next).min(agents.len());
+        let mut checks = context.checks(&mut state.cancelled);
+        let start = state.next.min(agents.len());
         let mut answers = Vec::with_capacity(agents.len());
         for i in (start..agents.len()).chain(0..start) {
             let before = checks.remaining();
             answers.push(checks.read(paths, &agents[i]));
             if checks.remaining() < before {
-                *next = i + 1;
+                state.next = i + 1;
             }
         }
         answers.rotate_right(start);

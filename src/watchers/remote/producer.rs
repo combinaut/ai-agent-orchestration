@@ -1,6 +1,23 @@
-use super::{Clock, MultiSource, Published, Render, Shared, TodoRender};
+use super::{
+    AgentsSnapshot, Clock, Collected, MultiSource, Published, Render, Shared, TodoRender,
+    TodoSnapshot,
+};
 use crate::domain::remote::{agents::mark_stale, todo::mark_stale as mark_todo_stale};
 use std::{sync::Arc, time::Instant};
+
+fn snapshots(collected: Collected, last: &Published, now: u64) -> (AgentsSnapshot, TodoSnapshot) {
+    let snapshot = match collected.agents {
+        Ok(value) => value,
+        Err(_) if last.snapshot.rev == 0 => super::unavailable(now),
+        Err(_) => mark_stale(&last.snapshot, now),
+    };
+    let todo = match collected.todo {
+        Ok(value) => value,
+        Err(_) if last.todo.rev == 0 => super::todo_unavailable(now),
+        Err(_) => mark_todo_stale(&last.todo, now),
+    };
+    (snapshot, todo)
+}
 
 fn step(
     shared: &Shared,
@@ -11,12 +28,7 @@ fn step(
 ) {
     let collected = source(now);
     let last = shared.tx.borrow().clone();
-    let mut snapshot = collected
-        .agents
-        .unwrap_or_else(|_| mark_stale(&last.snapshot, now));
-    let mut todo = collected
-        .todo
-        .unwrap_or_else(|_| mark_todo_stale(&last.todo, now));
+    let (mut snapshot, mut todo) = snapshots(collected, &last, now);
     let agents_changed = last.snapshot.rev == 0 || !snapshot.same_view(&last.snapshot);
     let todo_changed = last.todo.rev == 0 || !todo.same_view(&last.todo);
     if agents_changed || todo_changed {

@@ -158,19 +158,11 @@ fn stuck_workers_use_roster_names_and_owner_labels() {
     .unwrap();
     let (socket, server) = fake_herdr(tmp.path(), stuck_roster(), None, 1);
     let (_, live) = Collector::new(temp_paths(tmp.path()), socket)
-        .collect_with_raw(10, &mut 0)
+        .collect_with_raw(10, &mut PaneChecks::default())
         .unwrap();
     server.join().unwrap();
     let mut cache = crate::external::remote::todo::Readings::default();
-    let snap = cache.collect(
-        &paths,
-        Some((
-            &crate::domain::settings::Values::new(),
-            crate::domain::agents::name_format::NameFormat::default(),
-        )),
-        Some(live),
-        10,
-    );
+    let snap = crate::external::remote::todo::poll(&mut cache, &paths, Some(live), 10);
     assert_eq!(snap.stuck[1].title, "dock-tests");
     assert_eq!(snap.stuck[2].title, "Lint");
     assert_eq!(snap.stuck[0].owner, "Library");

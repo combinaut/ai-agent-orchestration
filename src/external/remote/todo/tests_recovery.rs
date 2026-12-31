@@ -2,15 +2,6 @@ use super::*;
 use serde_json::json;
 use std::fs;
 
-fn poll(cache: &mut Readings, paths: &Paths, live: Option<Live>, now: u64) -> TodoSnapshot {
-    cache.collect(
-        paths,
-        Some((&Values::default(), NameFormat::default())),
-        live,
-        now,
-    )
-}
-
 #[test]
 fn outages_keep_last_rows_and_live_empty_clears_closed_workers() {
     let tmp = tempfile::tempdir().unwrap();

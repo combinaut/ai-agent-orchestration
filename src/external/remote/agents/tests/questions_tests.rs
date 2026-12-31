@@ -1,5 +1,6 @@
+mod rounds;
 use super::*;
-use crate::domain::{agents::name_format::NameFormat, settings::Values};
+use crate::external::remote::todo::{self, Readings};
 use read_only::seed_aged_question;
 
 const TEST_BUDGET: Duration = Duration::from_secs(5);
@@ -18,14 +19,18 @@ fn parked_and_cancelled_questions_leave_the_record_intact() {
     let status = dir.join("workspace-w3.md");
     fs::write(&status, "Paused: parked workspace=w3\n").unwrap();
     assert_eq!(
-        ctx.checks().read(&paths, &agent).unwrap(),
+        ctx.checks(&mut questions::remote::Cancellations::new())
+            .read(&paths, &agent)
+            .unwrap(),
         Vec::<String>::new()
     );
     fs::write(status, "Active\n").unwrap();
     fs::write(&bin, "#!/bin/sh\nprintf '───\\n❯ draft\\n───\\n'\n").unwrap();
     fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(
-        ctx.checks().read(&paths, &agent).unwrap(),
+        ctx.checks(&mut questions::remote::Cancellations::new())
+            .read(&paths, &agent)
+            .unwrap(),
         Vec::<String>::new()
     );
     assert!(file.exists());
@@ -46,18 +51,28 @@ fn uncertain_composers_keep_each_question_visible() {
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let paths = temp_paths(tmp.path());
-        let mut agents = asking(&paths, count);
-        let ctx = probe(&paths, script, budget);
-        let live = Live::poll(&paths, &mut agents, &ctx, &mut 0).unwrap();
-        let snap = crate::external::remote::todo::Readings::default().collect(
-            &paths,
-            Some((&Values::new(), NameFormat::default())),
-            Some(live),
-            1,
-        );
-        assert!(snap.failures.is_empty(), "{script}: {:?}", snap.failures);
-        assert_eq!(snap.questions.len(), expected);
+        let agents = asking(&paths, count);
+        let names = visible(&paths, &agents, &mut Readings::default(), script, budget);
+        assert_eq!(names.len(), expected);
     }
+}
+
+fn visible(
+    paths: &Paths,
+    agents: &[Value],
+    cache: &mut Readings,
+    script: &str,
+    budget: Duration,
+) -> Vec<(String, String)> {
+    let mut agents = agents.to_vec();
+    let ctx = probe(paths, script, budget);
+    let live = Live::poll(paths, &mut agents, &ctx, &mut cache.pane_checks).unwrap();
+    let snap = todo::poll(cache, paths, Some(live), 1);
+    assert!(snap.failures.is_empty(), "{script}: {:?}", snap.failures);
+    snap.questions
+        .into_iter()
+        .map(|q| (q.owner, q.title))
+        .collect()
 }
 
 fn asking(paths: &Paths, count: usize) -> Vec<Value> {
@@ -92,9 +107,9 @@ fn later_rounds_check_skipped_panes_within_the_probe_limit() {
         &format!("echo \"$3\" >> '{}'", log.display()),
         TEST_BUDGET,
     );
-    let mut next = 0;
+    let mut checks = PaneChecks::default();
     for _ in 0..2 {
-        Live::poll(&paths, &mut agents.clone(), &ctx, &mut next).unwrap();
+        Live::poll(&paths, &mut agents.clone(), &ctx, &mut checks).unwrap();
     }
     let calls = fs::read_to_string(log).unwrap();
     assert_eq!(calls.lines().count(), 16);

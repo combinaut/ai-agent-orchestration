@@ -37,7 +37,7 @@ fn collect_all(readings: &mut todo::Readings, now_utc: u64) -> Collected {
         .as_ref()
         .and_then(|(values, _)| Collector::from_env(values))
     {
-        Some(collector) => match collector.collect_with_raw(now_utc, &mut readings.next_pane) {
+        Some(collector) => match collector.collect_with_raw(now_utc, &mut readings.pane_checks) {
             Ok((snap, raw)) => (Ok(snap), Some(raw)),
             Err(err) => (Err(err), None),
         },

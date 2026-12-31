@@ -1,12 +1,16 @@
 use super::*;
 use std::fs;
-fn poll(cache: &mut Readings, paths: &Paths, live: Option<Live>, now: u64) -> TodoSnapshot {
-    cache.collect(
-        paths,
-        Some((&Values::default(), NameFormat::default())),
-        live,
-        now,
-    )
+
+fn poll_empty(paths: &Paths) -> impl FnMut(u64) -> TodoSnapshot + '_ {
+    let mut cache = Readings::default();
+    move |now| {
+        poll(
+            &mut cache,
+            paths,
+            Some(Live::read(paths, &mut []).unwrap()),
+            now,
+        )
+    }
 }
 
 #[test]
@@ -16,15 +20,7 @@ fn missing_output_after_a_wait_stays_stale_until_republished() {
     let dir = paths.orch.state("todo");
     fs::create_dir_all(&dir).unwrap();
     let output = dir.join("user-todo.md");
-    let mut cache = Readings::default();
-    let mut read = |now| {
-        poll(
-            &mut cache,
-            &paths,
-            Some(Live::read(&paths, &mut []).unwrap()),
-            now,
-        )
-    };
+    let mut read = poll_empty(&paths);
     assert!(!read(1).is_stale());
     fs::write(&output, "## Harbor\n- Wait\n").unwrap();
     assert_eq!(read(2).total_count(), 1);
@@ -41,15 +37,7 @@ fn watcher_failures_recover_independently() {
     let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();
     let dir = paths.orch.state("watchers");
     fs::create_dir_all(&dir).unwrap();
-    let mut cache = Readings::default();
-    let mut poll = |now| {
-        cache.collect(
-            &paths,
-            Some((&Values::default(), NameFormat::default())),
-            Some(Live::read(&paths, &mut []).unwrap()),
-            now,
-        )
-    };
+    let mut poll = poll_empty(&paths);
     let touch = |name: &str, at| {
         fs::File::create(dir.join(format!("{name}.heartbeat")))
             .unwrap()
