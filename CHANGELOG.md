@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/combinaut/ai-agent-orchestration/compare/v1.8.1...v1.9.0) (2026-12-31)
+
+
+### Features
+
+* **todo:** drop entries nobody waits for any more ([#387](https://github.com/combinaut/ai-agent-orchestration/issues/387)) ([7a42fcd](https://github.com/combinaut/ai-agent-orchestration/commit/7a42fcd3d0f047e92e542dcb5edba18192e47ccb))
+
 ## [1.8.1](https://github.com/combinaut/ai-agent-orchestration/compare/v1.8.0...v1.8.1) (2026-12-31)
 
 
