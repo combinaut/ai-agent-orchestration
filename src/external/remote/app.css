@@ -31,6 +31,7 @@ p{margin:0 0 10px}
 .s{color:var(--soft);font-size:15px;margin:0 0 10px}
 .banner{background:var(--warn-bg);color:var(--warn-ink);border-radius:12px;padding:10px 14px;margin:0 0 14px;font-size:14px;overflow-wrap:anywhere}
 #stream-note{margin:14px 0 0}
+#stream-note .btn{display:block;margin:8px 0 0}
 .banner:empty{display:none}
 .group,.card,.list{background:var(--card);border-radius:14px;margin:0 0 16px}
 .card{padding:16px}
