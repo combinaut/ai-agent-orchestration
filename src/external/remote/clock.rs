@@ -9,7 +9,10 @@ const CLOCK: ClockId = ClockId::Boottime;
 
 /// The time since the machine started, including the time it slept.
 pub(super) fn now() -> Duration {
-    Duration::try_from(clock_gettime(CLOCK)).unwrap_or_default()
+    let uptime = Duration::try_from(clock_gettime(CLOCK)).unwrap_or_default();
+    #[cfg(test)]
+    let uptime = uptime + tests::AHEAD;
+    uptime
 }
 
 /// Seconds of the calendar clock.
@@ -28,6 +31,9 @@ pub(super) fn utc(since_1970: u64) -> OffsetDateTime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Tests can age a session by up to this long at any uptime.
+    pub(super) const AHEAD: Duration = Duration::from_hours(1);
 
     #[cfg(target_os = "macos")]
     fn since_boot() -> f64 {
@@ -49,6 +55,7 @@ mod tests {
 
     #[test]
     fn sleep_counts() {
-        assert!((now().as_secs_f64() - since_boot()).abs() < 5.0);
+        let uptime = now().checked_sub(AHEAD).unwrap();
+        assert!((uptime.as_secs_f64() - since_boot()).abs() < 5.0);
     }
 }
