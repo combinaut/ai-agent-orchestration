@@ -99,6 +99,33 @@ fn only_unambiguous_targets_are_cached() {
 }
 
 #[test]
+fn empty_wait_notes_allow_qualifiers_and_punctuation() {
+    for note in [
+        "Nothing now.",
+        "(NONE yet!)",
+        "Nothing open",
+        "none right now…",
+        "Nothing at the moment.",
+        "Nothing from the user!",
+    ] {
+        let text = format!("## Waits on the user\n- {note}");
+        assert_eq!(Source::waits(&text), Some(vec![]), "{note}");
+    }
+}
+
+#[test]
+fn questions_with_empty_note_prefixes_stay_visible() {
+    let text = "## Waits on the user\n- Nothing merged yet: may I merge 384?\n- None of the checks ran, rerun?";
+    assert_eq!(
+        Source::waits(text).unwrap(),
+        [
+            "Nothing merged yet: may I merge 384?",
+            "None of the checks ran, rerun?"
+        ]
+    );
+}
+
+#[test]
 fn wait_ids_use_all_line_breaks_and_spaces() {
     for sep in [
         "\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\u{85}", "\u{2028}",
