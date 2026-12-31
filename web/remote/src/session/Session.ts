@@ -14,6 +14,8 @@ export type Answer = "in" | "out" | "unreachable" | "dropped";
 export class Session {
   readonly phase = ref<Phase>("checking");
   readonly unreachable = ref(false);
+  /** The answer of a session check can replace the cookie of a sign-in beside it. */
+  readonly isChecking = ref(false);
   private readonly clearData: () => void;
   private asking = false;
   private away = false;
@@ -33,6 +35,7 @@ export class Session {
     this.stopCheck();
     const control = new AbortController();
     this.running = control;
+    this.isChecking.value = true;
     const info = await readInfo(control);
 
     if (this.running !== control) {
@@ -40,6 +43,7 @@ export class Session {
     }
 
     this.running = undefined;
+    this.isChecking.value = false;
     this.unreachable.value = !info;
 
     return info ? this.follow(info) : this.stayUnknown();
@@ -48,6 +52,7 @@ export class Session {
   stopCheck() {
     this.running?.abort();
     this.running = undefined;
+    this.isChecking.value = false;
   }
 
   /** Clears everything first, then asks for a token to sign in with. */

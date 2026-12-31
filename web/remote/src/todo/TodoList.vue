@@ -13,6 +13,13 @@ const emit = defineEmits<{ pick: [id: string] }>();
 
 const stale = computed(() => paused || isStale(list));
 const empty = computed(() => emptyTitle(list, paused));
+const emptyText = computed(() => {
+  if (isStale(list)) {
+    return "Check the Mac or refresh in a moment.";
+  }
+
+  return paused ? "Read-only view." : "Your agents keep working. Read-only view.";
+});
 const summary = computed(() => {
   if (list.failures.length > 0) {
     return "Partial data · ";
@@ -51,15 +58,7 @@ const summary = computed(() => {
       </span>
     </kit-row>
   </kit-list>
-  <kit-empty
-    v-if="empty"
-    :title="empty"
-    :text="
-      isStale(list)
-        ? 'Check the Mac or refresh in a moment.'
-        : 'Your agents keep working. Read-only view.'
-    "
-  />
+  <kit-empty v-if="empty" :title="empty" :text="emptyText" />
   <p v-if="list.omitted > 0" class="kit-soft px-safe-4 pb-2">
     +{{ list.omitted }} more items not shown
   </p>

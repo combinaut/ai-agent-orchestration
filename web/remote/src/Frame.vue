@@ -40,10 +40,13 @@ const TABS = [
 ] as const satisfies { name: TabName; label: string; icon: string }[];
 
 const active = ref<TabName>(tabHere());
+const todoCount = computed(() =>
+  todo.value && !live.pauses.todo.value ? openCount(todo.value) : 0,
+);
 const tabs = computed(() =>
   TABS.map((tab) => ({
     ...tab,
-    count: tab.name === "todo" && todo.value ? openCount(todo.value) : 0,
+    count: tab.name === "todo" ? todoCount.value : 0,
   })),
 );
 const pause = computed(() =>
@@ -174,7 +177,11 @@ function closeSheet() {
                 'Select an item'
               "
             >
-              <todo-detail :list="todo" :item="todoPick.pickedOrFirst.value" />
+              <todo-detail
+                :list="todo"
+                :item="todoPick.pickedOrFirst.value"
+                :paused="pause !== undefined"
+              />
             </kit-detail>
             <kit-detail
               v-else-if="active === 'agents' && agents"
@@ -228,6 +235,7 @@ function closeSheet() {
         v-if="active === 'todo' && todo && todoPick.picked.value"
         :list="todo"
         :item="todoPick.picked.value"
+        :paused="pause !== undefined"
       />
       <agents-detail
         v-else-if="active === 'agents' && agents && agentPick.picked.value"

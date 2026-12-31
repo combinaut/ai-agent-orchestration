@@ -150,3 +150,24 @@ test("a Mac that does not answer can be asked again", async () => {
   await page.press("Try again");
   assert.equal(page.app.find("nav").exists(), true);
 });
+
+test("signing in waits for the end of a session check, and a new check for the sign-in", async () => {
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const page = await open({ [CHECK]: [new Error("offline"), promise], "/auth": ["silent"] });
+  const off = () =>
+    page.app.findAll("button").map((one) => one.attributes("disabled") !== undefined);
+
+  await page.press("Try again");
+  await page.press("Sign in");
+  assert.deepEqual(off(), [true, true, true]);
+  assert.equal(page.mac.sent("/auth").length, 0);
+
+  resolve(json(null, 503));
+  await flushPromises();
+  assert.deepEqual(off(), [false, false, false]);
+
+  await page.press("Sign in");
+  assert.equal(page.mac.sent("/auth").length, 1);
+  await page.press("Try again");
+  assert.equal(page.mac.sent(CHECK).length, 2);
+});
