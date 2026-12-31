@@ -1,3 +1,5 @@
+mod push;
+
 use super::{Screen, WRITE_TIMEOUT, sse_frame};
 use crate::{
     domain::remote::DeviceId,
@@ -21,6 +23,7 @@ pub(super) struct SessionStream {
     deadline: Instant,
     keepalive: tokio::time::Interval,
     last_rev: u64,
+    sent: [Option<u64>; push::LIVE.len()],
     last_badge: Option<usize>,
 }
 
@@ -45,6 +48,7 @@ impl SessionStream {
             deadline: now + lifetime,
             keepalive: tokio::time::interval_at(now + KEEPALIVE, KEEPALIVE),
             last_rev: 0,
+            sent: [None; push::LIVE.len()],
             last_badge: None,
         };
         let Some(first) = me.wait_initial().await else {
@@ -56,34 +60,6 @@ impl SessionStream {
         if me.push_snapshot(&first, true).await {
             while me.step().await {}
         }
-    }
-
-    async fn push_snapshot(&mut self, published: &Published, force: bool) -> bool {
-        let frame = match self.screen {
-            Screen::Agents => Some(("agents", published.snapshot.rev, &published.fragment)),
-            Screen::Todo => Some(("todo", published.todo.rev, &published.todo_fragment)),
-            Screen::Prs => Some(("prs", published.prs.rev, &published.prs_fragment)),
-            Screen::Machine => Some((
-                "machine",
-                published.machine.rev,
-                &published.machine_fragment,
-            )),
-            Screen::Safety => None,
-        };
-        if let Some((event, rev, html)) = frame
-            && (force || rev != self.last_rev)
-        {
-            self.last_rev = rev;
-            if !self.send(sse_frame(event, html)).await {
-                return false;
-            }
-        }
-        let badge = published.todo.total_count();
-        if force || self.last_badge != Some(badge) {
-            self.last_badge = Some(badge);
-            return self.send(sse_frame("badge", &badge.to_string())).await;
-        }
-        true
     }
 
     async fn wait_initial(&mut self) -> Option<Arc<Published>> {

@@ -27,6 +27,8 @@ pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Screen {
+    /// The JSON of all four live screens.
+    All,
     Todo,
     Agents,
     Prs,
@@ -79,6 +81,14 @@ pub(super) async fn unified(
         _ => return Err(StatusCode::BAD_REQUEST),
     };
     open_stream(app, screen, flag, session).await
+}
+
+pub(super) async fn all(
+    State(app): State<App>,
+    flag: Option<Extension<StreamFlag>>,
+    session: Session,
+) -> Result<Response, StatusCode> {
+    open_stream(app, Screen::All, flag, session).await
 }
 
 pub(super) async fn agents(

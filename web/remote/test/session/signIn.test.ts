@@ -1,5 +1,6 @@
 import App from "#app/App.vue";
 import { fakeMac, fakePasskeys, json, signedIn, signedOut } from "#test/fakeMac.ts";
+import { fakeStreams } from "#test/fakeStream.ts";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test } from "vitest";
@@ -10,6 +11,7 @@ const START = { publicKey: {} };
 enableAutoUnmount(afterEach);
 
 async function open(replies: Parameters<typeof fakeMac>[0], answer = true) {
+  fakeStreams();
   fakePasskeys(answer);
   const mac = fakeMac(replies);
   const app = mount(App);

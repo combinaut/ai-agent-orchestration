@@ -1,4 +1,5 @@
 mod guards;
+mod live;
 
 use super::*;
 use crate::{
@@ -103,6 +104,9 @@ fn open_stream(addr: SocketAddr, cookie: &str) -> Client {
     stream_request(addr, cookie, "/agents/stream")
 }
 
+/// The stream of the HTML page and the one of the app.
+const STREAMS: [&str; 2] = ["/agents/stream", "/api/stream"];
+
 fn stream_request(addr: SocketAddr, cookie: &str, path: &str) -> Client {
     let mut stream = connect(addr);
     stream
@@ -177,14 +181,16 @@ fn stream_caps_and_idle_timer_stay_untouched() {
 
 #[test]
 fn lock_out_closes_open_stream_with_locked_event() {
-    let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
-    run_agents(source, Duration::from_secs(30), |addr, own| {
-        let browser = Browser::signed_in(addr, own);
-        let mut stream = open_stream(addr, &browser.cookie);
-        let first = read_until(&mut stream, "Coordinator");
-        assert!(first.contains("event: agents\n"), "{first}");
-        remove(&own.file, "Phone 1");
-        let closed = read_until(&mut stream, "event: locked");
-        assert!(closed.contains("event: locked\n"), "{closed}");
-    });
+    for path in STREAMS {
+        let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
+        run_agents(source, Duration::from_secs(30), move |addr, own| {
+            let browser = Browser::signed_in(addr, own);
+            let mut stream = stream_request(addr, &browser.cookie, path);
+            let first = read_until(&mut stream, "Coordinator");
+            assert!(first.contains("event: agents\n"), "{first}");
+            remove(&own.file, "Phone 1");
+            let closed = read_until(&mut stream, "event: locked");
+            assert!(closed.contains("event: locked\n"), "{closed}");
+        });
+    }
 }

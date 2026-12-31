@@ -1,0 +1,21 @@
+<script setup lang="ts">
+import KitTime from "#app/kit/KitTime.vue";
+import type { Pause } from "#app/live/Live.ts";
+
+defineProps<{ pause: Pause; dataFrom?: number }>();
+const reload = () => location.reload();
+</script>
+
+<template>
+  <div class="kit-banner" role="status">
+    {{ pause.text }}
+    <template v-if="dataFrom">
+      Showing data from
+      <kit-time :utc="dataFrom" />
+      .
+    </template>
+    <button v-if="pause.reload" type="button" class="kit-link min-h-11 min-w-11" @click="reload">
+      Reload
+    </button>
+  </div>
+</template>

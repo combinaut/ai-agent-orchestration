@@ -18,17 +18,23 @@ fn gated_source() -> (Source, mpsc::Receiver<()>, mpsc::Sender<()>) {
 
 #[test]
 fn first_refresh_after_device_removal_sends_locked_not_agents() {
-    let (source, entered, release) = gated_source();
-    run_agents(source, Duration::from_secs(30), move |addr, own| {
-        let browser = Browser::signed_in(addr, own);
-        let mut stream = open_stream(addr, &browser.cookie);
-        entered.recv_timeout(Duration::from_secs(2)).unwrap();
-        remove(&own.file, "Phone 1");
-        release.send(()).unwrap();
-        let body = read_until(&mut stream, "event: locked");
-        assert!(body.contains("event: locked\n"), "{body}");
-        assert!(!body.contains("Coordinator"), "{body}");
-    });
+    for path in STREAMS {
+        let (source, entered, release) = gated_source();
+        run_agents(source, Duration::from_secs(30), move |addr, own| {
+            let browser = Browser::signed_in(addr, own);
+            let mut stream = stream_request(addr, &browser.cookie, path);
+            entered.recv_timeout(Duration::from_secs(2)).unwrap();
+            remove(&own.file, "Phone 1");
+            release.send(()).unwrap();
+            assert_locked_without_data(&mut stream);
+        });
+    }
+}
+
+fn assert_locked_without_data(stream: &mut Client) {
+    let body = read_until(stream, "event: locked");
+    assert!(body.contains("event: locked\n"), "{body}");
+    assert!(!body.contains("Coordinator"), "{body}");
 }
 
 fn end_session(browser: &mut Browser, own: &Own, sign_out: bool) {
@@ -54,17 +60,15 @@ fn end_session(browser: &mut Browser, own: &Own, sign_out: bool) {
 
 #[test]
 fn first_refresh_after_sign_out_and_expiry_sends_no_agents() {
-    for sign_out in [true, false] {
+    for (path, sign_out) in STREAMS.into_iter().flat_map(|p| [(p, true), (p, false)]) {
         let (source, entered, release) = gated_source();
         run_agents(source, Duration::from_secs(30), move |addr, own| {
             let mut browser = Browser::signed_in(addr, own);
-            let mut stream = open_stream(addr, &browser.cookie);
+            let mut stream = stream_request(addr, &browser.cookie, path);
             entered.recv_timeout(Duration::from_secs(2)).unwrap();
             end_session(&mut browser, own, sign_out);
             release.send(()).unwrap();
-            let body = read_until(&mut stream, "event: locked");
-            assert!(body.contains("event: locked\n"), "{body}");
-            assert!(!body.contains("Coordinator"), "{body}");
+            assert_locked_without_data(&mut stream);
         });
     }
 }
@@ -154,7 +158,7 @@ fn unified_stream_enforces_screen_validation_and_cross_screen_device_cap() {
     });
 }
 
-fn badge_source(current: Arc<std::sync::atomic::AtomicUsize>) -> MultiSource {
+pub(super) fn badge_source(current: Arc<std::sync::atomic::AtomicUsize>) -> MultiSource {
     Box::new(move |now, _| {
         let mut todo = crate::domain::remote::todo::empty(now);
         todo.omitted = current.load(std::sync::atomic::Ordering::Relaxed);
