@@ -32,8 +32,13 @@ impl Entry {
         self.last_live = None;
     }
 
-    pub(super) fn tick(&mut self, now: i64) {
-        if self.pending || self.confirmed.is_some() {
+    pub(super) fn observe(&mut self, now: i64, receiver: Option<&str>) {
+        if self.pending || self.confirmed.is_some() || self.elapsed >= DAY {
+            return;
+        }
+        if receiver != Some(&self.receiver) {
+            self.last_live = None;
+            self.pending = receiver.is_some();
             return;
         }
         if let Some(at) = self.last_live.replace(now) {

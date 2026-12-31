@@ -109,36 +109,57 @@ fn reserve(
     if batch.is_empty() {
         return Ok(None);
     }
-    let text = message(&batch)?;
+    let text = message(&mut batch)?;
     state.review.reserve(&batch, &receiver(&binding), now);
     watch::atomic(&files.state, &serde_json::to_vec(&state)?)?;
     Ok(Some((batch, text, binding)))
 }
 
-fn message(batch: &[Question]) -> Result<String> {
+fn message(batch: &mut Vec<Question>) -> Result<String> {
     let mut body = String::from(
         "Still waiting on these questions? Take out what is done. Run the command beside each question that still waits.",
     );
-    for q in batch {
+    batch.retain(|q| {
         let text = q.id.split_once('\0').map_or("", |(_, text)| text);
+        let start = body.len();
         let _ = write!(body, "\n- {text}\n  orch todo keep {}", q.token());
         if body.len() > 64 * 1024 {
-            return Err(super::super::Error::Invalid(
-                "to-do check exceeds 64 KiB".into(),
-            ));
+            body.truncate(start);
+            return false;
         }
+        true
+    });
+    if batch.is_empty() {
+        return Err(super::super::Error::Invalid(
+            "to-do check exceeds 64 KiB".into(),
+        ));
     }
     Ok(body)
 }
 
 #[test]
-fn oversized_batch_is_rejected_and_a_smaller_batch_fits() {
-    let mut batch = vec![Question {
+fn oversized_question_leaves_room_for_short_questions() {
+    let oversized = || Question {
         id: format!("workspace-w1.md\0{}", "x".repeat(64 * 1024)),
         owner: "w1".into(),
         generation: 1,
-    }];
-    assert!(message(&batch).is_err());
-    batch[0].id = "workspace-w1.md\0Ship?".into();
-    assert!(message(&batch).is_ok());
+    };
+    let mut batch = vec![oversized()];
+    assert!(message(&mut batch).is_err());
+    batch.push(oversized());
+    batch.push(Question {
+        id: "workspace-w1.md\0Ship?".into(),
+        owner: "w1".into(),
+        generation: 1,
+    });
+    assert!(message(&mut batch).unwrap().contains("Ship?"));
+    assert_eq!(batch.len(), 1);
+}
+
+#[test]
+fn restarting_the_same_session_changes_the_receiver() {
+    let mut binding = serde_json::json!({"session_id": "same", "proc_start": 1});
+    let first = receiver(&binding);
+    binding["proc_start"] = 2.into();
+    assert_ne!(receiver(&binding), first);
 }

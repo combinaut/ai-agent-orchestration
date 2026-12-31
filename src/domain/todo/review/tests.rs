@@ -95,3 +95,60 @@ fn missing_binding_retries_grow_to_one_per_day_across_restarts() {
     }
     assert_eq!(review.observe(&live, now, RECEIVER), ["w1"]);
 }
+
+#[test]
+fn expired_wait_stays_hidden_after_replacement() {
+    let mut review = Review::default();
+    let live = [wait("first", 0)];
+    delivered(&mut review, &live, 2 * DAY);
+    for now in (2 * DAY..=3 * DAY).step_by(60) {
+        review.observe(&live, now, RECEIVER);
+    }
+    assert!(!review.visible("first"));
+    assert_eq!(
+        review.observe(&live, 3 * DAY + 60, |_| Some("next".into())),
+        Vec::<String>::new()
+    );
+    assert!(!review.visible("first"));
+}
+
+#[test]
+fn missing_receiver_pauses_the_clock() {
+    let mut review = Review::default();
+    let live = [wait("first", 0)];
+    delivered(&mut review, &live, 2 * DAY);
+    review.observe(&live, 2 * DAY + 60, |_| None);
+    review.observe(&live, 2 * DAY + 120, RECEIVER);
+    assert_eq!(review.entries["first"].elapsed, 0);
+}
+
+#[test]
+fn replacements_every_twenty_hours_preserve_live_time() {
+    let mut review = Review::default();
+    let live = [wait("first", 0)];
+    delivered(&mut review, &live, 2 * DAY);
+    let mut asked = "session";
+    for minute in 0..=2400 {
+        let now = 2 * DAY + minute * 60;
+        let session = match minute / 1200 {
+            0 => "session",
+            1 => "next",
+            _ => "third",
+        };
+        if !review
+            .observe(&live, now, |_| Some(session.into()))
+            .is_empty()
+        {
+            assert_eq!(minute, 1440);
+            review.reserve(&live, session, now);
+            review.finish(&live, now, true);
+            asked = session;
+        }
+        if !review.visible("first") {
+            assert_eq!(asked, session);
+            assert_eq!(minute, 1681);
+            return;
+        }
+    }
+    panic!("wait never expired");
+}

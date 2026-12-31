@@ -101,17 +101,11 @@ impl Review {
         let Some(entry) = self.entries.get_mut(&q.id) else {
             return;
         };
-        if entry.generation != q.generation
-            || (entry.confirmed.is_none() && receiver.is_some_and(|id| id != entry.receiver))
-        {
+        if entry.generation != q.generation {
             self.entries.remove(&q.id);
             return;
         }
-        if receiver.is_some() {
-            entry.tick(now);
-        } else {
-            entry.last_live = None;
-        }
+        entry.observe(now, receiver);
     }
 
     pub(crate) fn due(&self, q: &Question, now: i64) -> bool {
@@ -136,7 +130,10 @@ impl Review {
         for q in batch {
             self.sent.insert(q.owner.clone(), now);
             let mut entry = Entry::new(q, receiver);
-            entry.confirmed = self.entries.get(&q.id).and_then(|old| old.confirmed);
+            if let Some(old) = self.entries.get(&q.id) {
+                entry.confirmed = old.confirmed;
+                entry.elapsed = old.elapsed;
+            }
             self.entries.insert(q.id.clone(), entry);
         }
     }
@@ -152,11 +149,14 @@ impl Review {
             entry.pending = false;
             if delivered {
                 entry.confirmed = None;
+                entry.elapsed = entry.elapsed.min(DAY - 4 * 3600);
                 entry.last_live = Some(now);
                 continue;
             }
             self.sent.remove(&q.owner);
-            if entry.confirmed.is_none() {
+            if entry.elapsed > 0 {
+                entry.pending = true;
+            } else if entry.confirmed.is_none() {
                 self.entries.remove(&q.id);
             }
         }

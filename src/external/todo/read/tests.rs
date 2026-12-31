@@ -100,3 +100,13 @@ fn damaged_files_fail_and_duplicates_count_once() {
         assert!(read_rows(&p, 0.).is_err());
     }
 }
+
+#[test]
+fn missing_markdown_keeps_inactive_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = fixture_paths(dir.path());
+    fs::write(&paths.state, r#"{"inactive_sources":["workspace-w1.md"]}"#).unwrap();
+    let rows = read_rows(&paths, 0.0).unwrap();
+    assert!(!rows.published);
+    assert!(rows.inactive_sources.contains("workspace-w1.md"));
+}

@@ -91,7 +91,10 @@ fn read_state(path: &Path) -> Result<State, Error> {
 
 pub(crate) fn read_rows(paths: &ReadPaths, now: f64) -> Result<ReadRows, Error> {
     let Some(raw) = read_bounded(&paths.output, MAX_FILE_BYTES)? else {
-        return Ok(ReadRows::default());
+        return Ok(ReadRows {
+            inactive_sources: read_state(&paths.state)?.presence.inactive_sources,
+            ..ReadRows::default()
+        });
     };
     let markdown =
         String::from_utf8(raw).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;

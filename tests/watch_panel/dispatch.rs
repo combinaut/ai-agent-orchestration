@@ -138,7 +138,7 @@ fn removed_wait_during_send_gets_no_clock() {
 }
 
 #[test]
-fn successor_gets_a_fresh_check_after_the_daily_limit() {
+fn successor_gets_four_live_hours_after_the_daily_limit() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     delivered(root);
@@ -167,6 +167,10 @@ fn successor_gets_a_fresh_check_after_the_daily_limit() {
         fs::read_to_string(messages)
             .unwrap()
             .contains("555555555555")
+    );
+    assert_eq!(
+        read(root)["review"]["entries"]["workspace-w1.md\0Deploy?"]["elapsed"],
+        72000
     );
 }
 
