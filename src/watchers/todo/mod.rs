@@ -31,14 +31,14 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
             &snapshot,
             now,
         )?);
-        added(old, &new, &mut alerts);
+        added(old, &mut new, &mut alerts);
         let checks = panel::save(&files, &new, statuses, now, &labels, &presence)?;
         let mut delivery = alerts.clone();
         delivery.extend(checks);
         db.save_with_delivery(Mode::Todo, new.clone(), &alerts, &delivery, now)?;
         return submissions::prune(&base, &new, now);
     }
-    added(old, &new, &mut alerts);
+    added(old, &mut new, &mut alerts);
     db.save(Mode::Todo, new, &alerts, now)
 }
 pub(super) fn collect(dir: &Path) -> Result<BTreeMap<String, Status>> {
@@ -107,31 +107,44 @@ fn health(
         );
     }
 }
-fn added(old: &State, next: &State, alerts: &mut Vec<Alert>) {
+fn added(old: &State, next: &mut State, alerts: &mut Vec<Alert>) {
     let new = next
         .active
         .iter()
         .filter(|(k, _)| {
-            !inactive(next, k)
-                && !baseline(old, k)
-                && (!old.active.contains_key(*k) || old.since.contains_key(&format!("closed:{k}")))
+            !baseline(old, k)
+                && (!old.active.contains_key(*k)
+                    || old.since.contains_key(&format!("deferred:{k}"))
+                    || old.since.contains_key(&format!("closed:{k}")))
                 && !next.since.contains_key(&format!("closed:{k}"))
                 && !next.since.contains_key(&format!("hidden:{k}"))
                 && !next.since.contains_key(&format!("pending:{k}"))
         })
-        .map(|(_, v)| v.as_str())
         .collect::<Vec<_>>();
-    if !new.is_empty() && old.since.contains_key("scanned") {
+    if !old.since.contains_key("scanned") {
+        return;
+    }
+    let mut visible = Vec::new();
+    for (id, text) in new {
+        if inactive(next, id) {
+            next.since.insert(format!("deferred:{id}"), 1);
+        } else {
+            visible.push(text.as_str());
+        }
+    }
+    if !visible.is_empty() {
         alerts.push(Alert::start(&format!(
             "TODO {} new: {}",
-            new.len(),
-            new.join("; ")
+            visible.len(),
+            visible.join("; ")
         )));
     }
 }
 fn inactive(state: &State, id: &str) -> bool {
-    id.split_once('\0')
-        .is_some_and(|(source, _)| state.since.contains_key(&format!("inactive:{source}")))
+    id.split_once('\0').is_some_and(|(source, text)| {
+        !text.starts_with(crate::domain::todo::follow::PANE)
+            && state.since.contains_key(&format!("inactive:{source}"))
+    })
 }
 fn add(next: &mut State, old: &State, items: &[String], name: &str, now: i64) {
     for item in items {

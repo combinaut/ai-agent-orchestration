@@ -139,6 +139,10 @@ impl Review {
         self.sent.insert(owner.into(), now);
     }
 
+    pub(crate) fn unbound(&mut self, owner: &str) {
+        self.attempts.remove(owner);
+    }
+
     pub(crate) fn failed(&mut self, owner: &str) {
         self.sent.remove(owner);
     }

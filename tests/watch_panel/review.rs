@@ -10,6 +10,7 @@ fn owner_departure_and_return_do_not_announce_a_new_wait() {
     let status = coord.join("status");
     fs::create_dir_all(&status).unwrap();
     peers(root);
+    rewrite(root, "## Waits on the user\n- Ship?");
     run(root, "todo");
     fs::write(
         root.join("herdr"),
@@ -18,11 +19,6 @@ fn owner_departure_and_return_do_not_announce_a_new_wait() {
     .unwrap();
     let state = coord.join("user-todo.state.json");
     fs::write(&state, r#"{"absent_since":{"workspace-w1.md":1}}"#).unwrap();
-    fs::write(
-        status.join("workspace-w1.md"),
-        "## Waits on the user\n- Ship?",
-    )
-    .unwrap();
     run(root, "todo");
     let output = coord.join("user-todo.md");
     assert_eq!(
@@ -45,7 +41,7 @@ fn state(root: &Path) -> std::path::PathBuf {
     root.join(".claude/coordinator/user-todo.state.json")
 }
 
-fn read(root: &Path) -> Value {
+pub(super) fn read(root: &Path) -> Value {
     serde_json::from_slice(&fs::read(state(root)).unwrap()).unwrap()
 }
 
@@ -56,10 +52,11 @@ fn visible(root: &Path) -> bool {
 }
 
 fn rewrite(root: &Path, text: &str) {
-    fs::write(root.join(".claude/coordinator/status/workspace-w1.md"), text).unwrap();
+    let path = root.join(".claude/coordinator/status/workspace-w1.md");
+    fs::write(path, text).unwrap();
 }
 
-fn due(root: &Path) {
+pub(super) fn due(root: &Path) {
     peers(root);
     let coord = root.join(".claude/coordinator");
     let status = coord.join("status");
@@ -183,7 +180,8 @@ fn unrelated_edit_preserves_the_live_clock() {
 }
 
 fn edit_progress(root: &Path) {
-    rewrite(root, "## Progress\nBuilt.\n## Waits on the user\n- Deploy?\n");
+    let progress = "## Progress\nBuilt.\n## Waits on the user\n- Deploy?\n";
+    rewrite(root, progress);
     run(root, "todo");
     assert!(!visible(root));
 }

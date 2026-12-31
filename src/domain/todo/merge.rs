@@ -144,7 +144,7 @@ impl State {
         for item in current {
             if self.dismissed.contains(&item.id)
                 || self.parked_sources.contains(&item.source)
-                || !self.presence.visible(&item.source)
+                || !self.presence.visible_wait(&item.source, &item.text)
                 || !self.review.visible(&item.id)
             {
                 continue;

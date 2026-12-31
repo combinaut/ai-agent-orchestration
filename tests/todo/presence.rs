@@ -14,8 +14,8 @@ fn setup(home: &Path) {
         fs::write(dir.join(source), "## Waits on the user\n- Ship?\n").unwrap();
     }
     roster(home, r#"{"result":{"agents":[]}}"#);
-    assert_eq!(run(home).0.matches("Ship?").count(), 2);
-    let mut state = run(home).1;
+    let (output, mut state) = run(home);
+    assert_eq!(output.matches("Ship?").count(), 2);
     state["absent_since"] = serde_json::json!({"workspace-w1.md":1,"Architect::Finder.md":1});
     fs::write(home.join("state"), state.to_string()).unwrap();
 }
@@ -41,12 +41,34 @@ fn unreadable_roster_keeps_waits_visible() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
     setup(home);
+    assert_eq!(run(home).0, "Nothing waits on you.\n");
     roster(home, "broken");
     let (output, state) = run(home);
     assert_eq!(output.matches("Ship?").count(), 2);
+    assert!(state["inactive_sources"].is_null());
     assert!(
         state["absent_since"]
             .as_object()
             .is_none_or(serde_json::Map::is_empty)
     );
+}
+
+#[test]
+fn pane_questions_survive_workspace_absence() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    setup(home);
+    roster(
+        home,
+        r#"{"result":{"agents":[{"name":"Worker","workspace_id":"w1","tokens":{"role":"worker"},"orch_questions":["Proceed?"]},{"name":"Coordinator","workspace_id":"w2","orch_questions":["Choose?"]}]}}"#,
+    );
+    let mut state = run(home).1;
+    state["absent_since"]["workspace-w2.md"] = 1.into();
+    fs::write(home.join("state"), state.to_string()).unwrap();
+    let output = run(home).0;
+    assert!(
+        output.contains("Proceed?") && output.contains("Choose?"),
+        "{output}"
+    );
+    assert!(!output.contains("Ship?"));
 }

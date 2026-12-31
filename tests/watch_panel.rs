@@ -70,6 +70,8 @@ fn stale_generation() {
 #[path = "watch_panel/questions.rs"]
 mod questions;
 
+#[path = "watch_panel/dispatch.rs"]
+mod dispatch;
 #[path = "watch_panel/keep.rs"]
 mod keep;
 #[path = "watch_panel/review.rs"]

@@ -40,14 +40,7 @@ fn keep_restores_the_original_wait_after_a_recycle() {
     let message = fs::read_to_string(root.join("messages")).unwrap();
     let command = message.split_once("orch todo keep ").unwrap().1;
     let id = command.split_whitespace().next().unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_orch"))
-        .env_clear()
-        .env("HOME", root)
-        .env("PATH", root)
-        .args(["todo", "keep", id])
-        .output()
-        .unwrap();
-    assert!(result.status.success(), "{result:?}");
+    assert!(keep(root, id).status.success());
     run(root, "todo");
     let text = fs::read_to_string(output).unwrap();
     assert!(text.contains("## new <!-- workspace-w1.md -->") && text.contains("Deploy?"));
@@ -56,4 +49,37 @@ fn keep_restores_the_original_wait_after_a_recycle() {
             .unwrap_or_default()
             .contains("TODO 1 new")
     );
+}
+
+#[test]
+fn keep_rejects_a_different_architect() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    delivered(root);
+    agents(root);
+    let script = fs::read_to_string(root.join("herdr")).unwrap();
+    let script = script.replace("w1", "w2");
+    let script = script.replace(
+        r#""agents":["#, r#""agents":[{"name":"Kit","pane_id":"p1","workspace_id":"w1","tokens":{"role":"architect"}},"#,
+    );
+    fs::write(root.join("herdr"), script).unwrap();
+    let message = fs::read_to_string(root.join("messages")).unwrap();
+    let id = message
+        .split_once("orch todo keep ")
+        .unwrap()
+        .1
+        .split_whitespace()
+        .next()
+        .unwrap();
+    assert!(!keep(root, id).status.success());
+}
+
+fn keep(root: &Path, id: &str) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_orch"))
+        .env_clear()
+        .env("HOME", root)
+        .env("PATH", root)
+        .args(["todo", "keep", id])
+        .output()
+        .unwrap()
 }

@@ -20,7 +20,7 @@ pub(super) fn lines(
     for item in saved.items.values() {
         let source = &item.source;
         let key = &item.id;
-        if !saved.presence.visible(source)
+        if !saved.presence.visible_wait(source, &item.text)
             || !saved.review.visible(key)
             || saved.dismissed.contains(key)
             || saved.parked_sources.contains(source)

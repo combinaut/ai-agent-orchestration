@@ -46,7 +46,7 @@ impl State {
             .filter_map(|(source, text)| text.starts_with(PANE).then_some(source))
             .collect::<std::collections::BTreeSet<_>>();
         entries(markdown)
-            .filter(|(source, _, _, _)| self.presence.visible(source))
+            .filter(|(source, _, text, _)| self.presence.visible_wait(source, text))
             .filter_map(|(source, heading, text, age)| {
                 let display = age.map_or_else(|| text.into(), |tag| format!("{tag} {text}"));
                 let id = format!("{source}\0{text}");

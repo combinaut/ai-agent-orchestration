@@ -53,3 +53,14 @@ fn failed_attempts_are_spaced() {
     assert_eq!(review.observe(&live, now + RETRY), ["w1"]);
     assert!(review.entries.is_empty());
 }
+
+#[test]
+fn failed_reservation_allows_retry_after_backoff() {
+    let mut review = Review::default();
+    let live = [wait("first", 0)];
+    let now = 2 * DAY;
+    review.observe(&live, now);
+    review.reserve("w1", now);
+    review.failed("w1");
+    assert_eq!(review.observe(&live, now + RETRY), ["w1"]);
+}

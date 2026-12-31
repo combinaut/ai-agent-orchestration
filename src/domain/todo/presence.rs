@@ -61,6 +61,10 @@ impl Presence {
         }
     }
 
+    pub(crate) fn visible_wait(&self, source: &str, text: &str) -> bool {
+        text.starts_with(super::follow::PANE) || self.visible(source)
+    }
+
     pub(crate) fn visible(&self, source: &str) -> bool {
         !self.inactive_sources.contains(source)
     }

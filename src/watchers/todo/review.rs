@@ -3,9 +3,9 @@ use crate::{
     domain::todo::{State, review::Question},
     external::todo::{Labels, live, review, state_lock},
 };
-use std::fmt::Write;
+use std::{fmt::Write, path::Path};
 
-pub(super) fn observe(state: &mut State, labels: &Labels, now: i64) -> Vec<Alert> {
+pub(super) fn observe(state: &mut State, labels: &Labels, base: &Path, now: i64) -> Vec<Alert> {
     state
         .review
         .retain(|id| state.items.contains_key(id) && !state.dismissed.contains(id));
@@ -14,12 +14,23 @@ pub(super) fn observe(state: &mut State, labels: &Labels, now: i64) -> Vec<Alert
         .review
         .observe(&live, now)
         .into_iter()
+        .filter(|owner| {
+            if bound(base, owner) {
+                return true;
+            }
+            state.review.unbound(owner);
+            false
+        })
         .map(|owner| {
             let mut alert = Alert::start("TODO CHECK");
             alert.owner = Some(owner);
             alert
         })
         .collect()
+}
+
+fn bound(base: &Path, owner: &str) -> bool {
+    watch::native::architect_binding(base, owner).is_ok_and(|path| path.is_file())
 }
 
 pub(in crate::watchers) fn deliver(
@@ -43,30 +54,61 @@ fn send(paths: &Paths, owner: &str, now: i64) -> Result<()> {
     let cfg = values()?;
     let base = paths.claude.root().join("coordinator");
     let files = super::panel::Files::resolve(paths, &base, &cfg);
-    let path = files.state;
-    let dir = files.status;
-    let _guard = state_lock(&path).map_err(|e| super::super::Error::Invalid(e.to_string()))?;
-    let mut state: State = serde_json::from_value(super::panel::read_state(&path)?)?;
     let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
     let labels = Labels::from_agents(live::agents(&herdr).as_deref());
-    let mut batch = review::questions(&state, &labels)
+    let Some((mut batch, text)) = reserve(&files, &labels, owner, now)? else {
+        return Ok(());
+    };
+    let result = watch::native::send_architect(paths, owner, &text);
+    let _guard = lock(&files.state)?;
+    let mut state = load(&files.state)?;
+    if result.is_ok() {
+        batch.retain(|q| {
+            state.items.contains_key(&q.id)
+                && !state.dismissed.contains(&q.id)
+                && review::generation(&state, &q.id) == Some(q.generation)
+        });
+        state.review.delivered(&batch, now);
+    } else {
+        state.review.failed(owner);
+    }
+    watch::atomic(&files.state, &serde_json::to_vec(&state)?)?;
+    result
+}
+
+fn lock(path: &Path) -> Result<std::fs::File> {
+    state_lock(path).map_err(|e| super::super::Error::Invalid(e.to_string()))
+}
+
+fn load(path: &Path) -> Result<State> {
+    Ok(serde_json::from_value(super::panel::read_state(path)?)?)
+}
+
+fn reserve(
+    files: &super::panel::Files,
+    labels: &Labels,
+    owner: &str,
+    now: i64,
+) -> Result<Option<(Vec<Question>, String)>> {
+    let _guard = lock(&files.state)?;
+    let mut state = load(&files.state)?;
+    if !bound(&files.base, owner) {
+        state.review.unbound(owner);
+        watch::atomic(&files.state, &serde_json::to_vec(&state)?)?;
+        return Ok(None);
+    }
+    let mut batch = review::questions(&state, labels)
         .into_iter()
         .filter(|q| q.owner == owner && state.review.due(q, now))
         .collect::<Vec<_>>();
-    review::current(&dir, &mut batch);
+    review::current(&files.status, &mut batch);
     if batch.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let text = message(&batch)?;
     state.review.reserve(owner, now);
-    watch::atomic(&path, &serde_json::to_vec(&state)?)?;
-    if let Err(error) = watch::native::send_architect(paths, owner, &text) {
-        state.review.failed(owner);
-        watch::atomic(&path, &serde_json::to_vec(&state)?)?;
-        return Err(error);
-    }
-    state.review.delivered(&batch, now);
-    watch::atomic(&path, &serde_json::to_vec(&state)?)
+    watch::atomic(&files.state, &serde_json::to_vec(&state)?)?;
+    Ok(Some((batch, text)))
 }
 
 fn message(batch: &[Question]) -> Result<String> {
@@ -83,4 +125,16 @@ fn message(batch: &[Question]) -> Result<String> {
         }
     }
     Ok(body)
+}
+
+#[test]
+fn oversized_batch_is_rejected_and_a_smaller_batch_fits() {
+    let mut batch = vec![Question {
+        id: format!("workspace-w1.md\0{}", "x".repeat(64 * 1024)),
+        owner: "w1".into(),
+        generation: 1,
+    }];
+    assert!(message(&batch).is_err());
+    batch[0].id = "workspace-w1.md\0Ship?".into();
+    assert!(message(&batch).is_ok());
 }
