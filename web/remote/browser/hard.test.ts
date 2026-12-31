@@ -177,6 +177,7 @@ async function openWithoutMotion(page: Page) {
 async function visitWithNotch(page: Page) {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.getByText("Merges to approve").waitFor();
+  await page.locator(".kit-push").waitFor({ state: "detached" });
   await page.locator(".safe-areas").evaluateAll((parts) => {
     for (const part of parts) {
       if (part instanceof HTMLElement) {
