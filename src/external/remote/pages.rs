@@ -1,4 +1,5 @@
 pub(super) mod agents;
+pub(super) mod prs;
 pub(super) mod safety;
 pub(super) mod todo;
 
@@ -45,32 +46,37 @@ fn badge_text(count: usize) -> String {
     }
 }
 
+fn nav_tab(active: &str, href: &str, label: &str, icon: &Html, badge: Option<&Html>) -> Html {
+    html! {
+        a href=(href) aria-current=[(active == href).then_some("page")] {
+            svg class="ic" viewBox="0 0 24 24" aria-hidden="true" { (icon) }
+            (label)
+            @if let Some(extra) = badge { (extra) }
+        }
+    }
+}
+
 pub(super) fn nav_html(active: &str, todo_count: usize) -> Html {
-    let current = |href: &str| (active == href).then_some("page");
-    let badge = badge_text(todo_count);
+    let badge = html! { i id="todo-badge" hidden[todo_count == 0] { (badge_text(todo_count)) } };
     html! {
         nav aria-label="Screens" {
-            a href="/todo" aria-current=[current("/todo")] {
-                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
-                    path d="M3 6l2 2 3-4M3 13l2 2 3-4M3 20l2 2 3-4M12 6h9M12 13h9M12 20h9" {}
-                }
-                "To do"
-                i id="todo-badge" hidden[todo_count == 0] { (badge) }
-            }
-            a href="/agents" aria-current=[current("/agents")] {
-                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
-                    circle cx="8" cy="8" r="4" {}
-                    circle cx="17" cy="10" r="3" {}
-                    path d="M1 21c0-9 14-9 14 0M17 16c4 0 6 2 6 5" {}
-                }
-                "Agents"
-            }
-            a href="/safety" aria-current=[current("/safety")] {
-                svg class="ic" viewBox="0 0 24 24" aria-hidden="true" {
-                    path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" {}
-                }
-                "Safety"
-            }
+            (nav_tab(active, "/todo", "To do", &html! {
+                path d="M3 6l2 2 3-4M3 13l2 2 3-4M3 20l2 2 3-4M12 6h9M12 13h9M12 20h9" {}
+            }, Some(&badge)))
+            (nav_tab(active, "/agents", "Agents", &html! {
+                circle cx="8" cy="8" r="4" {}
+                circle cx="17" cy="10" r="3" {}
+                path d="M1 21c0-9 14-9 14 0M17 16c4 0 6 2 6 5" {}
+            }, None))
+            (nav_tab(active, "/prs", "PRs", &html! {
+                circle cx="6" cy="6" r="2.5" {}
+                circle cx="6" cy="18" r="2.5" {}
+                circle cx="18" cy="18" r="2.5" {}
+                path d="M6 8.5v7M13 6h3a2 2 0 0 1 2 2v7.5M15 4l-2 2 2 2" {}
+            }, None))
+            (nav_tab(active, "/safety", "Safety", &html! {
+                path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" {}
+            }, None))
         }
     }
 }

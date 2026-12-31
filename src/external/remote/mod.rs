@@ -12,6 +12,7 @@ mod login;
 mod pages;
 #[cfg(test)]
 mod phone;
+pub(crate) mod prs;
 mod server;
 mod sessions;
 mod site;

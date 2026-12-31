@@ -33,6 +33,7 @@ h2{margin:0 0 6px;font-size:17px;font-weight:600;overflow-wrap:anywhere}
 h3{margin:22px 16px 7px;font-size:14px;font-weight:400;color:var(--soft)}
 p{margin:0 0 10px}
 .s{color:var(--soft);font-size:15px;margin:0 0 10px;overflow-wrap:anywhere}
+.ellip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
 .banner{background:var(--warn-bg);color:var(--warn-ink);border-radius:12px;padding:10px 14px;margin:0 0 14px;font-size:14px;overflow-wrap:anywhere}
 .banner.err{background:var(--err-bg);color:var(--err-ink)}
 #stream-note{margin:14px 0 0}

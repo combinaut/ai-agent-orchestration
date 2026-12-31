@@ -1,117 +1,106 @@
-use super::{Clock, MultiSource, Published, Render, Shared, TodoRender};
+use super::{
+    Clock, MEDIUM_FACTOR, MultiSource, Published, Renderers, Shared,
+    slot::{ScreenSlot, ScreenSnap},
+};
 use crate::domain::remote::{
     agents::{AgentsSnapshot, mark_stale, unavailable},
+    prs::{PrsSnapshot, mark_stale as mark_prs_stale, unavailable as prs_unavailable},
     todo::{TodoSnapshot, mark_stale as mark_todo_stale, unavailable as todo_unavailable},
 };
 use std::{sync::Arc, time::Instant};
 
+impl ScreenSnap for AgentsSnapshot {
+    fn set_rev(&mut self, rev: u64) {
+        self.rev = rev;
+    }
+    fn same_view(&self, other: &Self) -> bool {
+        Self::same_view(self, other)
+    }
+    fn stale_from(&self, now: u64) -> Self {
+        mark_stale(self, now)
+    }
+    fn unavailable_at(since: u64) -> Self {
+        unavailable(since)
+    }
+}
+
+impl ScreenSnap for TodoSnapshot {
+    fn set_rev(&mut self, rev: u64) {
+        self.rev = rev;
+    }
+    fn same_view(&self, other: &Self) -> bool {
+        Self::same_view(self, other)
+    }
+    fn stale_from(&self, now: u64) -> Self {
+        mark_todo_stale(self, now)
+    }
+    fn unavailable_at(since: u64) -> Self {
+        todo_unavailable(since)
+    }
+}
+
+impl ScreenSnap for PrsSnapshot {
+    fn set_rev(&mut self, rev: u64) {
+        self.rev = rev;
+    }
+    fn same_view(&self, other: &Self) -> bool {
+        Self::same_view(self, other)
+    }
+    fn stale_from(&self, now: u64) -> Self {
+        mark_prs_stale(self, now)
+    }
+    fn unavailable_at(since: u64) -> Self {
+        prs_unavailable(since)
+    }
+}
+
 struct Producer {
-    agents_rev: u64,
-    last_agents: Option<AgentsSnapshot>,
-    first_agents_err: Option<u64>,
-    agents_html: String,
-    todo_rev: u64,
-    last_todo: Option<TodoSnapshot>,
-    first_todo_err: Option<u64>,
-    todo_html: String,
+    agents: ScreenSlot<AgentsSnapshot>,
+    todo: ScreenSlot<TodoSnapshot>,
+    prs: ScreenSlot<PrsSnapshot>,
+    last_medium: Option<Instant>,
 }
 
 impl Producer {
     fn new() -> Self {
         Self {
-            agents_rev: 0,
-            last_agents: None,
-            first_agents_err: None,
-            agents_html: String::new(),
-            todo_rev: 0,
-            last_todo: None,
-            first_todo_err: None,
-            todo_html: String::new(),
+            agents: ScreenSlot::new(),
+            todo: ScreenSlot::new(),
+            prs: ScreenSlot::new(),
+            last_medium: None,
         }
     }
 
-    fn step(
-        &mut self,
-        shared: &Shared,
-        source: &MultiSource,
-        render_agents: &Render,
-        render_todo: &TodoRender,
-        now: u64,
-    ) {
-        let collected = source(now);
-        let agents_changed = self.update_agents(collected.agents, render_agents, now);
-        let todo_changed = self.update_todo(collected.todo, render_todo, now);
-        if !agents_changed && !todo_changed {
+    fn step(&mut self, shared: &Shared, source: &MultiSource, renderers: &Renderers, now: u64) {
+        let medium_interval = shared.poll_interval * MEDIUM_FACTOR;
+        let include_medium = self
+            .last_medium
+            .is_none_or(|at| at.elapsed() >= medium_interval);
+        if include_medium {
+            self.last_medium = Some(Instant::now());
+        }
+        let collected = source(now, include_medium);
+        let mut changed = self
+            .agents
+            .update(collected.agents, &*renderers.agents, now);
+        changed |= self.todo.update(collected.todo, &*renderers.todo, now);
+        if let Some(prs) = collected.prs {
+            changed |= self.prs.update(prs, &*renderers.prs, now);
+        }
+        if !changed {
             mark_published(shared);
             return;
         }
         let published = Arc::new(Published {
-            snapshot: self.last_agents.clone().unwrap_or_else(|| unavailable(now)),
-            fragment: self.agents_html.clone(),
-            todo: self
-                .last_todo
-                .clone()
-                .unwrap_or_else(|| todo_unavailable(now)),
-            todo_fragment: self.todo_html.clone(),
+            snapshot: self.agents.snapshot(now),
+            fragment: self.agents.html(),
+            todo: self.todo.snapshot(now),
+            todo_fragment: self.todo.html(),
+            prs: self.prs.snapshot(now),
+            prs_fragment: self.prs.html(),
         });
         shared.tx.send_replace(published);
         mark_published(shared);
-    }
-
-    fn update_agents(
-        &mut self,
-        read: Result<AgentsSnapshot, String>,
-        render: &Render,
-        now: u64,
-    ) -> bool {
-        let mut snap = match read {
-            Ok(snap) => {
-                self.first_agents_err = None;
-                snap
-            }
-            Err(_) => match &self.last_agents {
-                Some(prev) => mark_stale(prev, now),
-                None => unavailable(*self.first_agents_err.get_or_insert(now)),
-            },
-        };
-        if self
-            .last_agents
-            .as_ref()
-            .is_some_and(|p| p.same_view(&snap))
-        {
-            return false;
-        }
-        self.agents_rev += 1;
-        snap.rev = self.agents_rev;
-        self.agents_html = render(&snap);
-        self.last_agents = Some(snap);
-        true
-    }
-
-    fn update_todo(
-        &mut self,
-        read: Result<TodoSnapshot, String>,
-        render: &TodoRender,
-        now: u64,
-    ) -> bool {
-        let mut snap = match read {
-            Ok(snap) => {
-                self.first_todo_err = None;
-                snap
-            }
-            Err(_) => match &self.last_todo {
-                Some(prev) => mark_todo_stale(prev, now),
-                None => todo_unavailable(*self.first_todo_err.get_or_insert(now)),
-            },
-        };
-        if self.last_todo.as_ref().is_some_and(|p| p.same_view(&snap)) {
-            return false;
-        }
-        self.todo_rev += 1;
-        snap.rev = self.todo_rev;
-        self.todo_html = render(&snap);
-        self.last_todo = Some(snap);
-        true
     }
 }
 
@@ -123,16 +112,10 @@ fn mark_published(shared: &Shared) {
     shared.completed.send_modify(|n| *n = n.wrapping_add(1));
 }
 
-pub(super) fn run(
-    shared: &Shared,
-    source: &MultiSource,
-    render_agents: &Render,
-    render_todo: &TodoRender,
-    clock: &Clock,
-) {
+pub(super) fn run(shared: &Shared, source: &MultiSource, renderers: &Renderers, clock: &Clock) {
     let mut producer = Producer::new();
     while wait_for_work(shared) {
-        producer.step(shared, source, render_agents, render_todo, clock());
+        producer.step(shared, source, renderers, clock());
         pause_between_ticks(shared);
     }
 }

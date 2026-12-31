@@ -29,6 +29,7 @@ pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) enum Screen {
     Todo,
     Agents,
+    Prs,
     Safety,
 }
 
@@ -71,6 +72,7 @@ pub(super) async fn unified(
     let screen = match uri.query() {
         Some("screen=todo") => Screen::Todo,
         Some("screen=agents") => Screen::Agents,
+        Some("screen=prs") => Screen::Prs,
         Some("screen=safety") => Screen::Safety,
         _ => return Err(StatusCode::BAD_REQUEST),
     };

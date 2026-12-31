@@ -1,0 +1,88 @@
+use super::*;
+use crate::domain::remote::prs::{
+    PrGate, PrState, RawPr, empty, project, unavailable, unconfigured,
+};
+use std::time::Duration;
+
+fn sample_raw(number: u64, title: &str) -> RawPr {
+    RawPr {
+        repo: "example/shop".into(),
+        number,
+        title: title.into(),
+        head: "a".repeat(40),
+        base: "main".into(),
+        owner: Some("Harbor".into()),
+        kinds: vec!["RED".into()],
+        failures: vec!["lint".into()],
+        gate: PrGate {
+            review: true,
+            defense: true,
+        },
+    }
+}
+
+#[test]
+fn renders_gate_without_sweep_on_mac_and_includes_quiet_merge_note() {
+    let snap = project(
+        &[sample_raw(214, "Fix <script>alert(1)</script>")],
+        1_767_180_000,
+        None,
+    )
+    .unwrap();
+    let html = fragment(&snap);
+    assert!(html.contains("id=\"prs-root\""));
+    assert!(html.contains("Gate: Review ✓ · Defense ✓"));
+    assert!(!html.contains("sweep on Mac"));
+    assert!(html.contains("CI and the sweep are checked again at the merge."));
+    assert!(html.contains("example/shop#214 · Harbor"));
+    assert!(html.contains("https://github.com/example/shop/pull/214"));
+    assert!(!html.contains("<script>alert(1)</script>"));
+    assert!(!html.contains("style="));
+}
+
+#[test]
+fn empty_unavailable_stale_and_unconfigured_are_distinct() {
+    let e = fragment(&empty(1_767_180_000));
+    let u = fragment(&unavailable(1_767_180_000));
+    let c = fragment(&unconfigured(1_767_180_000));
+    let s = fragment(
+        &project(
+            &[sample_raw(5, "Old PR")],
+            1_767_181_000,
+            Some(1_767_180_000),
+        )
+        .unwrap(),
+    );
+    assert!(e.contains("No open pull requests"));
+    assert!(u.contains("Pull requests unavailable"));
+    assert!(!u.contains("No open pull requests"));
+    assert!(c.contains("Set pr.author in orch settings"));
+    assert!(s.contains("PR data from"));
+    assert!(!s.contains("Updated"));
+}
+
+#[test]
+fn caps_prs_fragment_within_10_kib() {
+    let rows: Vec<RawPr> = (1..=64)
+        .map(|n| sample_raw(n, &"Very long PR title text ".repeat(6)))
+        .collect();
+    let snap = project(&rows, 1_767_180_000, None).unwrap();
+    let html = fragment(&snap);
+    assert!(html.len() <= MAX_PRS_FRAGMENT_BYTES, "len={}", html.len());
+    assert!(html.contains("more PRs not shown"));
+}
+
+#[test]
+fn full_page_renders_split_shell_and_ipad_detail_without_buttons() {
+    let snap = project(&[sample_raw(42, "Ship feature")], 1_767_180_000, None).unwrap();
+    let signed = Signed {
+        csrf: "tok",
+        left: Duration::from_secs(200),
+    };
+    let html = page(&signed, &snap, 3).into_string();
+    assert!(html.contains("id=\"d\""));
+    assert!(html.contains("id=\"d-meta\""));
+    assert!(html.contains("Review ✓ · Defense ✓"));
+    assert!(!html.contains("<button"));
+    assert_eq!(snap.items[0].state, PrState::ChecksFailing);
+}

@@ -107,6 +107,26 @@ pub(super) async fn agents(
     Ok(answer(page))
 }
 
+pub(super) async fn prs(
+    State(app): State<App>,
+    session: Session,
+    headers: HeaderMap,
+) -> Result<Response, StatusCode> {
+    if visitor(&app, &session, look(&headers)).await?.is_none() {
+        return Ok(to_start());
+    }
+    let published = app.agents.latest().await;
+    let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? else {
+        return Ok(to_start());
+    };
+    let page = pages::prs::page(
+        &visitor.signed(),
+        &published.prs,
+        published.todo.total_count(),
+    );
+    Ok(answer(page))
+}
+
 pub(super) async fn safety(
     State(app): State<App>,
     session: Session,

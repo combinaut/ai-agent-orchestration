@@ -22,6 +22,7 @@ pub(super) struct SessionStream {
     keepalive: tokio::time::Interval,
     last_agents_rev: u64,
     last_todo_rev: u64,
+    last_prs_rev: u64,
     last_badge: Option<usize>,
 }
 
@@ -47,6 +48,7 @@ impl SessionStream {
             keepalive: tokio::time::interval_at(now + KEEPALIVE, KEEPALIVE),
             last_agents_rev: 0,
             last_todo_rev: 0,
+            last_prs_rev: 0,
             last_badge: None,
         };
         let Some(first) = me.wait_initial().await else {
@@ -69,6 +71,10 @@ impl SessionStream {
             Screen::Todo if force || published.todo.rev != self.last_todo_rev => {
                 self.last_todo_rev = published.todo.rev;
                 self.send(sse_frame("todo", &published.todo_fragment)).await
+            }
+            Screen::Prs if force || published.prs.rev != self.last_prs_rev => {
+                self.last_prs_rev = published.prs.rev;
+                self.send(sse_frame("prs", &published.prs_fragment)).await
             }
             _ => true,
         };

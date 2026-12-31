@@ -3,6 +3,7 @@ mod device;
 mod event;
 mod limits;
 mod pairing;
+pub(crate) mod prs;
 mod session;
 pub(crate) mod todo;
 

@@ -94,16 +94,17 @@ formatTimes(document);
 const $ = (id) => document.getElementById(id);
 const todoRoot = $("todo-root");
 const agentsRoot = $("agents-root");
+const prsRoot = $("prs-root");
 const safetyRoot = $("safety-root");
-const activeRoot = todoRoot || agentsRoot || safetyRoot;
-const screenName = todoRoot ? "todo" : agentsRoot ? "agents" : safetyRoot ? "safety" : null;
+const activeRoot = todoRoot || agentsRoot || prsRoot || safetyRoot;
+const screenName = todoRoot ? "todo" : agentsRoot ? "agents" : prsRoot ? "prs" : safetyRoot ? "safety" : null;
 
 if (activeRoot && screenName) {
     const wide = matchMedia("(min-width:700px)");
     const [note, badgeEl, dTop, dName, dRole, dBanner, dMeta, dDot, dState, dAi, dTime] = [
         "stream-note", "todo-badge", "d-top", "d-name", "d-role", "d-banner", "d-meta", "d-dot", "d-state", "d-ai", "d-time",
     ].map($);
-    const selQuery = todoRoot ? ".card.sel[data-id]" : ".row[data-id]";
+    const selQuery = (todoRoot || prsRoot) ? ".card.sel[data-id]" : ".row[data-id]";
     let selectedId = activeRoot.querySelector(".on[data-id]")?.dataset.id || null;
 
     function syncBanner(root) {
@@ -181,6 +182,40 @@ if (activeRoot && screenName) {
         if (stamp) appendMeta(dMeta, "Updated", stamp.cloneNode(true));
     }
 
+    function syncPrDetail(card) {
+        if (!dTop || !dMeta) return;
+        const stamp = prsRoot.querySelector("header time[datetime]");
+        const alertBanner = syncBanner(prsRoot);
+        if (!card) {
+            dTop.className = "top b14";
+            dName.textContent = alertBanner ? "Pull requests unavailable" : "No open pull requests";
+            dRole.textContent = alertBanner ? "Check the Mac" : "All clear";
+            dMeta.hidden = true;
+            return;
+        }
+        dMeta.hidden = false;
+        dTop.className = "top " + (card.dataset.band || "b14");
+        dName.textContent = card.dataset.title || "";
+        dRole.textContent = [card.dataset.pr, card.dataset.owner].filter(Boolean).join(" · ");
+        dMeta.replaceChildren();
+        appendMeta(dMeta, "Pull request", card.dataset.pr || "");
+        const tag = card.querySelector("p.tag");
+        if (tag) {
+            const span = document.createElement("span");
+            span.className = "tag";
+            span.append(...Array.from(tag.childNodes, (n) => n.cloneNode(true)));
+            appendMeta(dMeta, "Status", span);
+        }
+        if (card.dataset.owner) appendMeta(dMeta, "Owner", card.dataset.owner);
+        if (card.dataset.base) appendMeta(dMeta, "Base", card.dataset.base);
+        if (card.dataset.head) appendMeta(dMeta, "Head", card.dataset.head);
+        appendMeta(dMeta, "Gate", card.dataset.gate || "—");
+        if (card.dataset.failures) appendMeta(dMeta, "Failing", card.dataset.failures);
+        const ext = card.querySelector("a.ext");
+        if (ext) appendMeta(dMeta, "GitHub", ext.cloneNode(true));
+        if (stamp) appendMeta(dMeta, "Updated", stamp.cloneNode(true));
+    }
+
     function selectItem(el) {
         for (const cur of activeRoot.querySelectorAll(".on[data-id]")) {
             cur.classList.remove("on");
@@ -189,9 +224,10 @@ if (activeRoot && screenName) {
         selectedId = el ? (el.classList.add("on"), el.setAttribute("aria-current", "true"), el.dataset.id || null) : null;
         if (agentsRoot) syncAgentDetail(el);
         else if (todoRoot) syncTodoDetail(el);
+        else if (prsRoot) syncPrDetail(el);
     }
 
-    if (todoRoot || agentsRoot) {
+    if (todoRoot || agentsRoot || prsRoot) {
         activeRoot.addEventListener("click", (e) => {
             if (!wide.matches || e.target.closest("a")) return;
             const item = e.target.closest(selQuery);
@@ -249,6 +285,7 @@ if (activeRoot && screenName) {
         source.addEventListener("badge", (e) => { retries = 0; updateBadge(e.data); if (note) note.textContent = ""; });
         if (agentsRoot) source.addEventListener("agents", (e) => applyFragment(agentsRoot, "agents-root", e.data));
         if (todoRoot) source.addEventListener("todo", (e) => applyFragment(todoRoot, "todo-root", e.data));
+        if (prsRoot) source.addEventListener("prs", (e) => applyFragment(prsRoot, "prs-root", e.data));
         source.addEventListener("locked", () => { closeStream(); location.replace("/"); });
         source.onerror = async () => {
             if (source !== es || source.readyState !== EventSource.CLOSED) return;

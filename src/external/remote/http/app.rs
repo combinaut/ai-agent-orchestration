@@ -2,13 +2,13 @@ use crate::{
     domain::{agents::name_format::NameFormat, settings::Values},
     external::{
         remote::{
-            agents::Collector, auth::Auth, clock, jobs::Jobs, pages, site::Site, store::Store,
+            agents::Collector, auth::Auth, clock, jobs::Jobs, pages, prs, site::Site, store::Store,
             stream, todo,
         },
         settings,
     },
     paths::Paths,
-    watchers::remote::{AgentsHub, Collected, MultiSource, POLL_INTERVAL},
+    watchers::remote::{AgentsHub, Collected, MultiSource, POLL_INTERVAL, Renderers},
 };
 use std::{sync::Arc, time::Duration};
 
@@ -22,11 +22,12 @@ pub(in crate::external::remote) struct App {
     pub(in crate::external::remote) stream_max: Duration,
 }
 
-fn collect_all(now_utc: u64) -> Collected {
+fn collect_all(now_utc: u64, include_medium: bool) -> Collected {
     let Ok(paths) = Paths::from_env() else {
         return Collected {
             agents: Err("missing HOME".into()),
             todo: Err("missing HOME".into()),
+            prs: include_medium.then(|| Err("missing HOME".into())),
         };
     };
     let values = settings::values().unwrap_or_else(|_| Values::default());
@@ -39,19 +40,25 @@ fn collect_all(now_utc: u64) -> Collected {
         None => (Err("missing HOME".into()), None),
     };
     let todo_snap = todo::collect(&paths, &values, &format, raw.as_deref(), now_utc);
+    let prs_snap = include_medium.then(|| prs::collect(&paths, &values, now_utc));
     Collected {
         agents,
         todo: todo_snap,
+        prs: prs_snap,
     }
 }
 
 impl App {
     pub(in crate::external::remote) fn new(site: Site, auth: Auth) -> Self {
         let source: MultiSource = Arc::new(collect_all);
+        let renderers = Renderers {
+            agents: Arc::new(pages::agents::fragment),
+            todo: Arc::new(pages::todo::fragment),
+            prs: Arc::new(pages::prs::fragment),
+        };
         let agents = AgentsHub::start_all(
             source,
-            Arc::new(pages::agents::fragment),
-            Arc::new(pages::todo::fragment),
+            renderers,
             POLL_INTERVAL,
             Arc::new(clock::since_1970),
         );
