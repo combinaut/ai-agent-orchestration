@@ -115,16 +115,15 @@ if (activeRoot && screenName) {
     let selectedId = activeRoot.querySelector(".on[data-id]")?.dataset.id || null;
 
     function syncStatus() {
-        const root = activeRoot;
-        const banners = root.querySelectorAll("p.banner");
-        const alertBanner = banners.length > 0;
+        const banners = activeRoot.querySelectorAll("p.banner");
         if (dBanner) {
             const nodes = agentsRoot ? Array.from(banners[0]?.childNodes || []) : Array.from(banners);
             dBanner.replaceChildren(...nodes.map((node) => node.cloneNode(true)));
         }
-        if (dMeta) dMeta.classList.toggle("stale", Boolean(alertBanner));
-        const stamp = root.querySelector("header time[datetime]:not([data-utc])");
-        if (dTime) dTime.replaceChildren(...(stamp ? [stamp.cloneNode(true)] : []));
+        if (dMeta) dMeta.classList.toggle("stale", banners.length > 0);
+        if (!agentsRoot || !dTime) return;
+        const stamp = agentsRoot.querySelector("header time[datetime]:not([data-utc])");
+        dTime.replaceChildren(...(stamp ? [stamp.cloneNode(true)] : []));
     }
 
     function syncAgentDetail(row) {

@@ -24,14 +24,14 @@ pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
             list.push(item);
         }
     }
-    let mut stuck: Vec<TodoItem> = inputs
+    questions.truncate(MAX_TODO_ITEMS - merges.len());
+    let stuck = inputs
         .stuck
         .iter()
-        .take(MAX_TODO_ITEMS)
+        .take(MAX_TODO_ITEMS - merges.len() - questions.len())
         .map(project_stuck)
         .collect();
-    questions.truncate(MAX_TODO_ITEMS - merges.len());
-    stuck.truncate(MAX_TODO_ITEMS - merges.len() - questions.len());
+
     TodoSnapshot {
         rev: 0,
         captured_utc: inputs.now_utc,
@@ -49,7 +49,7 @@ fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
     let clean_owner = safe_name(
         inputs
             .format
-            .map_or(row.wait().owner, |format| raw_owner(row, format)),
+            .map_or_else(|| row.wait().owner, |format| raw_owner(row, format)),
         "Unknown owner",
         MAX_OWNER,
     );

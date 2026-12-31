@@ -9,11 +9,6 @@ pub(crate) const MAX_TODO_FRAGMENT_BYTES: usize = 12_288;
 
 fn header_html(snap: &TodoSnapshot) -> Html {
     let count = snap.total_count();
-    let noun = if count == 1 {
-        "1 item needs you"
-    } else {
-        "items need you"
-    };
     html! {
         header {
             h1 { "To do" }
@@ -21,8 +16,8 @@ fn header_html(snap: &TodoSnapshot) -> Html {
                 @match snap.status {
                     TodoStatus::Live if snap.is_stale() => { "Partial data · " (time_tag(snap.captured_utc)) }
                     TodoStatus::Live if count == 0 => { "Updated " (time_tag(snap.captured_utc)) }
-                    TodoStatus::Live if count == 1 => { (noun) " · Updated " (time_tag(snap.captured_utc)) }
-                    TodoStatus::Live => { (count) " " (noun) " · Updated " (time_tag(snap.captured_utc)) }
+                    TodoStatus::Live if count == 1 => { "1 item needs you · Updated " (time_tag(snap.captured_utc)) }
+                    TodoStatus::Live => { (count) " items need you · Updated " (time_tag(snap.captured_utc)) }
                     TodoStatus::Stale { last_ok_utc } => { "Last updated " (time_tag(last_ok_utc)) }
                     TodoStatus::Unavailable { since_utc } => { "Unavailable since " (time_tag(since_utc)) }
                 }

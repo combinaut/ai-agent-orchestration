@@ -21,26 +21,25 @@ use std::{
 
 const MODEL_BUDGET: Duration = Duration::from_secs(2);
 
-pub(crate) struct Collector {
-    paths: Paths,
+pub(crate) struct Collector<'a> {
+    paths: &'a Paths,
     socket: PathBuf,
     questions: questions::remote::Context,
 }
 
-impl Collector {
-    pub(crate) fn from_env(values: &crate::domain::settings::Values) -> Option<Self> {
-        let paths = Paths::from_env().ok()?;
-        let socket = sidebar::socket_path(&paths, values);
-        let questions = questions::remote::Context::configured(&paths, values, &socket);
-        Some(Self {
+impl<'a> Collector<'a> {
+    pub(super) fn configured(paths: &'a Paths, values: &crate::domain::settings::Values) -> Self {
+        let socket = sidebar::socket_path(paths, values);
+        let questions = questions::remote::Context::configured(paths, values, &socket);
+        Self {
             paths,
             socket,
             questions,
-        })
+        }
     }
 
     #[cfg(test)]
-    pub(crate) fn new(paths: Paths, socket: PathBuf) -> Self {
+    pub(crate) fn new(paths: &'a Paths, socket: PathBuf) -> Self {
         Self {
             paths,
             socket,
@@ -59,14 +58,14 @@ impl Collector {
         now_utc: u64,
         pane_checks: &mut PaneChecks,
     ) -> Result<(AgentsSnapshot, Live), String> {
-        let session = Session::read_only(&self.paths, self.socket.clone());
+        let session = Session::read_only(self.paths, self.socket.clone());
         let (mut data, groups, degraded) = session.load_read_only().map_err(|e| e.to_string())?;
         if needs_session_enrichment(&data.agents) {
             enrich_sessions(&session, &mut data.agents);
         }
-        let mut live = Live::poll(&self.paths, &mut data.agents, &self.questions, pane_checks)?;
+        let mut live = Live::poll(self.paths, &mut data.agents, &self.questions, pane_checks)?;
 
-        let models = read_models(&self.paths, &data.agents);
+        let models = read_models(self.paths, &data.agents);
         let signals_dir = self.paths.claude.root().join("coordinator/worker-signals");
         let asking = signals::asking(&signals_dir);
         let (snap, names) = project(&data, &groups, &models, &asking, now_utc, degraded);

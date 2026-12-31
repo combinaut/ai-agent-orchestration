@@ -2,27 +2,31 @@ use super::*;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
-fn write_todo_fixture(dir: &Path) -> (ReadPaths, String) {
+fn fixture_paths(dir: &Path) -> ReadPaths {
     let output = dir.join("user-todo.md");
     let state = dir.join("user-todo.state.json");
     let hidden = dir.join("user-todo-state.json");
+    ReadPaths {
+        output,
+        state,
+        hidden,
+    }
+}
+
+fn write_todo_fixture(dir: &Path) -> (ReadPaths, String) {
+    let paths = fixture_paths(dir);
     fs::write(
-        &output,
+        &paths.output,
         "## Harbor\n- [10m] Open item\n- [20m] Due item\n- [30m] Snoozed item\n- [40m] Dismissed item\n",
     )
     .unwrap();
-    fs::write(&state, "{}").unwrap();
+    fs::write(&paths.state, "{}").unwrap();
     let hidden_json = serde_json::json!({
         "dismissed": ["Harbor\0Dismissed item"],
         "later": { "Harbor\0Due item": 100.0, "Harbor\0Snoozed item": 500.0 }
     })
     .to_string();
-    fs::write(&hidden, &hidden_json).unwrap();
-    let paths = ReadPaths {
-        output,
-        state,
-        hidden,
-    };
+    fs::write(&paths.hidden, &hidden_json).unwrap();
     (paths, hidden_json)
 }
 
@@ -81,7 +85,7 @@ fn paths_resolves_runtime_files_in_temp_home() {
 #[test]
 fn damaged_files_fail_and_duplicates_count_once() {
     let tmp = tempfile::tempdir().unwrap();
-    let (p, _) = write_todo_fixture(tmp.path());
+    let p = fixture_paths(tmp.path());
     fs::write(&p.output, "## Harbor\n- One\n- One\n").unwrap();
     assert_eq!(read_rows(&p, 0.).unwrap().open.len(), 1);
     fs::write(&p.state, "{").unwrap();

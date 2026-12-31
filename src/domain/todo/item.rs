@@ -55,20 +55,22 @@ fn agent_name(name: &str, format: &NameFormat) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn row(source: &str, heading: &str, text: &str, display: &str) -> Row {
-        Row {
-            source: source.into(),
-            heading: heading.into(),
-            text: text.into(),
-            display: display.into(),
-            id: format!("{source}\0{text}"),
-            generation: None,
-            paused: false,
-        }
+pub(crate) fn test_row(source: &str, heading: &str, text: &str, display: &str) -> Row {
+    Row {
+        source: source.into(),
+        heading: heading.into(),
+        text: text.into(),
+        display: display.into(),
+        id: format!("{source}\0{text}"),
+        generation: None,
+        paused: false,
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_row as row;
+    use super::*;
 
     #[test]
     fn label_formats_github_and_agent_targets() {
