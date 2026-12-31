@@ -16,11 +16,12 @@ export class Session {
   readonly unreachable = ref(false);
   /** The Mac has answered "signed in" since the page came into view. */
   readonly isConfirmed = ref(false);
+  /** The page is out of view. */
+  readonly isAway = ref(false);
   /** The answer of a session check can replace the cookie of a sign-in beside it. */
   readonly isChecking = ref(false);
   private readonly clearData: () => void;
   private asking = false;
-  private away = false;
   private csrf = "";
   private running?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
@@ -70,7 +71,7 @@ export class Session {
 
   /** The page is out of view. What it shows stays until the time left is over. */
   leave() {
-    this.away = true;
+    this.isAway.value = true;
     this.visit += 1;
     this.isConfirmed.value = false;
     this.seenAt = Math.max(this.seenAt, Date.now());
@@ -81,7 +82,7 @@ export class Session {
 
   /** The page is in view again. Timers stand still while a phone sleeps, so wall time decides. */
   async arrive(): Promise<Answer | undefined> {
-    this.away = false;
+    this.isAway.value = false;
 
     if (this.isOver()) {
       this.clear();
@@ -129,7 +130,7 @@ export class Session {
 
   /** A person uses the page. The Mac hears of it now, or when the pause since the last report is over. */
   used() {
-    if (this.phase.value === "in" && !this.away) {
+    if (this.phase.value === "in" && !this.isAway.value) {
       this.usedAt = Date.now();
       this.planReport();
     }
@@ -199,7 +200,7 @@ export class Session {
 
     this.keepFor(info.seconds_left);
     this.phase.value = "in";
-    this.isConfirmed.value = !this.away;
+    this.isConfirmed.value = !this.isAway.value;
 
     return "in";
   }
@@ -228,7 +229,7 @@ export class Session {
   private startTimer() {
     clearTimeout(this.timer);
 
-    if (!this.away && this.endsAt !== Infinity) {
+    if (!this.isAway.value && this.endsAt !== Infinity) {
       this.timer = setTimeout(() => this.lock(), this.endsAt - Date.now());
     }
   }

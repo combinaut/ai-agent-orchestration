@@ -27,7 +27,7 @@ import { useWide } from "#app/kit/useWide.ts";
 import type { Live } from "#app/live/Live.ts";
 import LivePause from "#app/live/LivePause.vue";
 import LiveState from "#app/live/LiveState.vue";
-import { isOffline } from "#app/live/offline.ts";
+import { needsNotice } from "#app/live/pause.ts";
 import MachineDetail from "#app/machine/MachineDetail.vue";
 import MachineList from "#app/machine/MachineList.vue";
 import { emptyTitle as machineEmptyTitle, itemsOf as machineItemsOf } from "#app/machine/words.ts";
@@ -125,14 +125,14 @@ const safetyFrom = computed(() =>
 
 /** True until the first snapshot, unless the page has stopped trying. */
 const isLoading = (view: TabName) =>
-  view !== "safety" && !live.data[view].value && !live.pauses[view].value?.reload;
+  view !== "safety" && !live.data[view].value && !live.shown[view].value?.reload;
 
 function pauseOf(view: View) {
   if (view === "safety") {
     return safety.pause.value;
   }
 
-  return live.pauses[view === "more" ? "machine" : view].value;
+  return live.shown[view === "more" ? "machine" : view].value;
 }
 
 function dataFromOf(view: View) {
@@ -147,8 +147,6 @@ const pause = computed(() => pauseOf(active.value));
 const dataFrom = computed(() => dataFromOf(active.value));
 const listPause = computed(() => pauseOf(activeTab.value));
 const listFrom = computed(() => dataFromOf(activeTab.value));
-/** Only then the bar says how old the rows are. */
-const offline = computed(() => isOffline(listPause.value, listFrom.value));
 const label = computed(() => LABELS[activeTab.value]);
 
 function openView(next: View) {
@@ -219,11 +217,11 @@ const sheetTitle = computed(() => {
 const openTodo = computed(() => (wide.value ? todoPick.pickedOrFirst.value : shownTodo.value));
 const openTodoBand = computed(() => openTodo.value && bandFor(openTodo.value, agents.value));
 const openTodoPr = computed(
-  () => openTodo.value && prFor(openTodo.value, prs.value, live.pauses.prs.value !== undefined),
+  () => openTodo.value && prFor(openTodo.value, prs.value, live.shown.prs.value !== undefined),
 );
 const todoStale = computed(
   () =>
-    live.pauses.todo.value !== undefined || (todo.value !== undefined && isTodoStale(todo.value)),
+    live.shown.todo.value !== undefined || (todo.value !== undefined && isTodoStale(todo.value)),
 );
 
 const pushOpened = computed(
@@ -238,7 +236,7 @@ const openPr = computed(() => (wide.value ? prPick.pickedOrFirst.value : leaving
 const openPrAgent = computed(() => openPr.value && agentNamed(openPr.value.owner, agents.value));
 const agentsStale = computed(
   () =>
-    live.pauses.agents.value !== undefined ||
+    live.shown.agents.value !== undefined ||
     (agents.value !== undefined && isAgentsStale(agents.value)),
 );
 const pushedAgent = computed(() => (active.value === "agents" ? leavingAgent.value : undefined));
@@ -337,14 +335,14 @@ async function pickTab(next: View) {
                 <live-state :pause="listPause" :data-from="listFrom" />
               </template>
               <live-pause
-                v-if="listPause && (listPause.reload || !offline)"
+                v-if="listPause && needsNotice(listPause)"
                 :pause="listPause"
-                :data-from="offline ? undefined : listFrom"
+                :data-from="listFrom"
               />
               <more-list
                 v-if="activeTab === 'more'"
                 :machine="machine"
-                :machine-paused="live.pauses.machine.value !== undefined"
+                :machine-paused="live.shown.machine.value !== undefined"
                 :safety="safety.state.value"
                 :safety-paused="safety.pause.value !== undefined"
                 @pick="active = $event"
@@ -425,7 +423,14 @@ async function pickTab(next: View) {
                 <ai-icon :family="pushedAgent.family" />
                 <span class="truncate">{{ aiText(pushedAgent) }}</span>
               </template>
-              <live-pause v-if="pause && pushTitle" :pause="pause" :data-from="dataFrom" />
+              <template #state>
+                <live-state v-if="pushTitle" :pause="pause" :data-from="dataFrom" />
+              </template>
+              <live-pause
+                v-if="pause && pushTitle && needsNotice(pause)"
+                :pause="pause"
+                :data-from="dataFrom"
+              />
               <machine-list
                 v-if="pushedView === 'machine' && machine"
                 :list="machine"
@@ -539,7 +544,14 @@ async function pickTab(next: View) {
           </template>
         </kit-split>
       </template>
-      <live-pause v-if="pause && sheetTitle" :pause="pause" :data-from="dataFrom" />
+      <template #state>
+        <live-state v-if="sheetTitle" :pause="pause" :data-from="dataFrom" />
+      </template>
+      <live-pause
+        v-if="pause && sheetTitle && needsNotice(pause)"
+        :pause="pause"
+        :data-from="dataFrom"
+      />
       <todo-detail
         v-if="active === 'todo' && todo && shownTodo"
         :list="todo"

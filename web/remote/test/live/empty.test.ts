@@ -3,7 +3,8 @@ import { signedIn } from "#test/fakeMac.ts";
 import { empty as noUsage } from "#test/machine/sample.ts";
 import { empty as noPrs } from "#test/prs/sample.ts";
 import { empty as noTodo } from "#test/todo/sample.ts";
-import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { enableAutoUnmount } from "@vue/test-utils";
+import { fakeWaits } from "#test/waits.ts";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 import { openApp } from "#test/openApp.ts";
@@ -49,6 +50,7 @@ const SCREENS = [
 test.each(SCREENS)(
   "an empty $tab screen names its last update while updates are paused",
   async ({ tab, event, list, now, paused, panes }) => {
+    const wait = fakeWaits();
     const { app, newest } = await openApp(
       { "/api/session": [signedIn(), new Error("offline")] },
       { wide: true },
@@ -63,7 +65,7 @@ test.each(SCREENS)(
     assert.equal(times("last update"), 0);
 
     newest().fail();
-    await flushPromises();
+    await wait(1_000);
     assert.match(app.text(), /Reconnecting/);
     assert.equal(times(paused), panes);
     assert.equal(times("last update"), panes);

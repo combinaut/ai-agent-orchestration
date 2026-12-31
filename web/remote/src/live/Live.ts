@@ -1,26 +1,24 @@
+import { Late } from "#app/live/Late.ts";
+import { CONNECTING, needsNotice, type Pause, UNREADABLE } from "#app/live/pause.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
-import { ref, shallowRef } from "vue";
+import { computed, ref, shallowRef } from "vue";
 
 const RETRY_AFTER_MS = [1_500, 3_000, 6_000];
 const OPEN_LIMIT_MS = 8_000;
-export const UNREADABLE = "The Mac sent data that cannot be read.";
 const PAUSED = "Live updates paused.";
 const TIMED_OUT = "Live updates timed out while connecting.";
+/** The Mac ends each stream after a minute; a browser alone would wait seconds before the next one. */
+const FULL_TIME_MS = 30_000;
+const RECONNECTING = "Reconnecting…";
 const SCREENS = ["todo", "agents", "prs", "machine"] as const;
 type Screen = (typeof SCREENS)[number];
 
 interface Hooks {
   check: () => Promise<unknown>;
   lock: () => void;
-}
-
-/** A pause of the stream. `reload` says that the page has stopped trying. */
-export interface Pause {
-  text: string;
-  reload: boolean;
 }
 
 /** Holds the newest snapshot of each live screen and the one stream that brings them. */
@@ -38,6 +36,19 @@ export class Live {
     prs: ref<Pause>(),
     machine: ref<Pause>(),
   };
+  /** The pauses that a person sees. Until then the page looks as before. */
+  readonly shown = {
+    todo: computed(() => this.shownOf("todo")),
+    agents: computed(() => this.shownOf("agents")),
+    prs: computed(() => this.shownOf("prs")),
+    machine: computed(() => this.shownOf("machine")),
+  };
+  private readonly late = {
+    todo: new Late(),
+    agents: new Late(),
+    prs: new Late(),
+    machine: new Late(),
+  };
   private readonly hooks: Hooks;
   private source?: EventSource;
   private openTimer?: ReturnType<typeof setTimeout>;
@@ -48,6 +59,7 @@ export class Live {
   private missing = new Set<Screen>(SCREENS);
   private missingRetries = 0;
   private generation = 0;
+  private openedAt = 0;
 
   constructor(hooks: Hooks) {
     this.hooks = hooks;
@@ -70,10 +82,19 @@ export class Live {
     this.source = undefined;
   }
 
-  /** Marks what is shown as old until `start` brings new data. */
+  /** The page is in view, and `start` follows when the Mac has confirmed the session. */
+  come() {
+    this.say(CONNECTING);
+  }
+
+  /** The page is out of view. */
   pause() {
     this.close();
-    this.say(PAUSED);
+    this.say(CONNECTING);
+
+    for (const screen of SCREENS) {
+      this.late[screen].hold();
+    }
   }
 
   clear() {
@@ -82,11 +103,18 @@ export class Live {
     for (const screen of SCREENS) {
       this.pauses[screen].value = undefined;
       this.data[screen].value = undefined;
+      this.late[screen].end();
     }
   }
 
+  private shownOf(screen: Screen) {
+    const pause = this.pauses[screen].value;
+
+    return this.late[screen].isOn.value || needsNotice(pause) ? pause : undefined;
+  }
+
   private open() {
-    this.say("Connecting…");
+    this.say(this.retries === 0 ? CONNECTING : { text: RECONNECTING, reload: false });
     this.connect();
   }
 
@@ -98,6 +126,7 @@ export class Live {
     this.close();
     const source = new EventSource("/api/stream");
     this.source = source;
+    this.openedAt = performance.now();
     this.limitOpening();
 
     for (const screen of SCREENS) {
@@ -116,7 +145,13 @@ export class Live {
     if (source.readyState === EventSource.CLOSED) {
       void this.lost();
     } else {
-      this.say("Reconnecting…");
+      this.say({ text: RECONNECTING, reload: false });
+
+      if (this.missing.size === 0 && performance.now() - this.openedAt >= FULL_TIME_MS) {
+        this.connect();
+        return;
+      }
+
       clearTimeout(this.retryTimer);
       this.limitOpening();
     }
@@ -134,6 +169,7 @@ export class Live {
     this.retries = 0;
     this.data[screen].value = snapshot;
     this.pauses[screen].value = undefined;
+    this.late[screen].end();
   }
 
   private arrived(screen: Screen) {
@@ -180,7 +216,7 @@ export class Live {
   private async lost(reason = PAUSED) {
     this.close();
     this.waiting = true;
-    this.say(reason);
+    this.say({ text: reason, reload: false });
     const { generation } = this;
     await this.hooks.check();
 
@@ -205,15 +241,16 @@ export class Live {
   private sayRetry(reason: string, retries: number, screens?: Iterable<Screen>) {
     const after = RETRY_AFTER_MS[retries];
     const last = after === undefined;
-    const next = last ? `Could not reconnect after ${retries} retries.` : "Reconnecting…";
-    this.say(`${reason} ${next}`, last, screens);
+    const next = last ? `Could not reconnect after ${retries} retries.` : RECONNECTING;
+    this.say({ text: `${reason} ${next}`, reload: last }, screens);
 
     return after;
   }
 
-  private say(text: string, reload = false, screens: Iterable<Screen> = SCREENS) {
+  private say(pause: Pause, screens: Iterable<Screen> = SCREENS) {
     for (const screen of screens) {
-      this.pauses[screen].value = { text, reload };
+      this.pauses[screen].value = pause;
+      this.late[screen].wait();
     }
   }
 }

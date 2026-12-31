@@ -115,14 +115,16 @@ async function keepsPlace(page: Page, tab: string, textSize: number) {
     await route.continue();
   });
 
-  const text = await leaveAndReturn(page, 0);
-  assert.ok(text.includes("Live updates paused."));
+  const shown = await leaveAndReturn(page, 0);
+  assert.ok(!shown.includes("Connecting…"));
+  const word = page.locator(".kit-push .kit-bar-state").getByText("Connecting…");
+  await word.waitFor();
   const moved = (await topOf(last)) - top;
   assert.ok(Math.abs(moved) <= 1, `the page moved by ${moved}`);
   assert.equal(await page.locator(PUSH_OPEN).count(), 1);
 
   release();
-  await page.locator(".kit-push .kit-banner").waitFor({ state: "detached" });
+  await word.waitFor({ state: "detached" });
   const movedBack = (await topOf(last)) - top;
   assert.ok(Math.abs(movedBack) <= 1, `the page moved back by ${movedBack}`);
 }

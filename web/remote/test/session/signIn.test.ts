@@ -72,7 +72,8 @@ test("a sign-in that ends while the page is hidden shows no data before its own 
   document.dispatchEvent(new Event("visibilitychange"));
   await flushPromises();
   assert.equal(page.app.find("nav").exists(), true);
-  assert.match(page.app.text(), /Connecting…/);
+  assert.equal(page.app.find(".kit-shape").exists(), true);
+  assert.equal(page.app.find(".kit-banner").exists(), false);
   assert.equal(page.app.find(".kit-row").exists(), false);
 });
 

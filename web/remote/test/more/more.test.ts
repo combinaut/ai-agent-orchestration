@@ -6,6 +6,7 @@ import { claudeUsage, empty as emptyMachine, full as fullMachine } from "#test/m
 import { openApp } from "#test/openApp.ts";
 import { full as fullSafety, fullLog, unreadableLog } from "#test/safety/sample.ts";
 import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { fakeWaits } from "#test/waits.ts";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
@@ -175,6 +176,7 @@ async function show(state: DocumentVisibilityState) {
 }
 
 test("More names no problem from old data after a return, and its mark keeps the last known one", async () => {
+  const wait = fakeWaits();
   history.replaceState(null, "", "/");
   const { app, newest } = await openApp(
     { "/api/session": [signedIn(), signedIn()], "/api/safety": [json(fullLog)] },
@@ -191,13 +193,15 @@ test("More names no problem from old data after a return, and its mark keeps the
 
   await show("hidden");
   await show("visible");
+  assert.equal(marks(), 3);
+  await wait(1_000);
   assert.equal(app.findAll(".kit-warn-text").length, 0);
   assert.equal(marks(), 1);
   assert.doesNotMatch(app.text(), /over its limit|log is full/);
-  assert.match(app.text(), /Showing data from/);
+  assert.match(app.text(), /Connecting…/);
 
   newest().send("machine", healthyMachine);
   await flushPromises();
   assert.equal(marks(), 1);
-  assert.doesNotMatch(app.text(), /Showing data from/);
+  assert.doesNotMatch(app.text(), /Connecting…/);
 });
