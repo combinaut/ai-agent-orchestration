@@ -106,10 +106,10 @@ impl AgentsHub {
     }
 
     pub(crate) async fn latest(&self) -> Arc<Published> {
-        if self.is_fresh() {
-            return self.shared.tx.borrow().clone();
-        }
         let mut rx = self.shared.tx.subscribe();
+        if self.is_fresh() {
+            return rx.borrow().clone();
+        }
         self.request_refresh();
         let _ = tokio::time::timeout(COLD_WAIT, rx.changed()).await;
         rx.borrow().clone()

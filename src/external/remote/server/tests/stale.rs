@@ -43,6 +43,6 @@ fn a_sign_in_start_leaves_a_signed_in_session_as_old_as_it_is() {
         browser.reload();
         age(own, 100);
         assert_eq!(status(&browser.post(&json!("login"))), "200");
-        assert!(pages::refresh(&browser.get("")) <= 201);
+        assert!(pages::refresh(&browser.get_from("same-site", "agents")) <= 201);
     });
 }
