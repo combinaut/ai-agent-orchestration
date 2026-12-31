@@ -76,10 +76,13 @@ pub(super) async fn agents(
     session: Session,
     headers: HeaderMap,
 ) -> Result<Response, StatusCode> {
-    let Some(visitor) = visitor(&app, &session, look(&headers)).await? else {
+    if visitor(&app, &session, look(&headers)).await?.is_none() {
+        return Ok(to_start());
+    }
+    let published = app.agents.latest().await;
+    let Some(visitor) = visitor(&app, &session, Sessions::remaining).await? else {
         return Ok(to_start());
     };
-    let published = app.agents.latest().await;
     let page = pages::agents::page(&visitor.signed(), &published.snapshot);
     Ok(answer(page))
 }

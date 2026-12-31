@@ -1,3 +1,5 @@
+mod guards;
+
 use super::*;
 use crate::{
     domain::remote::agents::{AgentRow, AgentState, AgentsSnapshot, AiFamily, Role, SourceStatus},

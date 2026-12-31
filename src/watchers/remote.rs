@@ -39,7 +39,8 @@ pub(super) struct Shared {
     pub(super) state: Mutex<State>,
     pub(super) wake: Condvar,
     pub(super) tx: watch::Sender<Arc<Published>>,
-    pub(super) lockout: watch::Sender<u64>,
+    pub(super) completed: watch::Sender<u64>,
+    pub(super) lockout: watch::Sender<(u64, Option<Arc<[DeviceId]>>)>,
     pub(super) poll_interval: Duration,
 }
 
@@ -52,7 +53,7 @@ pub(crate) struct StreamLease {
     device: DeviceId,
     shared: Arc<Shared>,
     pub(crate) updates: watch::Receiver<Arc<Published>>,
-    pub(crate) lockout: watch::Receiver<u64>,
+    pub(crate) lockout: watch::Receiver<(u64, Option<Arc<[DeviceId]>>)>,
 }
 
 impl Drop for StreamLease {
@@ -75,11 +76,13 @@ impl AgentsHub {
             fragment: String::new(),
         });
         let (tx, _) = watch::channel(initial);
-        let (lockout, _) = watch::channel(0);
+        let (completed, _) = watch::channel(0);
+        let (lockout, _) = watch::channel((0, None));
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
             wake: Condvar::new(),
             tx,
+            completed,
             lockout,
             poll_interval,
         });
@@ -106,17 +109,29 @@ impl AgentsHub {
     }
 
     pub(crate) async fn latest(&self) -> Arc<Published> {
-        let mut rx = self.shared.tx.subscribe();
-        if self.is_fresh() {
-            return rx.borrow().clone();
+        let mut done = self.shared.completed.subscribe();
+        if self.fresh_or_request() {
+            return self.shared.tx.borrow().clone();
         }
-        self.request_refresh();
-        let _ = tokio::time::timeout(COLD_WAIT, rx.changed()).await;
-        rx.borrow().clone()
+        let _ = tokio::time::timeout(COLD_WAIT, done.changed()).await;
+        self.shared.tx.borrow().clone()
     }
 
     pub(crate) fn on_lockout(&self) {
-        self.shared.lockout.send_modify(|n| *n = n.wrapping_add(1));
+        self.shared
+            .lockout
+            .send_modify(|(n, _)| *n = n.wrapping_add(1));
+    }
+
+    pub(crate) fn set_paired(&self, paired: Vec<DeviceId>) {
+        self.shared.lockout.send_if_modified(|(n, list)| {
+            if list.as_deref() == Some(paired.as_slice()) {
+                return false;
+            }
+            *list = Some(Arc::from(paired));
+            *n = n.wrapping_add(1);
+            true
+        });
     }
 
     pub(crate) fn stop(&self) {
@@ -126,22 +141,21 @@ impl AgentsHub {
         }
     }
 
-    fn is_fresh(&self) -> bool {
-        let Ok(state) = self.shared.state.lock() else {
+    fn fresh_or_request(&self) -> bool {
+        let Ok(mut state) = self.shared.state.lock() else {
             return false;
         };
-        state
+        if state
             .last_published
             .is_some_and(|at| at.elapsed() < self.shared.poll_interval)
-    }
-
-    fn request_refresh(&self) {
-        if let Ok(mut state) = self.shared.state.lock()
-            && !state.in_flight
         {
+            return true;
+        }
+        if !state.in_flight {
             state.refresh_requested = true;
             self.shared.wake.notify_one();
         }
+        false
     }
 }
 

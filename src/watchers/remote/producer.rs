@@ -9,7 +9,7 @@ struct Producer {
 }
 
 impl Producer {
-    fn step(&mut self, shared: &Shared, source: &Source, render: &Render, now: u64, force: bool) {
+    fn step(&mut self, shared: &Shared, source: &Source, render: &Render, now: u64) {
         let mut snap = match source(now) {
             Ok(snap) => {
                 self.first_err = None;
@@ -17,8 +17,7 @@ impl Producer {
             }
             Err(_) => self.failure_snapshot(now),
         };
-        let unchanged = self.last.as_ref().is_some_and(|p| p.same_view(&snap));
-        if unchanged && !force && self.rev > 0 {
+        if self.last.as_ref().is_some_and(|p| p.same_view(&snap)) {
             mark_published(shared);
             return;
         }
@@ -47,6 +46,7 @@ fn mark_published(shared: &Shared) {
         state.in_flight = false;
         state.last_published = Some(Instant::now());
     }
+    shared.completed.send_modify(|n| *n = n.wrapping_add(1));
 }
 
 pub(super) fn run(shared: &Shared, source: &Source, render: &Render, clock: &Clock) {
@@ -55,22 +55,28 @@ pub(super) fn run(shared: &Shared, source: &Source, render: &Render, clock: &Clo
         last: None,
         first_err: None,
     };
-    while let Some(force) = wait_for_work(shared) {
-        producer.step(shared, source, render, clock(), force);
+    while wait_for_work(shared) {
+        producer.step(shared, source, render, clock());
         pause_between_ticks(shared);
     }
 }
 
-fn wait_for_work(shared: &Shared) -> Option<bool> {
-    let mut state = shared.state.lock().ok()?;
+fn wait_for_work(shared: &Shared) -> bool {
+    let Ok(mut state) = shared.state.lock() else {
+        return false;
+    };
     while !state.shutdown && state.active.is_empty() && !state.refresh_requested {
-        state = shared.wake.wait(state).ok()?;
+        let Ok(next) = shared.wake.wait(state) else {
+            return false;
+        };
+        state = next;
     }
     if state.shutdown {
-        return None;
+        return false;
     }
     state.in_flight = true;
-    Some(std::mem::take(&mut state.refresh_requested))
+    state.refresh_requested = false;
+    true
 }
 
 fn pause_between_ticks(shared: &Shared) {

@@ -128,6 +128,7 @@ async fn sign_out(
     };
     checked_csrf(&session, &headers).await?;
     login::end(&session).await?;
+    app.agents.on_lockout();
     let note = move || app.auth.note(Event::SignedOut(device));
     app.jobs.run_later(note).await?;
     Ok(Json(()))
