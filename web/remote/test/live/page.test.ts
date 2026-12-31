@@ -29,23 +29,78 @@ test("the To do tab counts all open items", async () => {
   assert.match(app.find("nav button").text(), /99\+/);
 });
 
-test("a hidden page has no stream, and a return asks for the session first", async () => {
-  const mac = fakeMac({ [CHECK]: [signedIn(), signedIn(), signedOut()] });
+const ROW = /Harbor/;
+
+/** An app with rows on screen. `answer` settles the check of the next visit. */
+async function openWithRows() {
+  const { promise, resolve, reject } = Promise.withResolvers<Response>();
+  fakeMac({ [CHECK]: [signedIn(), promise] });
   const newest = fakeStreams();
   const app = mount(App);
   await flushPromises();
   newest().send("todo", list);
+  await flushPromises();
+  assert.match(app.text(), ROW);
+
+  return { app, newest, resolve, reject };
+}
+
+async function leaveAndReturn() {
+  const { app, newest, ...answer } = await openWithRows();
 
   await show("hidden");
   assert.equal(newest().readyState, FakeStream.CLOSED);
+  assert.equal(app.text(), "Connecting…");
   await show("visible");
-  assert.equal(mac.sent(CHECK).length, 2);
-  assert.equal(FakeStream.all.length, 2);
+  assert.equal(app.text(), "Connecting…");
+  assert.equal(FakeStream.all.length, 1);
 
-  await show("hidden");
-  await show("visible");
+  return { app, newest, ...answer };
+}
+
+test("a return shows new rows only once the Mac confirms the session", async () => {
+  const { app, newest, resolve } = await leaveAndReturn();
+
+  resolve(signedIn());
+  await flushPromises();
   assert.equal(FakeStream.all.length, 2);
+  assert.equal(app.find("nav").exists(), true);
+  assert.doesNotMatch(app.text(), ROW);
+
+  newest().send("todo", list);
+  await flushPromises();
+  assert.match(app.text(), ROW);
+});
+
+test("a return to an ended session shows the sign-in without rows", async () => {
+  const { app, resolve } = await leaveAndReturn();
+
+  resolve(signedOut());
+  await flushPromises();
   assert.equal(app.find("nav").exists(), false);
+  assert.match(app.text(), /Sign in/);
+  assert.equal(FakeStream.all.length, 1);
+});
+
+test("a return without a network says so and shows no rows", async () => {
+  const { app, reject } = await leaveAndReturn();
+
+  reject(new Error("offline"));
+  await flushPromises();
+  assert.equal(app.find("nav").exists(), false);
+  assert.match(app.text(), /The Mac does not answer/);
+  assert.equal(FakeStream.all.length, 1);
+});
+
+test("a page from the back cache holds no rows", async () => {
+  const { app } = await openWithRows();
+
+  dispatchEvent(new Event("pagehide"));
+  await flushPromises();
+  assert.equal(app.text(), "Connecting…");
+  dispatchEvent(new Event("pageshow"));
+  await flushPromises();
+  assert.equal(app.text(), "Connecting…");
 });
 
 test("a lock-out shows the sign-in at once", async () => {

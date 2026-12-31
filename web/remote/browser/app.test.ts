@@ -9,7 +9,7 @@ import {
 import { LOOKS, onPhone, type Setting } from "#browser/phone.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Page, Route } from "playwright-core";
 
 const WIDTHS = [390, 820];
 const SCHEMES = ["light", "dark"] as const;
@@ -114,11 +114,76 @@ async function visitSignIn(page: Page, { colorScheme }: Setting) {
   await checkLook(page, colorScheme === "dark");
 }
 
+const ROW = "date picker";
+
+/** Moves the page into or out of the back cache and returns the text it then shows. */
+async function move(page: Page, step: "pagehide" | "pageshow") {
+  await page.evaluate(
+    (name) => dispatchEvent(new PageTransitionEvent(name, { persisted: true })),
+    step,
+  );
+
+  return page.evaluate(() => document.body.innerText);
+}
+
+async function returnsTo(page: Page, answer: (route: Route) => Promise<void>) {
+  await page.getByText(ROW).first().waitFor();
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route("**/api/session", async (route) => {
+    await held;
+    await answer(route);
+  });
+
+  assert.equal(await move(page, "pagehide"), "Connecting…");
+  assert.equal(await move(page, "pageshow"), "Connecting…");
+  release();
+}
+
+const RETURNS = [
+  {
+    name: "a confirmed session",
+    answer: (route: Route) => route.continue(),
+    shows: "Merges to approve",
+    rows: true,
+  },
+  {
+    name: "an ended session",
+    answer: (route: Route) =>
+      route.fulfill({ json: { signed_in: false, csrf: "t", seconds_left: 0 } }),
+    shows: "Sign in with the passkey of this device.",
+    rows: false,
+  },
+  {
+    name: "no network",
+    answer: (route: Route) => route.abort(),
+    shows: "The Mac does not answer.",
+    rows: false,
+  },
+];
+
 const VISITS = [
   { name: "all five screens", signedIn: true, visit: visitAllScreens },
   { name: "sign-in", signedIn: false, visit: visitSignIn },
 ];
 const PAGES = WIDTHS.flatMap((width) => SCHEMES.map((colorScheme) => ({ width, colorScheme })));
+
+function testReturns(look: Setting["look"], browser: () => Browser) {
+  const setting = { look, width: 390, colorScheme: "light", signedIn: true } as const;
+
+  for (const { name, answer, shows, rows } of RETURNS) {
+    test(`a page from the back cache meets ${name}`, async () => {
+      const faults = await onPhone(browser(), setting, async (page) => {
+        await returnsTo(page, answer);
+        await page.getByText(shows).waitFor();
+        assert.equal((await page.getByText(ROW).count()) > 0, rows);
+      });
+      assert.deepEqual(
+        faults.filter((fault) => !/api\/session|Failed to load resource/.test(fault)),
+        [],
+      );
+    });
+  }
+}
 
 for (const look of ["ios", "android"] as const) {
   describe(look, () => {
@@ -137,6 +202,8 @@ for (const look of ["ios", "android"] as const) {
         });
       }
     }
+
+    testReturns(look, () => browser);
 
     for (const width of WIDTHS) {
       test(`text at double size, ${width} px`, async () => {

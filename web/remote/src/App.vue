@@ -22,15 +22,13 @@ function follow(now: Phase) {
 watch(phase, follow);
 usePageVisits({
   async come() {
-    const answer = await session.arrive();
-
-    if (answer === "in" || answer === "unreachable") {
-      follow(phase.value);
+    if ((await session.arrive()) === "in") {
+      follow("in");
     }
   },
   leave() {
-    live.close();
-    session.stopCheck();
+    live.clear();
+    session.leave();
   },
 });
 </script>

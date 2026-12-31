@@ -55,6 +55,12 @@ export class Session {
     void this.check();
   }
 
+  /** The page is out of view. Nobody counts as signed in until the next visit is confirmed. */
+  leave() {
+    this.stopCheck();
+    this.withhold();
+  }
+
   /** The page is in view again. Timers stand still while a phone sleeps. */
   arrive(): Promise<Answer> | undefined {
     if (this.asking) {
@@ -64,6 +70,8 @@ export class Session {
     if (Date.now() >= this.endsAt) {
       this.clear();
     }
+
+    this.withhold();
 
     return this.check();
   }
@@ -150,6 +158,12 @@ export class Session {
     }
 
     return "unreachable";
+  }
+
+  private withhold() {
+    if (this.phase.value === "in") {
+      this.phase.value = "checking";
+    }
   }
 
   private keepFor(seconds: number) {
