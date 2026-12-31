@@ -143,13 +143,16 @@ test("a hidden page does not end or renew the session until it is shown again", 
   assert.equal(mac.sent(CHECK).length, 2);
 });
 
-test("an activity answer after leaving starts nothing on the hidden page", async () => {
+test.each([
+  ["old token", gone],
+  ["good", () => json(300)],
+])("a late %s activity answer starts nothing on the hidden page", async (_, late) => {
   const { promise, resolve } = Promise.withResolvers<Response>();
   const { mac, session } = await open({ [CHECK]: [signedIn(60)], [ACTIVITY]: [promise] });
 
   const tapped = session.tapped(tap());
   session.leave();
-  resolve(gone());
+  resolve(late());
   await tapped;
   await vi.advanceTimersByTimeAsync(400_000);
   assert.deepEqual([mac.sent(CHECK).length, mac.sent(ACTIVITY).length], [1, 1]);
