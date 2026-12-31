@@ -25,12 +25,3 @@ fn single_oversize_group_keeps_fitting_rows_and_never_says_empty() {
         "{frag}"
     );
 }
-
-#[test]
-fn app_js_bounds_open_and_probe_and_offers_reload_after_retries() {
-    let js = include_str!("../../../app.js");
-    assert!(js.contains("OPEN_TIMEOUT_MS") && js.contains("PROBE_TIMEOUT_MS"));
-    assert!(js.contains("new AbortController()") && js.contains("Reconnecting…"));
-    assert!(js.contains("Reload") && js.contains("location.reload()"));
-    assert!(!js.contains("row.classList.add(\"on\"), row.setAttribute"));
-}

@@ -9,6 +9,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 pub(super) struct Lookup<'a> {
+    pub(super) worker_panes: HashSet<&'a str>,
     tabs: HashMap<&'a str, &'a str>,
     panes: HashMap<&'a str, &'a str>,
     spaces: HashMap<&'a str, &'a str>,
@@ -30,6 +31,7 @@ impl<'a> Lookup<'a> {
             })
             .collect();
         Self {
+            worker_panes: panes_with_role(&data.panes, "worker"),
             tabs: labels(&data.tabs, "tab_id"),
             panes: labels(&data.panes, "pane_id"),
             spaces,

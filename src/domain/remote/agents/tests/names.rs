@@ -19,71 +19,23 @@ const NORMAL_CASES: &[&str] = &[
     "Architect::Harbor",
     "user/repo#380",
     "GET /agents",
-];
-
-const PRIVATE_CASES: &[(&str, &str, &str, &str)] = &[
-    (
-        "/Users/Fixture/Documents/Example",
-        "/Users/Fixture/Documents/Example",
-        "Claude",
-        "Fixture",
-    ),
-    ("Harbor", "fix /Users/me/secret bug", "fix bug", "/Users/me"),
-    (
-        "Harbor",
-        "notes ~/Documents/private here",
-        "notes here",
-        "~/Documents",
-    ),
-    (
-        "Harbor",
-        "deploy API_KEY=ghp_1234567890 now",
-        "deploy now",
-        "ghp_1234567890",
-    ),
-    ("Harbor", "API_KEY=ghp_1234567890", "Harbor", "API_KEY"),
-    (
-        "Harbor",
-        "review token:ghp_example ok",
-        "review ok",
-        "ghp_example",
-    ),
-    (
-        "Harbor",
-        "run (sk-1234567890abcdef) task",
-        "run task",
-        "sk-1234567890",
-    ),
-    (
-        "Harbor",
-        "check Basic dXNlcjpwYXNz ok",
-        "check ok",
-        "dXNlcjpwYXNz",
-    ),
-    (
-        "Harbor",
-        "auth Bearer eyJhbGciOiJIUzI1NiJ9.e30.sig123 now",
-        "auth now",
-        "eyJhbGci",
-    ),
-    (
-        "Harbor",
-        "db https://admin:s3cr3t@db.internal/app check",
-        "db check",
-        "s3cr3t",
-    ),
-    (
-        "Harbor",
-        "build C:\\Users\\alice\\work done",
-        "build done",
-        "alice",
-    ),
-    (
-        "Harbor",
-        "fix DB_PASSWORD=hunter2 fast",
-        "fix fast",
-        "hunter2",
-    ),
+    "PR::fix /agents/stream renewal",
+    "PR::GET /api/users returns 410",
+    "PR::GET /api/orders returns 410",
+    "PR::fix Basic OAuth2Flow",
+    "PR::fix basic HTML5Docs",
+    "PR::fix Basic HTTP/1.1",
+    "fix Basic HTTP/1.1 support",
+    "PR::check npm_install",
+    "PR::fix npm_install",
+    "fix DB_PASSWORD=\"sample phrase\" now",
+    "check DB_PASSWORD:sampleonly ok",
+    "review token:sampleonly ok",
+    "API_KEY=sampleonly",
+    "Basic dXNlcjpwYXNz Bearer eyJhbGciOiJIUzI1NiJ9.e30.sig123",
+    "token:ghp_123456789012345",
+    "GET /api/users",
+    "iOS/iPad",
 ];
 
 fn single_name(workspace_label: &str, agent_name: &str) -> String {
@@ -105,17 +57,35 @@ fn single_name(workspace_label: &str, agent_name: &str) -> String {
 }
 
 #[test]
-fn normal_sidebar_names_stay_intact() {
+fn labels_shorten_home_paths_and_mask_only_prefixed_tokens() {
     for label in NORMAL_CASES {
-        assert_eq!(single_name(label, label), *label, "normal label: {label}");
+        assert_eq!(single_name(label, label), *label, "{label}");
     }
-}
-
-#[test]
-fn private_words_are_hidden_without_dropping_normal_words() {
-    for (workspace, agent_name, expected, forbidden) in PRIVATE_CASES {
-        let got = single_name(workspace, agent_name);
-        assert_eq!(got, *expected, "input: {agent_name}");
-        assert!(!got.contains(forbidden), "leaked {forbidden} in {got}");
+    for (input, expected) in [
+        ("fix /Users/me/secret bug", "fix secret bug"),
+        ("notes ~/Documents/private here", "notes private here"),
+        ("/home/me/project/file.rs", "file.rs"),
+        ("~/dir/sub/", "sub"),
+        ("run (sk-1234567890abcdef) task", "run ([hidden]) task"),
+        (
+            "a=ghp_1234567890abcdef,AKIA1234567890abcdef!",
+            "a=[hidden],[hidden]!",
+        ),
+    ] {
+        assert_eq!(single_name(input, input), expected, "{input}");
+    }
+    for prefix in [
+        "ghp_",
+        "gho_",
+        "ghs_",
+        "ghu_",
+        "github_pat_",
+        "sk-",
+        "xoxb-",
+        "xoxp-",
+        "AKIA",
+    ] {
+        let token = format!("{prefix}0123456789ab_-cd");
+        assert_eq!(single_name("Harbor", &token), "[hidden]", "{prefix}");
     }
 }

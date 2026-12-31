@@ -171,7 +171,7 @@ fn projects_all_stuck_reasons_with_safe_names() {
     let (fmt, empty) = (NameFormat::default(), HashSet::new());
     let snap = project(&empty_inputs(&[], &stuck, &empty, &fmt));
     assert_eq!(snap.stuck.len(), 4);
-    assert!(!snap.stuck[0].title.contains("/Users/owner"));
+    assert_eq!(snap.stuck[0].title, "work");
 }
 
 #[test]
@@ -185,14 +185,13 @@ fn titles_keep_conditions_and_filter_private_words() {
     let (fmt, empty) = (NameFormat::default(), HashSet::new());
     let snap = project(&empty_inputs(&rows, &[], &empty, &fmt));
     let item = &snap.questions[0];
-    assert!(item.title.starts_with("Ship SYNTH_ENV=demo"));
+    assert!(item.title.starts_with("Ship SYNTH_ENV=demo project"));
     assert!(item.title.ends_with("after QA"));
     assert!(!item.title.contains("/Users/demo"));
     assert_eq!(item.owner, "O�wner");
     let TodoKind::Question { choices, .. } = &item.kind else {
         panic!()
     };
-    assert!(choices[0].starts_with("Now"));
-    assert!(!choices[0].contains("ghp_"));
+    assert_eq!(choices[0], "Now [hidden]");
     assert_eq!(choices[1], "Later");
 }

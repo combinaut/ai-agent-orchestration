@@ -106,7 +106,8 @@ if (activeRoot && screenName) {
     const selQuery = todoRoot ? ".card.sel[data-id]" : ".row[data-id]";
     let selectedId = activeRoot.querySelector(".on[data-id]")?.dataset.id || null;
 
-    function syncBanner(root) {
+    function syncStatus() {
+        const root = activeRoot;
         const banners = root.querySelectorAll("p.banner");
         const alertBanner = banners.length > 0;
         if (dBanner) {
@@ -114,17 +115,15 @@ if (activeRoot && screenName) {
             dBanner.replaceChildren(...nodes.map((node) => node.cloneNode(true)));
         }
         if (dMeta) dMeta.classList.toggle("stale", Boolean(alertBanner));
-        return alertBanner;
+        const stamp = root.querySelector("header time[datetime]");
+        if (dTime) dTime.replaceChildren(...(stamp ? [stamp.cloneNode(true)] : []));
     }
 
     function syncAgentDetail(row) {
         if (!dTop || !dMeta) return;
-        const stamp = agentsRoot.querySelector("header time[datetime]");
-        const alertBanner = syncBanner(agentsRoot);
-        if (dTime) dTime.replaceChildren(...(stamp ? [stamp.cloneNode(true)] : []));
         if (!row) {
             dTop.className = "top b14";
-            dName.textContent = alertBanner ? "Herdr unavailable" : "No agents running";
+            dName.textContent = agentsRoot.querySelector(".card h2")?.textContent || "Herdr unavailable";
             dRole.textContent = "";
             dMeta.hidden = true;
             return;
@@ -153,7 +152,6 @@ if (activeRoot && screenName) {
     function syncTodoDetail(card) {
         if (!dTop || !dMeta) return;
         const stamp = todoRoot.querySelector("header time[datetime]");
-        syncBanner(todoRoot);
         if (!card) {
             dTop.className = "top b14";
             dName.textContent = todoRoot.querySelector(".empty-title")?.textContent || "Select an item";
@@ -223,6 +221,7 @@ if (activeRoot && screenName) {
         formatTimes(root);
         const match = (selectedId && root.querySelector(`[data-id="${CSS.escape(selectedId)}"]`))
             || root.querySelector(selQuery);
+        syncStatus();
         selectItem(match);
     }
 
@@ -306,10 +305,6 @@ if (activeRoot && screenName) {
         const base = reason || (outcome === "ok"
             ? "Live updates are running in another tab on this device."
             : "Live updates paused.");
-        if (document.visibilityState === "hidden") {
-            markReconnecting(base, false);
-            return;
-        }
         if (retries >= RETRY_DELAYS.length) {
             markReconnecting(`${base} Could not reconnect after ${RETRY_DELAYS.length} retries.`, true);
             return;
@@ -322,7 +317,7 @@ if (activeRoot && screenName) {
     }
 
     function openStream() {
-        if (es && es.readyState !== EventSource.CLOSED) return;
+        if (document.visibilityState === "hidden" || es) return;
         closeStream();
         markReconnecting("Reconnecting…", false);
         const source = new EventSource(`/stream?screen=${screenName}`);
@@ -356,7 +351,8 @@ if (activeRoot && screenName) {
     window.addEventListener("pagehide", closeStream);
     window.addEventListener("pageshow", (e) => { if (e.persisted && !es) { retries = 0; openStream(); } });
     document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && !es && retryTimer === null && !probeCtrl) {
+        if (document.visibilityState === "hidden") closeStream();
+        else if (!es && retryTimer === null && !probeCtrl) {
             retries = 0;
             openStream();
         }

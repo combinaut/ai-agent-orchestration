@@ -49,7 +49,7 @@ fn pinned_worker_cannot_displace_coordinator() {
             {"workspace_id": "w-coord", "pane_id": "p-coord", "tokens": {"role": "coordinator"}}
         ],
         "agents": [
-            {"workspace_id": "w-coord", "pane_id": "p-worker", "name": "helper", "agent": "codex", "agent_status": "working", "tokens": {"role": "worker"}},
+            {"workspace_id": "w-coord", "pane_id": "p-worker", "name": "helper", "agent": "codex", "agent_status": "working", "tokens": {}},
             {"workspace_id": "w-coord", "pane_id": "p-coord", "name": "Coordinator", "agent": "claude", "agent_status": "working", "tokens": {"role": "coordinator"}}
         ]
     }));
@@ -71,7 +71,7 @@ fn pinned_worker_cannot_displace_coordinator() {
 }
 
 #[test]
-fn paths_and_private_text_stay_out_of_remote_labels() {
+fn remote_labels_keep_basenames_and_surrounding_text() {
     let data = snapshot_of(json!({
         "workspaces": [
             {"workspace_id": "w1", "label": "/Users/Fixture/Documents/Example"},
@@ -83,16 +83,16 @@ fn paths_and_private_text_stay_out_of_remote_labels() {
         "agents": [
             {"workspace_id": "w1", "pane_id": "p1", "name": "/Users/Fixture/Documents/Example", "agent": "claude", "agent_status": "working", "tokens": {}},
             {"workspace_id": "w2", "pane_id": "p2", "name": "tide-fix", "terminal_title": "/Users/me/secret", "agent": "codex", "agent_status": "working", "tokens": {}},
-            {"workspace_id": "w3", "pane_id": "p3", "name": "API_KEY=ghp_1234567890", "agent": "claude", "agent_status": "working", "tokens": {}},
+            {"workspace_id": "w3", "pane_id": "p3", "name": "API_KEY=ghp_1234567890abcdef", "agent": "claude", "agent_status": "working", "tokens": {}},
             {"workspace_id": "w4", "pane_id": "p4", "name": "A&B <row>", "agent": "claude", "agent_status": "working", "tokens": {}}
         ]
     }));
     let groups = Groups::resolve(&data, Groups::default());
     let snap = project(&data, &groups, &HashMap::new(), &HashSet::new(), 100, false);
-    assert_eq!(snap.others[0].name, "Claude");
+    assert_eq!(snap.others[0].name, "Example");
     assert!(!snap.others[0].name.contains("Fixture"));
-    assert_eq!(snap.others[1].name, "tide-fix");
-    assert_eq!(snap.others[2].name, "Harbor");
+    assert_eq!(snap.others[1].name, "secret");
+    assert_eq!(snap.others[2].name, "API_KEY=[hidden]");
     assert_eq!(snap.others[3].name, "A&B <row>");
 }
 
@@ -129,4 +129,19 @@ fn tagged_coordinator_wins_over_earlier_roleless_name_match() {
     let s2 = project(&no_tagged, &g2, &models, &HashSet::new(), 100, false);
     assert!(s2.coordinator.is_none());
     assert_eq!(s2.others.len(), 1);
+    assert_eq!(s2.others[0].role, Role::Worker);
+}
+
+#[test]
+fn projected_model_and_family_are_capped_in_characters() {
+    let mut data = sample_snapshot();
+    data.agents[3]["agent"] = json!("界".repeat(60));
+    let models = HashMap::from([("p3".into(), "界".repeat(60))]);
+    let groups = Groups::resolve(&data, Groups::default());
+    let snap = project(&data, &groups, &models, &HashSet::new(), 100, false);
+    assert_eq!(snap.others[0].model_text(), format!("{}…", "界".repeat(47)));
+    assert_eq!(
+        snap.others[0].family.label(),
+        format!("{}…", "界".repeat(23))
+    );
 }

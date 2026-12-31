@@ -158,10 +158,16 @@ fn latest_wakes_promptly_when_in_flight_poll_is_unchanged() {
             Arc::new(|| 1000),
         );
         let mut lease = hub.subscribe(device(1)).unwrap();
-        lease.updates.changed().await.unwrap();
-        let _ = lease.updates.borrow_and_update();
+        let first = tokio::time::timeout(
+            Duration::from_secs(2),
+            lease.updates.wait_for(|p| p.snapshot.rev > 0),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(first.snapshot.rev, 1);
+        drop(first);
         entered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-        tokio::time::sleep(Duration::from_millis(50)).await;
         let started = Instant::now();
         let waiter_hub = hub.clone();
         let waiter = tokio::spawn(async move { waiter_hub.latest().await });

@@ -60,7 +60,7 @@ impl<'a> Collector<'a> {
     ) {
         let owner = inputs.groups.owner(text(agent, "workspace_id"));
         let is_group = inputs.groups.order.iter().any(|o| o == owner);
-        let role = role_for(agent, owner, is_coord);
+        let role = role_for(agent, owner, is_coord, lookup);
         let band = band_for(inputs.groups, owner, is_coord, is_group);
         let id = stable_id(agent, seen);
         let row = make_row(id, agent, lookup, inputs, role, band);
@@ -89,8 +89,7 @@ pub(super) fn build(inputs: &Inputs<'_>) -> AgentsSnapshot {
     let omitted = ordered.len().saturating_sub(MAX_AGENTS);
     let capped = &ordered[..ordered.len().min(MAX_AGENTS)];
     let coord_panes = panes_with_role(&inputs.data.panes, "coordinator");
-    let worker_panes = panes_with_role(&inputs.data.panes, "worker");
-    let coord_idx = coordinator_index(capped, &coord_panes, &worker_panes);
+    let coord_idx = coordinator_index(capped, &coord_panes, &lookup.worker_panes);
     let (mut collector, mut seen) = (Collector::default(), HashMap::new());
     for (idx, agent) in capped.iter().copied().enumerate() {
         collector.add(agent, coord_idx == Some(idx), &lookup, inputs, &mut seen);
@@ -132,10 +131,13 @@ fn stable_id(agent: &Value, seen: &mut HashMap<String, usize>) -> String {
     format!("a{num:016x}")
 }
 
-fn role_for(agent: &Value, owner: &str, is_coord: bool) -> Role {
+fn role_for(agent: &Value, owner: &str, is_coord: bool, lookup: &Lookup<'_>) -> Role {
     if is_coord {
         Role::Coordinator
-    } else if is_worker(agent, owner) {
+    } else if is_worker(agent, owner)
+        || (text(&agent["tokens"], "role").is_empty()
+            && lookup.worker_panes.contains(text(agent, "pane_id")))
+    {
         Role::Worker
     } else {
         Role::Architect
