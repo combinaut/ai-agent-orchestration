@@ -5,12 +5,6 @@ import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoKind } from "#app/types/TodoKind.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 
-const KINDS = {
-  Merge: { label: "Merge to approve", sign: "okay" },
-  Question: { label: "Question", sign: "asks" },
-  Stuck: { label: "Stuck agent" },
-} as const satisfies Record<TodoKind["kind"], { label: string; sign?: Sign }>;
-
 const REASONS = {
   Waiting: "Waiting",
   Blocked: "Blocked",
@@ -31,12 +25,7 @@ const TIMED = new Set<StuckReason["kind"]>(["Waiting", "ArchitectIdle"]);
 const HOUR = 60;
 const DAY = 24 * HOUR;
 
-export const labelOf = (item: TodoItem) => KINDS[item.kind.kind].label;
-
 export const stuckSign = (reason: StuckReason) => STUCK_SIGNS[reason.kind];
-
-export const signOf = (item: TodoItem) =>
-  item.kind.kind === "Stuck" ? stuckSign(item.kind.data.reason) : KINDS[item.kind.kind].sign;
 
 function age(minutes: number): string {
   if (minutes < 1) {
@@ -56,45 +45,53 @@ export function stuckText(reason: StuckReason, minutes: number | null): string {
   return minutes !== null && TIMED.has(reason.kind) ? `${label} ${age(minutes)}` : label;
 }
 
-/** The short facts below the owner of a row. */
-export function hintsOf({ kind, reminder_due }: TodoItem): string[] {
-  const hints = reminder_due ? ["Reminder due"] : [];
+const ASKS = {
+  Merge: "wants to merge",
+  Question: "asks",
+  Stuck: "is stuck",
+} as const satisfies Record<TodoKind["kind"], string>;
 
-  if (kind.kind === "Merge") {
-    return [...hints, kind.data.pr_label];
-  }
+export const fromText = ({ kind, owner }: TodoItem) => `${owner} ${ASKS[kind.kind]}`;
 
-  if (kind.kind === "Stuck") {
-    return [...hints, stuckText(kind.data.reason, kind.data.minutes)];
-  }
-
-  return [...hints, ...answerHints(kind.data)];
-}
-
-type Question = Extract<TodoKind, { kind: "Question" }>["data"];
-
-function answerHints({ choices, in_pane, queued }: Question): string[] {
-  const count = choices.length === 1 ? "1 choice" : `${choices.length} choices`;
-
+/** The short facts behind the name of who asks. Only a row says here that the answer is queued. */
+export function noteOf({ kind, reminder_due }: TodoItem, inRow = false): string[] {
   return [
-    ...(choices.length > 0 ? [count] : []),
-    ...(in_pane ? ["Answer in pane on Mac"] : []),
-    ...(queued ? ["Answer queued on Mac"] : []),
+    ...(kind.kind === "Stuck" ? [stuckText(kind.data.reason, kind.data.minutes)] : []),
+    ...(inRow && kind.kind === "Question" && kind.data.queued ? ["Answer queued"] : []),
+    ...(reminder_due ? ["Reminder due"] : []),
   ];
 }
 
-export const sectionsOf = ({ merges, questions, stuck }: TodoSnapshot) =>
-  [
-    { title: "Merges to approve", items: merges },
-    { title: "Questions", items: questions },
-    { title: "Stuck agents", items: stuck },
-  ].filter(({ items }) => items.length > 0);
+/** Where the item is settled. */
+export function macText({ kind }: TodoItem): string {
+  if (kind.kind === "Merge") {
+    return "Approve on your Mac";
+  }
+
+  if (kind.kind === "Stuck") {
+    return "Look at it on your Mac";
+  }
+
+  if (kind.data.queued) {
+    return "Answer queued on Mac";
+  }
+
+  return kind.data.in_pane ? "Answer in pane on Mac" : "Answer on your Mac";
+}
 
 export const itemsOf = ({ merges, questions, stuck }: TodoSnapshot) => [
   ...merges,
   ...questions,
   ...stuck,
 ];
+
+/** The first reminder that is due comes first, then the order of the Mac. */
+export function orderedOf(list: TodoSnapshot): TodoItem[] {
+  const items = itemsOf(list);
+  const due = items.find(({ reminder_due }) => reminder_due);
+
+  return due ? [due, ...items.filter((item) => item !== due)] : items;
+}
 
 /** Snoozed items are not counted. */
 export const openCount = (list: TodoSnapshot) => itemsOf(list).length + list.omitted;

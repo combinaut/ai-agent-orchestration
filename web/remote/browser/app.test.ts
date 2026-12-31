@@ -68,6 +68,7 @@ async function checkFrameDetails(page: Page, { look, width }: Setting) {
   }
 
   if (width >= 700) {
+    await page.getByRole("button", { name: /Keep the theme/ }).click();
     assert.ok((await pickedRowGap(page)) <= 2);
     const gap = await githubLineGap(page);
     assert.ok(gap >= 0 && gap <= 4, `GitHub label gap: ${gap}`);
@@ -107,7 +108,7 @@ interface ScreenCheck {
 }
 
 const SCREENS: ScreenCheck[] = [
-  { ready: "Merges to approve", row: /date picker/, detail: "First free day" },
+  { ready: "snoozed on Mac", row: /date picker/, detail: "First free day" },
   {
     tab: "Agents",
     push: true,
@@ -139,7 +140,7 @@ const SCREENS: ScreenCheck[] = [
 ];
 
 async function visitAllScreens(page: Page, setting: Setting) {
-  await page.getByText("Merges to approve").waitFor();
+  await page.getByText("snoozed on Mac").waitFor();
   assert.equal(await page.locator("nav button").count(), setting.width < 700 ? 4 : 5);
   assert.deepEqual(await hiddenTabs(page), []);
   await checkFrameDetails(page, setting);
@@ -151,7 +152,7 @@ async function visitAllScreens(page: Page, setting: Setting) {
 }
 
 async function visitLargeText(page: Page) {
-  await page.getByText("Merges to approve").waitFor();
+  await page.getByText("snoozed on Mac").waitFor();
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
@@ -162,6 +163,13 @@ async function visitLargeText(page: Page) {
   await last.scrollIntoViewIfNeeded();
   const [text, tabs] = [await last.boundingBox(), await page.locator("nav").boundingBox()];
   assert.ok(text && tabs && text.y + text.height <= tabs.y);
+}
+
+async function visitCalm(page: Page) {
+  await page.getByText("All answered").waitFor();
+  await checkLook(page, false);
+  await page.getByRole("button", { name: /harbor/i }).click();
+  await page.locator(".kit-push-open").getByRole("heading", { name: "Harbor" }).waitFor();
 }
 
 async function visitSignIn(page: Page, { colorScheme }: Setting) {
@@ -192,7 +200,7 @@ const RETURNS: Return[] = [
     name: "a confirmed session",
     answer: (route) => route.continue(),
     stays: true,
-    shows: "Merges to approve",
+    shows: "snoozed on Mac",
     rows: true,
   },
   {
@@ -273,7 +281,7 @@ function testReturns(look: Setting["look"], browser: () => Browser) {
 
 const ADDRESSES = [
   { address: "/pair", signedIn: false, shows: "Pairing code", opens: "/pair" },
-  { address: "/pair", signedIn: true, shows: "Merges to approve", opens: "/todo" },
+  { address: "/pair", signedIn: true, shows: "snoozed on Mac", opens: "/todo" },
   { address: "/agents", signedIn: true, shows: "Architects and their workers", opens: "/agents" },
   { address: "/machine", signedIn: true, shows: "Background watchers", opens: "/machine" },
   { address: "/safety", signedIn: true, shows: "Remote app is on", opens: "/safety" },
@@ -312,6 +320,11 @@ for (const look of ["ios", "android"] as const) {
 
     testReturns(look, () => browser);
     testAddresses(look, () => browser);
+
+    test("an empty list names who works and opens the page of that agent", async () => {
+      const setting = { look, width: 390, colorScheme: "light", signedIn: true } as const;
+      assert.deepEqual(await onPhone(browser, { ...setting, mode: "calm" }, visitCalm), []);
+    });
 
     for (const width of WIDTHS) {
       test(`text at double size, ${width} px`, async () => {

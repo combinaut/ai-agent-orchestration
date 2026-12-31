@@ -5,9 +5,9 @@ import { kListItem } from "konsta/vue";
 
 defineProps<{
   title: string;
-  text: string;
+  text?: string;
   after?: string;
-  sign: Sign;
+  sign?: Sign;
   selected?: boolean;
   stale?: boolean;
 }>();
@@ -21,7 +21,6 @@ const emit = defineEmits<{ pick: [] }>();
     :link-props="{ type: 'button', 'aria-current': selected ? 'true' : undefined }"
     class="kit-row"
     :class="{ 'kit-stale': stale }"
-    :title="title"
     :text="text"
     :after="after"
     title-wrap-class="items-start!"
@@ -29,7 +28,11 @@ const emit = defineEmits<{ pick: [] }>();
     title-font-size-material="text-base"
     @click="emit('pick')"
   >
-    <template #media><kit-mark :sign="sign" /></template>
+    <template v-if="sign" #media><kit-mark :sign="sign" /></template>
+    <template #title>
+      <span class="line-clamp-2">{{ title }}</span>
+    </template>
+    <template v-if="$slots.text" #text><slot name="text" /></template>
     <template v-if="$slots.default" #footer><slot /></template>
   </k-list-item>
 </template>

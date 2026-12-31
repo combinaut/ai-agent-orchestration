@@ -98,6 +98,7 @@ onScopeDispose(() => dimEdges(false));
         </span>
       </button>
       <div ref="body" class="kit-sheet-body">
+        <slot name="above" />
         <h2 :id="id" ref="heading" tabindex="-1" class="kit-focus-target kit-sheet-title">
           {{ title }}
         </h2>

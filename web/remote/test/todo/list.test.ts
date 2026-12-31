@@ -15,19 +15,36 @@ const listOf = (list: TodoSnapshot, paused = false) =>
   mountInApp(() => h(TodoList, { list, paused }));
 const detailOf = (item: TodoItem, list = full) => mountInApp(() => h(TodoDetail, { list, item }));
 
-test("the list shows each section with its rows and the short facts", () => {
+test("the reminder that is due is the open card, the others are rows below it", () => {
   const list = listOf(full);
-  const rows = list.findAll("button").map((row) => row.text());
+  const card = list.find(".todo-card");
+  const rows = list.findAll(".k-list .kit-row").map((row) => row.text());
 
+  assert.match(card.text(), /Lantern asks · Reminder due.*5m.*date picker/s);
   assert.deepEqual(
-    list.findAll("h2").map((title) => title.text()),
-    ["Merges to approve", "Questions", "Stuck agents"],
+    card.findAll("ol li").map((choice) => choice.text()),
+    ["First free day", "Today"],
   );
+  assert.match(card.text(), /Answer queued on Mac$/);
+  assert.equal(rows.length, 2);
+  assert.match(rows[0] ?? "", /Keep the theme.*Harbor wants to merge/s);
+  assert.match(rows[1] ?? "", /dock-tests.*Meadow is stuck · Waiting 22m/s);
   assert.match(list.text(), /1 snoozed on Mac/);
   assert.doesNotMatch(list.text(), /need you|Updated/);
-  assert.match(rows[0] ?? "", /Harbor.*example\/shop#214/s);
-  assert.match(rows[1] ?? "", /5m.*Reminder due · 2 choices · Answer queued on Mac/s);
-  assert.match(rows[2] ?? "", /Meadow.*Waiting 22m/s);
+});
+
+test("without a reminder the card is the first merge", () => {
+  const card = listOf({ ...full, questions: [{ ...question, reminder_due: false }] }).find(
+    ".todo-card",
+  );
+
+  assert.match(card.text(), /Harbor wants to merge.*Approve on your Mac/s);
+});
+
+test("a row says that the answer is queued", () => {
+  const list = listOf({ ...full, questions: [{ ...question, reminder_due: false }] });
+
+  assert.match(list.find(".k-list").text(), /Lantern asks · Answer queued/);
 });
 
 const lost: TodoSnapshot = { ...empty, status: { kind: "Unavailable", data: { since_utc: 0 } } };

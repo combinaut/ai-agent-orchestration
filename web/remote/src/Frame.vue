@@ -38,9 +38,16 @@ import SafetyList from "#app/safety/SafetyList.vue";
 import { useSafety } from "#app/safety/useSafety.ts";
 import { detailTitle as safetyDetailTitle, itemsOf as safetyItemsOf } from "#app/safety/words.ts";
 import type { Session } from "#app/session/Session.ts";
+import { bandFor, prFor } from "#app/todo/links.ts";
 import TodoDetail from "#app/todo/TodoDetail.vue";
+import TodoFrom from "#app/todo/TodoFrom.vue";
 import TodoList from "#app/todo/TodoList.vue";
-import { emptyTitle as todoEmptyTitle, itemsOf, openCount } from "#app/todo/words.ts";
+import {
+  emptyTitle as todoEmptyTitle,
+  isStale as isTodoStale,
+  openCount,
+  orderedOf,
+} from "#app/todo/words.ts";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
 type View = TabName | "more";
@@ -156,7 +163,7 @@ watch(wide, (isWide) => {
   }
 });
 
-const todoPick = useSelection(() => (todo.value ? itemsOf(todo.value) : []));
+const todoPick = useSelection(() => (todo.value ? orderedOf(todo.value) : []));
 const agentPick = useSelection(() => (agents.value ? agentRowsOf(agents.value) : []));
 const prPick = useSelection(() => prs.value?.items ?? []);
 const machinePick = useSelection(() => (machine.value ? machineItemsOf(machine.value) : []));
@@ -200,6 +207,17 @@ const sheetTitle = computed(() => {
 
   return titles[active.value] ?? "";
 });
+
+/** The To do item in the sheet, or beside the list. */
+const openTodo = computed(() => (wide.value ? todoPick.pickedOrFirst.value : shownTodo.value));
+const openTodoBand = computed(() => openTodo.value && bandFor(openTodo.value, agents.value));
+const openTodoPr = computed(
+  () => openTodo.value && prFor(openTodo.value, prs.value, live.pauses.prs.value !== undefined),
+);
+const todoStale = computed(
+  () =>
+    live.pauses.todo.value !== undefined || (todo.value !== undefined && isTodoStale(todo.value)),
+);
 
 const pushOpened = computed(
   () => !wide.value && (active.value !== activeTab.value || pickedIn(pagePicks) !== undefined),
@@ -259,6 +277,11 @@ async function changeTab(next: View) {
   (pushOpened.value ? push.value : screen.value)?.comeIn();
 }
 
+async function openAgent(id: string) {
+  agentPick.pick(id);
+  await changeTab("agents");
+}
+
 /** A tap on the open tab closes its page, or goes to the top of its list. */
 async function pickTab(next: View) {
   if (next !== activeTab.value) {
@@ -275,6 +298,9 @@ async function pickTab(next: View) {
 <template>
   <div class="relative h-full overflow-clip" @click.capture="tap">
     <kit-sheet :opened="sheetOpened" :title="sheetTitle" @close="closeDetail">
+      <template v-if="active === 'todo' && shownTodo" #above>
+        <todo-from :item="shownTodo" :band="openTodoBand" :stale="todoStale" />
+      </template>
       <template #page>
         <kit-split :label="label" detail-label="Selected item" :pushed="pushOpened">
           <template #list>
@@ -314,9 +340,12 @@ async function pickTab(next: View) {
                 <todo-list
                   v-if="todo"
                   :list="todo"
+                  :agents="agents"
+                  :prs="prs"
                   :selected="wide ? todoPick.pickedOrFirst.value?.id : undefined"
                   :paused="pause !== undefined"
                   @pick="todoPick.pick"
+                  @agent="openAgent"
                 />
               </template>
               <template v-else-if="activeTab === 'agents'">
@@ -409,9 +438,13 @@ async function pickTab(next: View) {
                 'Select an item'
               "
             >
+              <template v-if="openTodo" #above>
+                <todo-from :item="openTodo" :band="openTodoBand" :stale="todoStale" />
+              </template>
               <todo-detail
                 :list="todo"
-                :item="todoPick.pickedOrFirst.value"
+                :item="openTodo"
+                :pr="openTodoPr"
                 :paused="pause !== undefined"
               />
             </kit-detail>
@@ -467,6 +500,7 @@ async function pickTab(next: View) {
         v-if="active === 'todo' && todo && shownTodo"
         :list="todo"
         :item="shownTodo"
+        :pr="openTodoPr"
         :paused="pause !== undefined"
       />
       <machine-detail

@@ -80,7 +80,7 @@ test("an open detail and its focus stay across a normal reconnect, marked as pau
   const { app, newest } = await openApp(replies, { wide: false, attachTo: document.body });
   newest().send("todo", full);
   await flushPromises();
-  await app.findAll(".kit-row button")[1]?.trigger("click");
+  await app.findAll(".kit-row button")[0]?.trigger("click");
   await flushPromises();
   const sheet = app.find("[role=dialog]");
   const focused = document.activeElement;
@@ -109,7 +109,7 @@ test("rows and an open detail go when the session time ends, also without a netw
   await vi.advanceTimersByTimeAsync(0);
   newest().send("todo", full);
   await vi.advanceTimersByTimeAsync(0);
-  await app.findAll(".kit-row button")[1]?.trigger("click");
+  await app.findAll(".kit-row button")[0]?.trigger("click");
 
   newest().fail();
   await vi.advanceTimersByTimeAsync(60_999);
@@ -301,7 +301,7 @@ test("the limit ends an open sheet without a dimmed page behind the sign-in", as
   await app.find("nav button").trigger("click");
   newest().send("todo", full);
   await flushPromises();
-  await app.findAll(".kit-row button")[1]?.trigger("click");
+  await app.findAll(".kit-row button")[0]?.trigger("click");
   await flushPromises();
   assert.equal(dimmed(), true);
 

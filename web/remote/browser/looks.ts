@@ -134,7 +134,7 @@ export const brightness = (page: Page) =>
       .filter(({ alpha }) => alpha > 200)
       .map(({ light }) => light);
     const titles = shown
-      .filter((p) => p.matches("h2"))
+      .filter((p) => p.matches("h2, .todo-title"))
       .map((p) => measure(getComputedStyle(p).color).light);
     return { backgrounds, titles };
   });

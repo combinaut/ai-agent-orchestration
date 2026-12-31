@@ -42,6 +42,11 @@ export function gateText(gate: PrGate, fresh: boolean): string {
   return parts.length > 0 ? parts.join(" · ") : "—";
 }
 
+export const gatesOf = ({ gate }: PrItem): string[] => [
+  ...(gate.review ? ["Reviewed"] : []),
+  ...(gate.defense ? ["Defended"] : []),
+];
+
 export const refOf = ({ repo, number }: PrItem) => `${repo}#${number}`;
 
 export const subtitleOf = (item: PrItem) =>

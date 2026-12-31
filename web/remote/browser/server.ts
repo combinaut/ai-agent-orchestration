@@ -2,12 +2,12 @@ import { empty as emptyAgents, full as fullAgents } from "#test/agents/sample.ts
 import { empty as emptyMachine, full as fullMachine } from "#test/machine/sample.ts";
 import { empty as emptyPrs, full as fullPrs } from "#test/prs/sample.ts";
 import { full as fullSafety } from "#test/safety/sample.ts";
-import { full as fullTodo } from "#test/todo/sample.ts";
+import { empty as emptyTodo, full as fullTodo } from "#test/todo/sample.ts";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 
-export type DataMode = "full" | "failed" | "long";
+export type DataMode = "full" | "failed" | "long" | "calm";
 
 export const LONG_TITLE = "Keep every word of this title ".repeat(6).slice(0, 160);
 const long = (letters: number) => "w".repeat(letters);
@@ -101,7 +101,7 @@ function snapshots(now: number, mode: DataMode) {
   );
 
   return {
-    todo: { ...fullTodo, captured_utc: now },
+    todo: { ...(mode === "calm" ? emptyTodo : fullTodo), captured_utc: now },
     agents: { ...fullAgents, captured_utc: now },
     prs: { ...fullPrs, captured_utc: now },
     machine: { ...fullMachine, captured_utc: now, usage },

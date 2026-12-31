@@ -34,7 +34,7 @@ function countActivity(page: Page) {
 
 /** Opening the page is use, so the pause after that report has to pass first. */
 async function afterOpening(page: Page, posts: () => number) {
-  await page.getByText("Merges to approve").waitFor();
+  await page.getByText("snoozed on Mac").waitFor();
   await skip(page, 61_000);
 
   return posts();
@@ -43,7 +43,7 @@ async function afterOpening(page: Page, posts: () => number) {
 const TOUCHES = [
   { part: "a tab", before: [], name: "Agents", shows: "Architects and their workers" },
   { part: "a row", before: [], name: /date picker/, shows: "First free day" },
-  { part: "Close", before: [/date picker/], name: "Close", shows: "Merges to approve" },
+  { part: "Close", before: [/date picker/], name: "Close", shows: "snoozed on Mac" },
   { part: "Sign out", before: [/^More/, /^Safety/], name: "Sign out", shows: "Remote app is on" },
 ];
 
@@ -104,7 +104,7 @@ const large = (page: Page) =>
 const PUSH_SCREENS = new Set(["Agents", "PRs"]);
 
 async function readLongDetails(page: Page) {
-  await page.getByText("Merges to approve").waitFor();
+  await page.getByText("snoozed on Mac").waitFor();
   await large(page);
   const sheet = page.getByRole("dialog");
 
@@ -143,7 +143,7 @@ async function findsNoCut(page: Page, tab: string) {
 }
 
 async function visitNarrow(page: Page) {
-  await page.getByText("Merges to approve").waitFor();
+  await page.getByText("snoozed on Mac").waitFor();
   assert.match(await page.locator("nav button").first().innerText(), /99\+/);
   assert.deepEqual(await hiddenTabs(page), []);
 
@@ -166,7 +166,7 @@ async function loseFiles(page: Page) {
 
 async function openWithoutMotion(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByText("Merges to approve").waitFor();
+  await page.getByText("snoozed on Mac").waitFor();
   const times = await page
     .locator("[role=dialog] > *, .kit-push")
     .evaluateAll((parts) => parts.map((part) => getComputedStyle(part).transitionDuration));
@@ -175,7 +175,7 @@ async function openWithoutMotion(page: Page) {
 
 async function visitWithNotch(page: Page) {
   await page.setViewportSize({ width: 844, height: 390 });
-  await page.getByText("Merges to approve").waitFor();
+  await page.getByText("snoozed on Mac").waitFor();
   await page.locator(".kit-push").waitFor({ state: "detached" });
   await page.locator(".safe-areas").evaluateAll((parts) => {
     for (const part of parts) {
@@ -197,7 +197,7 @@ async function visitWithNotch(page: Page) {
 }
 
 async function readActiveTab(page: Page, look: Setting["look"]) {
-  await page.getByText("Merges to approve").waitFor();
+  await page.getByText("snoozed on Mac").waitFor();
   const word = page.locator("nav").getByText("To do", { exact: true });
   const contrast = await drawnContrast(
     page,

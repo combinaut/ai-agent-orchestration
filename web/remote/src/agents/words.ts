@@ -53,6 +53,8 @@ export const bandOf = ({ band }: AgentRow) => Math.min(Math.max(0, band), 15);
 
 export const stateOf = (state: AgentState) => STATES[state.kind];
 
+export const isWorking = ({ state }: AgentRow) => state.kind === "Working";
+
 export function familyOf(family: AiFamily): { label: string; tone: string; shape: FamilyShape } {
   if (family.kind === "Other") {
     return { label: family.data, tone: "ai-other", shape: "other" };

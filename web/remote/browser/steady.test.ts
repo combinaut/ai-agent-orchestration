@@ -26,14 +26,13 @@ async function doubleTap(page: Page, part: Locator) {
 /** Scrolls the list until a row lies at the height `y`. */
 async function putRowAt(page: Page, y: number) {
   await page.locator("main .kit-under .k-page").evaluate((list, height) => {
-    const rows = [...list.querySelectorAll(".kit-row button")];
-    const row = rows.find((one) => one.getBoundingClientRect().top > height);
-    const box = row?.getBoundingClientRect();
-    list.scrollBy(0, box ? box.top + box.height / 2 - height : 0);
+    const boxes = [...list.querySelectorAll(".kit-row")].map((row) => row.getBoundingClientRect());
+    const box = boxes.find(({ bottom }) => bottom > height);
+    list.scrollBy(0, box && box.top >= height ? box.top + box.height / 2 - height : 0);
   }, y);
   const hit = await page.evaluate(
     (at) =>
-      [...document.querySelectorAll("main .kit-under .kit-row button")].some((row) => {
+      [...document.querySelectorAll("main .kit-under .kit-row")].some((row) => {
         const { top, bottom } = row.getBoundingClientRect();
         return top < at && bottom > at;
       }),
@@ -346,7 +345,7 @@ for (const look of ["ios", "android"] as const) {
     function check(name: string, visit: (page: Page) => Promise<void>) {
       test(name, async () => {
         const faults = await onPhone(browser, setting, async (page) => {
-          await page.getByText("Merges to approve").waitFor();
+          await page.getByText("snoozed on Mac").waitFor();
           await visit(page);
         });
         assert.deepEqual(faults, []);
