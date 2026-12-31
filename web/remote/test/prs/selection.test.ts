@@ -71,6 +71,6 @@ test("a closed page keeps its content until it has slid out, then holds none", a
   assert.notEqual(page.push().attributes("inert"), undefined);
   assert.match(page.push().text(), /PRs.*example\/shop#214.*lint, unit-tests/s);
 
-  await vi.advanceTimersByTimeAsync(450);
+  await vi.advanceTimersByTimeAsync(700);
   assert.doesNotMatch(page.push().text(), /example|lint/);
 });

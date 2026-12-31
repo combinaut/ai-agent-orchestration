@@ -7,6 +7,9 @@ import { defineComponent, h } from "vue";
 
 enableAutoUnmount(afterEach);
 
+/** A finger that holds still has no speed. */
+const holdStill = () => new Promise((resolve) => setTimeout(resolve, 120));
+
 function host(opened = false) {
   const Wrapper = defineComponent({
     props: { opened: Boolean, row: { type: Boolean, default: true } },
@@ -53,7 +56,7 @@ test("focus moves into the pushed page heading and back to the row button", asyn
   assert.notEqual(view.find(".kit-push").attributes("inert"), undefined);
 });
 
-test("back button, Escape, and left-edge swipe close the pushed page", async () => {
+test("back button, Escape, and a swipe from anywhere close the pushed page", async () => {
   const view = host(true);
   const push = view.find(".kit-push");
 
@@ -64,23 +67,24 @@ test("back button, Escape, and left-edge swipe close the pushed page", async () 
   await push.trigger("pointerdown", { isPrimary: true, clientX: 150, clientY: 100 });
   await push.trigger("pointermove", { isPrimary: true, clientX: 280, clientY: 100 });
   await push.trigger("pointerup", { isPrimary: true, clientX: 280, clientY: 100 });
-  assert.equal(view.emitted("close")?.length, 2);
+  assert.equal(view.emitted("close")?.length, 3);
 
   await push.trigger("pointerdown", { isPrimary: true, clientX: 12, clientY: 100 });
   await push.trigger("pointermove", { isPrimary: true, clientX: 50, clientY: 100 });
+  await holdStill();
   await push.trigger("pointerup", { isPrimary: true, clientX: 50, clientY: 100 });
-  assert.equal(view.emitted("close")?.length, 2);
+  assert.equal(view.emitted("close")?.length, 3);
 
   await push.trigger("pointerdown", { isPrimary: true, clientX: 12, clientY: 100 });
   await push.trigger("pointermove", { isPrimary: true, clientX: 12, clientY: 140 });
   await push.trigger("pointermove", { isPrimary: true, clientX: 120, clientY: 140 });
   await push.trigger("pointerup", { isPrimary: true, clientX: 120, clientY: 140 });
-  assert.equal(view.emitted("close")?.length, 2);
+  assert.equal(view.emitted("close")?.length, 3);
 
   await push.trigger("pointerdown", { isPrimary: true, clientX: 12, clientY: 100 });
   await push.trigger("pointermove", { isPrimary: true, clientX: 120, clientY: 105 });
   await push.trigger("pointerup", { isPrimary: true, clientX: 120, clientY: 105 });
-  assert.equal(view.emitted("close")?.length, 3);
+  assert.equal(view.emitted("close")?.length, 4);
 });
 
 test("focus goes to the list when the row is gone", async () => {

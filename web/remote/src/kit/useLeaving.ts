@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, shallowRef, watch } from "vue";
 
-/** Longer than the slide of the page (320 ms) and of the sheet (400 ms). */
-const LEAVE_MS = 450;
+/** Longer than the slide of a page or a sheet. */
+const LEAVE_MS = 700;
 
 /** Keeps the last item while its page or sheet slides out. */
 export function useLeaving<Item>(current: () => Item | undefined) {

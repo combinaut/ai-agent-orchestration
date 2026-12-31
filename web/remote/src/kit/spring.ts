@@ -4,6 +4,8 @@ interface Move {
   axis: Axis;
   /** Where the part comes to rest, in px. */
   to: number;
+  /** Where it starts, in px: without it, where it stands now. */
+  from?: number;
   /** Speed of the finger in px per ms. */
   speed?: number;
   /** Seconds of one swing. */
@@ -15,7 +17,7 @@ interface Move {
 const STEPS = 44;
 const STILL = 0.0012;
 const LONGEST_S = 1.6;
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const isCalm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const running = new WeakMap<Element, Animation>();
 const place = (axis: Axis, px: number) => `translate${axis.toUpperCase()}(${px}px)`;
 
@@ -46,11 +48,17 @@ export function curve(response: number, damping: number, startSpeed: number) {
 }
 
 /** Where a part stands on the screen, also in the middle of a movement. */
-function placeOf(part: Element, axis: Axis) {
+export function placeOf(part: Element, axis: Axis) {
   const { transform } = getComputedStyle(part);
   const numbers = /^matrix\((.+)\)$/.exec(transform)?.[1]?.split(",").map(Number);
 
   return numbers?.[axis === "x" ? 4 : 5] ?? 0;
+}
+
+/** One movement at a time for each part. */
+export function play(part: Element, way: Keyframe[], timing: KeyframeAnimationOptions) {
+  running.get(part)?.cancel();
+  running.set(part, part.animate(way, timing));
 }
 
 /** Puts a part under the finger. */
@@ -59,18 +67,37 @@ export function put(part: HTMLElement, axis: Axis, px: number) {
   part.style.transform = place(axis, px);
 }
 
-/** Moves a part from where it is now. */
+export const opacityOf = (part: Element) => Number(getComputedStyle(part).opacity);
+
+/** Sets how strong a part shows under the finger. */
+export function dim(part: HTMLElement, opacity: number) {
+  running.get(part)?.cancel();
+  part.style.opacity = String(opacity);
+}
+
+/** Fades from an opacity to the one that the CSS gives. */
+export function fade(part: HTMLElement, from: number, duration: number) {
+  running.get(part)?.cancel();
+  part.style.opacity = "";
+  play(part, [{ opacity: from }, { opacity: opacityOf(part) }], { duration, easing: "ease-out" });
+}
+
+/** Moves a part to its place and leaves that place in its style. */
 export function spring(part: HTMLElement, move: Move) {
-  const { axis, to, speed = 0, response = 0.38, damping = 1 } = move;
-  const from = placeOf(part, axis);
+  const { axis, to, from = placeOf(part, axis), speed = 0, response = 0.38, damping = 1 } = move;
   put(part, axis, to);
   const gap = from - to;
 
-  if (Math.abs(gap) < 0.5 || calm()) {
+  if (Math.abs(gap) < 0.5) {
+    return;
+  }
+
+  if (isCalm()) {
+    play(part, [{ opacity: 0.3 }, { opacity: 1 }], { duration: 140 });
     return;
   }
 
   const startSpeed = Math.max(-30, Math.min(30, (speed * 1000) / gap));
   const way = [{ transform: place(axis, from) }, { transform: place(axis, to) }];
-  running.set(part, part.animate(way, curve(response, damping, startSpeed)));
+  play(part, way, curve(response, damping, startSpeed));
 }

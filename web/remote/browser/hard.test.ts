@@ -121,7 +121,8 @@ async function readLongDetails(page: Page) {
 
 async function findsNoCut(page: Page, tab: string) {
   await openTab(page, tab);
-  await page.locator(".kit-row button").last().click();
+  const list = MORE_SCREENS.has(tab) ? ".kit-push" : ".kit-screen";
+  await page.locator(`${list} .kit-row button`).last().click();
 
   if (PUSH_SCREENS.has(tab)) {
     const push = page.locator(".kit-push");

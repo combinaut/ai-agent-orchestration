@@ -124,24 +124,169 @@ async function keepsPlace(page: Page, tab: string) {
   assert.ok(Math.abs(movedBack) <= 1, `the page moved back by ${movedBack}`);
 }
 
+type Spot = [x: number, y: number];
+
 /** Playwright sends a moving finger only through the protocol of Chromium. */
-async function swipeBack(page: Page) {
-  await openPage(page, "Agents");
+async function drag(page: Page, [from, to]: [from: Spot, to: Spot], stepMs = 0) {
   const client = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", x?: number) =>
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", spot?: Spot) =>
     client.send("Input.dispatchTouchEvent", {
       type,
-      touchPoints: x === undefined ? [] : [{ x, y: 300 }],
+      touchPoints: spot ? [{ x: spot[0], y: spot[1] }] : [],
     });
-  await touch("touchStart", 12);
+  await touch("touchStart", from);
 
-  for (let x = 24; x <= 252; x += 12) {
+  for (let step = 1; step <= 10; step += 1) {
+    const at = (axis: 0 | 1) => from[axis] + ((to[axis] - from[axis]) * step) / 10;
     // oxlint-disable-next-line no-await-in-loop
-    await touch("touchMove", x);
+    await touch("touchMove", [at(0), at(1)]);
+    // oxlint-disable-next-line no-await-in-loop
+    await page.waitForTimeout(stepMs);
   }
 
   await touch("touchEnd");
+}
+
+const isOpen = async (page: Page) => (await page.locator(PUSH_OPEN).count()) === 1;
+
+async function swipeBack(page: Page) {
+  await openPage(page, "Agents");
+  await drag(page, [
+    [12, 300],
+    [252, 300],
+  ]);
   await page.locator(PUSH_OPEN).waitFor({ state: "detached" });
+}
+
+async function swipeFromTheMiddle(page: Page) {
+  await openPage(page, "Agents");
+  await drag(
+    page,
+    [
+      [150, 300],
+      [190, 300],
+    ],
+    40,
+  );
+  await settled(page);
+  assert.equal(await isOpen(page), true);
+  assert.equal(await page.locator(".kit-push").getAttribute("style"), "");
+
+  await drag(page, [
+    [150, 300],
+    [150, 180],
+  ]);
+  assert.equal(await isOpen(page), true);
+
+  await drag(page, [
+    [120, 300],
+    [360, 300],
+  ]);
+  await page.locator(PUSH_OPEN).waitFor({ state: "detached" });
+}
+
+async function swipeToMore(page: Page) {
+  await page.locator("nav button").last().tap();
+  await page.getByRole("button", { name: /^Machine/ }).tap();
+  await page.locator(PUSH_OPEN).waitFor();
+  await settled(page);
+  await drag(page, [
+    [150, 300],
+    [380, 300],
+  ]);
+  await page.locator(PUSH_OPEN).waitFor({ state: "detached" });
+  assert.equal(await page.locator("h1").innerText(), "More");
+}
+
+async function openLongSheet(page: Page) {
+  await page.setViewportSize({ width: 390, height: 420 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await page.locator(".kit-row button").first().tap();
+  await page.locator(SHEET_OPEN).waitFor({ state: "attached" });
+  await settled(page);
+}
+
+async function dragSheet(page: Page) {
+  await openLongSheet(page);
+  const scrolled = () => page.locator(".kit-sheet-body").evaluate((body) => body.scrollTop);
+
+  await drag(
+    page,
+    [
+      [150, 350],
+      [150, 200],
+    ],
+    20,
+  );
+  assert.ok((await scrolled()) > 0);
+  await drag(
+    page,
+    [
+      [150, 200],
+      [150, 215],
+    ],
+    20,
+  );
+  assert.equal(await page.locator(SHEET_OPEN).count(), 1);
+
+  await page.locator(".kit-sheet-body").evaluate((body) => body.scrollTo(0, 0));
+  await drag(page, [
+    [150, 100],
+    [150, 390],
+  ]);
+  await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
+}
+
+const DRAGS = [
+  { name: "a swipe from the edge closes the page", visit: swipeBack },
+  {
+    name: "a swipe from the middle closes the page, a short one does not",
+    visit: swipeFromTheMiddle,
+  },
+  { name: "a swipe goes from Machine to More", visit: swipeToMore },
+  { name: "long content scrolls before the sheet follows the finger", visit: dragSheet },
+];
+
+async function tapOpenTab(page: Page) {
+  await page.setViewportSize({ width: 390, height: 420 });
+  await openPage(page, "Agents");
+  const tab = page.getByRole("button", { name: "Agents", exact: true });
+  const list = page.locator("main .kit-screen .k-page");
+  await list.evaluate((part) => part.scrollTo(0, 60));
+  await tab.tap();
+  await page.locator(PUSH_OPEN).waitFor({ state: "detached" });
+  assert.equal(await list.evaluate((part) => part.scrollTop), 60);
+  await tab.tap();
+  assert.equal(await list.evaluate((part) => part.scrollTop), 0);
+}
+
+const edgeColors = (page: Page) =>
+  page.evaluate(() =>
+    ["html", "body", "#app", ".kit-app"].map((name) => {
+      const part = document.querySelector(name);
+      return part ? getComputedStyle(part).backgroundColor : name;
+    }),
+  );
+
+async function edgesFollow(page: Page) {
+  const light = await edgeColors(page);
+  assert.equal(new Set(light).size, 1);
+  await page.locator(".kit-row button").first().tap();
+  await page.locator(SHEET_OPEN).waitFor({ state: "attached" });
+  const dimmed = await edgeColors(page);
+  assert.equal(new Set(dimmed).size, 1);
+  assert.notEqual(dimmed[0], light[0]);
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForFunction(
+    (old) => document.body.style.backgroundColor !== old,
+    await page.evaluate(() => document.body.style.backgroundColor),
+  );
+  const dark = await edgeColors(page);
+  assert.equal(new Set(dark).size, 1);
+  assert.notEqual(dark[0], dimmed[0]);
 }
 
 for (const look of ["ios", "android"] as const) {
@@ -173,8 +318,11 @@ for (const look of ["ios", "android"] as const) {
       check(`a return keeps the place on an open page of ${tab}`, (page) => keepsPlace(page, tab));
     }
 
-    if (look === "android") {
-      check("a swipe from the edge closes the page", swipeBack);
+    for (const { name, visit } of look === "android" ? DRAGS : []) {
+      check(name, visit);
     }
+
+    check("the edges take the color of a dimmed page and of a dark phone", edgesFollow);
+    check("a tap on the open tab closes its page, then goes to the top", tapOpenTab);
   });
 }

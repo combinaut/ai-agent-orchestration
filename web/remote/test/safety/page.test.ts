@@ -5,6 +5,7 @@ import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 import { openApp } from "#test/openApp.ts";
+import { listOf } from "#test/selection.ts";
 
 enableAutoUnmount(afterEach);
 afterEach(() => vi.restoreAllMocks());
@@ -32,7 +33,7 @@ async function open(wide: boolean, replies: Parameters<typeof fakeMac>[0]) {
     app,
     newest,
     goTab,
-    pick: (row: number) => app.findAll(".kit-row button")[row]?.trigger("click"),
+    pick: (row: number) => app.findAll(`${listOf(app)} .kit-row button`)[row]?.trigger("click"),
     rows: () =>
       app
         .findAll(".kit-row")
@@ -78,7 +79,7 @@ test("Safety still loads independently when the live stream is down", async () =
 
   await page.goTab(4);
   assert.match(page.app.text(), /Work iPhone.*Remote app is on.*Signed in/s);
-  assert.doesNotMatch(page.app.text(), /Reconnecting…/);
+  assert.doesNotMatch(page.app.find(".kit-push").text(), /Reconnecting…/);
 });
 
 test("a gone device leaves the list, and a tab return resets the selection", async () => {

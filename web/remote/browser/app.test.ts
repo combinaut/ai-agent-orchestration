@@ -83,11 +83,12 @@ async function visitScreen(page: Page, setting: Setting, screen: ScreenCheck) {
   }
 
   await page.getByText(screen.ready).waitFor();
+  await settled(page);
   await checkLook(page, setting.colorScheme === "dark");
   await openRow(page, setting, screen);
 
   if (screen.viaMore && setting.width < 700) {
-    await page.locator(".kit-screen button.kit-push-back").click();
+    await page.locator(".kit-push button.kit-push-back").click();
     await page
       .getByText("AI usage, Mac health, watchers")
       .or(page.getByText("Needs attention"))

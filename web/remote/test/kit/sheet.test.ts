@@ -39,7 +39,7 @@ test("the dialog is named by its title", () => {
   assert.equal(view.find("h2").attributes("id"), id);
 });
 
-test("Escape, the Close button and a long drag down close the sheet", async () => {
+test("Escape, the Close button and a fast drag down close the sheet", async () => {
   const view = sheet();
   await view.setProps({ opened: true });
   const grab = view.find<HTMLElement>(".kit-grab");
@@ -48,6 +48,7 @@ test("Escape, the Close button and a long drag down close the sheet", async () =
   await view.find("[role=dialog]").trigger("keydown", { key: "Escape" });
   await view.find("[role=dialog] button").trigger("click");
   await grab.trigger("pointerdown", { clientY: 100 });
+  await new Promise((resolve) => setTimeout(resolve, 120));
   await grab.trigger("pointerup", { clientY: 150 });
   assert.equal(view.emitted("close")?.length, 2);
 

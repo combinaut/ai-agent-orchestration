@@ -1,73 +1,65 @@
 <script setup lang="ts">
+import { dimEdges } from "#app/kit/edges.ts";
 import { returnFocus } from "#app/kit/returnFocus.ts";
-import { kSheet } from "konsta/vue";
-import { nextTick, onScopeDispose, ref, useId, useTemplateRef, watch } from "vue";
-
-const CLOSE_AFTER_PX = 80;
-const LIGHT_SURFACE = "#f2f3f7";
-const LIGHT_DIMMED = "#79797c";
+import { opacityOf, placeOf, fade, spring } from "#app/kit/spring.ts";
+import { SheetDrag } from "#app/kit/SheetDrag.ts";
+import { nextTick, onScopeDispose, useId, useTemplateRef, watch } from "vue";
 
 const props = defineProps<{ opened: boolean; title: string }>();
 const emit = defineEmits<{ close: [] }>();
 const heading = useTemplateRef<HTMLElement>("heading");
 const body = useTemplateRef<HTMLElement>("body");
 const page = useTemplateRef<HTMLElement>("page");
+const card = useTemplateRef<HTMLElement>("card");
+const veil = useTemplateRef<HTMLElement>("veil");
 const id = useId();
-const grabbedAt = ref<number>();
 let back: Element | null = null;
+let speed = 0;
 
-function syncChrome(opened: boolean) {
-  document.documentElement.classList.toggle("kit-sheet-open", opened);
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][media*="light"]');
+const parts = () => (card.value && veil.value ? { card: card.value, veil: veil.value } : undefined);
 
-  if (meta) {
-    const next = meta.cloneNode(false) as HTMLMetaElement;
-    next.content = opened ? LIGHT_DIMMED : LIGHT_SURFACE;
-    meta.replaceWith(next);
-  }
-}
+const drag = new SheetDrag({
+  opened: () => props.opened,
+  parts,
+  close(fingerSpeed) {
+    speed = fingerSpeed;
+    emit("close");
+    speed = 0;
+  },
+});
 
 async function open() {
   back = document.activeElement;
-  syncChrome(true);
+  dimEdges(true);
   await nextTick();
   body.value?.scrollTo(0, 0);
   heading.value?.focus({ preventScroll: true });
 }
 
 async function close() {
-  syncChrome(false);
+  dimEdges(false);
   await nextTick();
   returnFocus(back, page.value?.querySelector("main"));
   back = null;
 }
 
-watch(
-  () => props.opened,
-  function move(opened) {
-    return opened ? open() : close();
-  },
-  { immediate: true },
-);
+async function move(opened: boolean) {
+  const sheet = parts();
+  const from = sheet && { y: placeOf(sheet.card, "y"), veil: opacityOf(sheet.veil) };
+  const fingerSpeed = speed;
+  await (opened ? open() : close());
 
-onScopeDispose(() => syncChrome(false));
-
-function grab(event: PointerEvent) {
-  grabbedAt.value = event.clientY;
-
-  if (event.currentTarget instanceof HTMLElement) {
-    event.currentTarget.setPointerCapture(event.pointerId);
+  if (sheet && from) {
+    const below = sheet.card.offsetHeight + 30;
+    const way = opened ? { to: 0, response: 0.36, damping: 0.88 } : { to: below, response: 0.32 };
+    spring(sheet.card, { axis: "y", from: Math.min(below, from.y), speed: fingerSpeed, ...way });
+    sheet.card.style.transform = "";
+    fade(sheet.veil, from.veil, opened ? 300 : 240);
   }
 }
 
-function release(event: PointerEvent) {
-  const from = grabbedAt.value;
-  grabbedAt.value = undefined;
-
-  if (from !== undefined && event.clientY - from > CLOSE_AFTER_PX) {
-    emit("close");
-  }
-}
+watch(() => props.opened, move, { immediate: true });
+onScopeDispose(() => dimEdges(false));
 </script>
 
 <template>
@@ -83,43 +75,34 @@ function release(event: PointerEvent) {
     class="kit-sheet outline-none"
     @keydown.esc="emit('close')"
   >
-    <k-sheet
-      :opened="opened"
-      class="kit-sheet-card flex max-h-[85dvh] flex-col min-[700px]:mx-auto min-[700px]:max-w-xl"
-      @backdropclick="emit('close')"
+    <div ref="veil" class="kit-veil" @click="emit('close')" />
+    <div
+      ref="card"
+      class="kit-sheet-card"
+      @touchstart.passive="drag.touchStart($event)"
+      @touchmove="drag.touchMove($event)"
+      @touchend="drag.end($event)"
+      @touchcancel="drag.end($event)"
     >
-      <div
-        class="kit-grab flex-none touch-none pt-2 pb-1"
-        aria-hidden="true"
-        @pointerdown="grab"
-        @pointerup="release"
-        @pointercancel="grabbedAt = undefined"
-      >
+      <div class="kit-grab" aria-hidden="true" @pointerdown="drag.handle($event)">
         <div class="mx-auto h-[5px] w-9 rounded-full bg-(--kit-soft) opacity-40" />
       </div>
-      <div class="flex flex-none items-start justify-between gap-3 pt-1 px-safe-4 pb-2.5">
-        <h2
-          :id="id"
-          ref="heading"
-          tabindex="-1"
-          class="kit-focus-target min-w-0 flex-1 pt-1.5 text-[1.25rem] leading-snug font-bold wrap-anywhere"
-        >
+      <button type="button" aria-label="Close" class="kit-close" @click="emit('close')">
+        <span class="kit-close-pill" aria-hidden="true">
+          <svg
+            viewBox="0 0 16 16"
+            class="size-3.5 stroke-current stroke-[2.2] [stroke-linecap:round]"
+          >
+            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+          </svg>
+        </span>
+      </button>
+      <div ref="body" class="kit-sheet-body">
+        <h2 :id="id" ref="heading" tabindex="-1" class="kit-focus-target kit-sheet-title">
           {{ title }}
         </h2>
-        <button type="button" aria-label="Close" class="kit-close" @click="emit('close')">
-          <span class="kit-close-pill" aria-hidden="true">
-            <svg
-              viewBox="0 0 16 16"
-              class="size-3.5 stroke-current stroke-[2.2] [stroke-linecap:round]"
-            >
-              <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-            </svg>
-          </span>
-        </button>
-      </div>
-      <div ref="body" class="kit-sheet-body min-h-0 overflow-y-auto">
         <slot />
       </div>
-    </k-sheet>
+    </div>
   </div>
 </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Frame from "#app/Frame.vue";
+import { useEdges } from "#app/kit/edges.ts";
 import { Live } from "#app/live/Live.ts";
 import { lookOf } from "#app/platform.ts";
 import { type Phase, Session } from "#app/session/Session.ts";
@@ -21,6 +22,7 @@ function follow(now: Phase) {
 }
 
 watch(phase, follow);
+useEdges();
 useActivity(() => session.used());
 usePageVisits({
   async come() {
