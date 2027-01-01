@@ -86,6 +86,7 @@ impl Record {
 
     fn block(&mut self, kind: ChatKind, b: &Value) {
         match b["type"].as_str() {
+            Some("image") => self.message(kind, "Picture"),
             Some("text") => self.message(kind, b["text"].as_str().unwrap_or_default()),
             Some("tool_use") => self.tool(&b["name"], &b["input"], &b["id"]),
             Some("tool_result") => self.output(&b["content"], &b["tool_use_id"]),
@@ -102,7 +103,9 @@ impl Record {
             return self.gap("Output unavailable");
         };
         for block in blocks.iter().take(64) {
-            if let Some(s) = block["text"].as_str() {
+            if picture(block) {
+                self.output_text("Picture", id);
+            } else if let Some(s) = block["text"].as_str() {
                 self.output_text(s, id);
             } else {
                 self.gap("Output unavailable");
@@ -148,4 +151,11 @@ impl Record {
         let file = input["file_path"].as_str().unwrap_or_default();
         self.push(Command, format!("{name} {file}").trim(), id);
     }
+}
+
+fn picture(block: &Value) -> bool {
+    matches!(
+        block["type"].as_str(),
+        Some("image" | "input_image" | "output_image" | "image_url")
+    )
 }

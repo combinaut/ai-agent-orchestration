@@ -66,7 +66,7 @@ fn unfinished_large_tail_keeps_history_accessible() {
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("sid.jsonl"), line("start") + &"x".repeat(80000)).unwrap();
     let page = src.read(None, None).unwrap().page;
-    assert_eq!(page.items[0].kind, ChatKind::Gap);
+    assert_eq!(page.items, []);
     let cursor = page.before.unwrap();
     assert_eq!(
         src.read(Some(&cursor), None).unwrap().page.items[0].text,

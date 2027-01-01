@@ -82,13 +82,9 @@ impl Source {
         let mut bytes = vec![0; usize::try_from(end - start).ok()?];
         file.read_exact_at(&mut bytes, start).ok()?;
         if start > 0 && !bytes[..bytes.len() - 1].contains(&b'\n') {
-            let mut row = Record::new(end);
-            row.gap("Record exceeds the history window");
-            row.items[0].id = format!("gap-{end}");
+            let complete = bytes.ends_with(b"\n");
             drop(bytes);
-            page.items = row.items;
-            page.before =
-                large::preceding(file, start).map(|pos| format!("{}:{pos}", page.generation));
+            self.large(file, page, end, limits, complete)?;
         } else {
             self.decode(page, &bytes, start, end, limits);
         }
@@ -106,7 +102,7 @@ impl Source {
 
     fn project(&self, line: &[u8], row: &mut Record) {
         let Ok(value) = serde_json::from_slice(line) else {
-            return row.gap("Unreadable step");
+            return row.gap("This message could not be read");
         };
         match self.binding.runtime {
             Runtime::Claude => row.claude(&value, &self.binding.session),

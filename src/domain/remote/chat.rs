@@ -1,5 +1,7 @@
 mod clean;
+mod compact;
 mod records;
+pub(crate) use compact::Compact;
 pub(crate) use records::Record;
 use serde::{Deserialize, Serialize};
 
