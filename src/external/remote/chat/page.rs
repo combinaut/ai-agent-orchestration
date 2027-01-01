@@ -1,14 +1,13 @@
+mod decode;
 mod large;
 use super::{Source, source::Failure};
 use crate::domain::remote::chat::{ChatKind, ChatPage, Record, Runtime, opaque};
+use decode::Limits;
 use std::{
     fs::File,
     os::unix::fs::{FileExt, MetadataExt},
     time::SystemTime,
 };
-
-const INPUT: u64 = 65536;
-const OUTPUT: usize = 30 * 1024;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 pub(super) struct Stamp {
@@ -63,7 +62,7 @@ impl Source {
             Some(cursor) => boundary(&file, cursor, &page.generation, stamp.len)?,
             None => stamp.len,
         };
-        self.window(&file, &mut page, end)?;
+        self.window(&file, &mut page, end, Limits::for_read(before.is_some()))?;
         Some(Capture {
             stamp: Some(stamp),
             page,
@@ -78,8 +77,8 @@ impl Source {
         Capture { stamp: None, page }
     }
 
-    fn window(&self, file: &File, page: &mut ChatPage, end: u64) -> Option<()> {
-        let start = end.saturating_sub(INPUT);
+    fn window(&self, file: &File, page: &mut ChatPage, end: u64, limits: Limits) -> Option<()> {
+        let start = end.saturating_sub(limits.input);
         let mut bytes = vec![0; usize::try_from(end - start).ok()?];
         file.read_exact_at(&mut bytes, start).ok()?;
         if start > 0 && !bytes[..bytes.len() - 1].contains(&b'\n') {
@@ -91,7 +90,7 @@ impl Source {
             page.before =
                 large::preceding(file, start).map(|pos| format!("{}:{pos}", page.generation));
         } else {
-            self.decode(page, &bytes, start, end);
+            self.decode(page, &bytes, start, end, limits);
         }
         Some(())
     }
@@ -103,38 +102,6 @@ impl Source {
             before: None,
             status: status.into(),
         }
-    }
-
-    fn decode(&self, page: &mut ChatPage, bytes: &[u8], start: u64, end: u64) {
-        let mut budget = OUTPUT;
-        let mut offset = end;
-        let mut records = 0;
-        for line in bytes.split_inclusive(|b| *b == b'\n').rev() {
-            offset -= line.len() as u64;
-            if offset == start && start > 0 {
-                page.before = Some(format!(
-                    "{}:{}",
-                    page.generation,
-                    offset + line.len() as u64
-                ));
-                break;
-            }
-            if !line.ends_with(b"\n") {
-                continue;
-            }
-            let mut row = Record::new(offset);
-            self.project(line, &mut row);
-            records += 1;
-            if records > 512 || !prepend(page, row, &mut budget) {
-                page.before = Some(format!(
-                    "{}:{}",
-                    page.generation,
-                    offset + line.len() as u64
-                ));
-                break;
-            }
-        }
-        page.items.reverse();
     }
 
     fn project(&self, line: &[u8], row: &mut Record) {
@@ -158,24 +125,6 @@ fn boundary(file: &File, cursor: &str, generation: &str, len: u64) -> Option<u64
     let mut byte = [0];
     file.read_exact_at(&mut byte, offset - 1).ok()?;
     (byte == *b"\n").then_some(offset)
-}
-
-fn prepend(page: &mut ChatPage, mut row: Record, budget: &mut usize) -> bool {
-    if row.items.is_empty() {
-        return true;
-    }
-    let size = serde_json::to_vec(&row.items).map_or(OUTPUT + 1, |v| v.len());
-    if size > OUTPUT || row.items.len() > 128 {
-        row.items.clear();
-        row.gap("Large step unavailable");
-        return prepend(page, row, budget);
-    }
-    if size > *budget || page.items.len() + row.items.len() > 128 {
-        return false;
-    }
-    *budget -= size;
-    page.items.extend(row.items.into_iter().rev());
-    true
 }
 
 pub(super) fn handover(page: &mut ChatPage) {

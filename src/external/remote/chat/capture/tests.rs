@@ -1,3 +1,5 @@
+mod history;
+use history::seed_logs;
 mod pairing;
 use super::super::{BUSY, Id, Instant, Runtime};
 use super::*;
@@ -109,22 +111,6 @@ fn four_busy_logs_keep_eight_phones_isolated() {
         assert!(serde_json::to_vec(&event).unwrap().len() < 32_768);
     }
     assert!(hub.work().unwrap().logs.iter().all(|(_, s)| s.is_some()));
-}
-fn seed_logs(hub: &Hub, dir: &tempfile::TempDir) {
-    use std::fs;
-    for source in hub.lock().unwrap().sources.values_mut() {
-        source.root = dir
-            .path()
-            .canonicalize()
-            .unwrap()
-            .join(&source.binding.agent);
-        let folder = source.root.join("projects/test");
-        fs::create_dir_all(&folder).unwrap();
-        let words = format!("{} {}", source.binding.agent, "🌊".repeat(100));
-        let row =
-            serde_json::json!({"sessionId":"s","type":"assistant","message":{"content":words}});
-        fs::write(folder.join("s.jsonl"), format!("{row}\n").repeat(4096)).unwrap();
-    }
 }
 fn successor(hub: &Hub, agent: &str, generation: u64) {
     let mut state = hub.lock().unwrap();

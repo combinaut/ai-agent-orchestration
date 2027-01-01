@@ -1,8 +1,10 @@
+mod rate;
 use super::{
     Auth, BUSY, ChatEarlier, ChatEvent, ChatSelection, DOWN, DeviceId, Duration, HashSet, Hub, Id,
     Instant, ROLES, Result, STALE, Source, Target, chat,
 };
 use chat::Action;
+pub(super) use rate::HistoryRate;
 
 impl Hub {
     pub(in crate::external::remote) fn select(
@@ -137,7 +139,7 @@ impl Hub {
             return Err(STALE);
         }
         let target = phone.target.clone().ok_or(STALE)?;
-        admit(&mut phone.earlier)?;
+        state.earlier.admit(device, Instant::now())?;
         let source = state.source(&target.agent)?.clone();
         if source.binding.generation != target.generation {
             return Err(STALE);
