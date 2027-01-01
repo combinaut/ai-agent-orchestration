@@ -60,7 +60,8 @@ macro_rules! snapshot {
 }
 
 snapshot!(PrsSnapshot, 192, MAX_PRS);
-snapshot!(TodoSnapshot, 832, MAX_TODO_ITEMS);
+// 64 to-dos x 4,624 bytes + 64,000 bytes of texts = 359,936 bytes.
+snapshot!(TodoSnapshot, 360, MAX_TODO_ITEMS);
 snapshot!(AgentsSnapshot, 64, MAX_AGENTS);
 snapshot!(MachineSnapshot, 8, usize::MAX);
 

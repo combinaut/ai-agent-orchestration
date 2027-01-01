@@ -32,7 +32,7 @@ pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
         .map(project_stuck)
         .collect();
 
-    TodoSnapshot {
+    let mut snapshot = TodoSnapshot {
         rev: 0,
         captured_utc: inputs.now_utc,
         status: TodoStatus::Live,
@@ -42,7 +42,9 @@ pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
         stuck,
         snoozed: inputs.snoozed,
         omitted: total.saturating_sub(MAX_TODO_ITEMS),
-    }
+    };
+    snapshot.share_texts();
+    snapshot
 }
 
 fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
@@ -68,6 +70,7 @@ fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
         owner: clean_owner,
         title,
         text,
+        text_on_mac: false,
         age,
         reminder_due: inputs.due_ids.contains(&row.id),
         kind,
@@ -128,6 +131,7 @@ fn project_stuck(input: &StuckInput) -> TodoItem {
         owner: safe_name(&input.owner, "Owner unavailable", MAX_OWNER),
         title,
         text,
+        text_on_mac: false,
         age: input.minutes.map(super::types::age),
         reminder_due: false,
         kind: TodoKind::Stuck {
