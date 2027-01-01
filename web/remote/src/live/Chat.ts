@@ -50,19 +50,29 @@ export class Chat {
   readonly isOld = computed(
     () =>
       this.talk.value !== undefined &&
-      !this.isLive.value &&
+      !this.isProven.value &&
       (this.late.isOn.value || this.trouble.value !== undefined),
+  );
+  /** The stream is open, and the first words are still to come. */
+  readonly isLoading = computed(
+    () =>
+      this.talk.value?.items.length === 0 && this.row.value !== null && !this.firstLate.isOn.value,
   );
   place: Place = { isFollowing: true };
   private readonly hooks: Hooks;
   private readonly wasLive = ref(false);
+  /** The open stream has sent the kept words. */
+  private readonly isProven = ref(false);
   private readonly late = new Late();
+  private readonly firstLate = new Late(PAGE_LIMIT_MS);
   private newest?: ChatPage;
   /** The last known row of the kept conversation. */
   private agent?: string;
   /** The agent of the last choice. */
   private chosen: string | null = null;
   private isWatching = false;
+  /** The reader went back. The words stay while the page slides out. */
+  private isClosed = false;
   private leaseId?: string;
   private epoch = 0;
   private askedAt = -Infinity;
@@ -76,7 +86,7 @@ export class Chat {
   }
 
   watch(agent: string) {
-    if (agent !== this.agent) {
+    if (agent !== this.agent || this.isClosed) {
       this.forget();
       this.agent = agent;
     } else if (this.isWatching && !this.trouble.value) {
@@ -87,13 +97,24 @@ export class Chat {
     this.again();
   }
 
-  /** Stops watching and keeps the words. */
+  close() {
+    if (!this.isClosed) {
+      this.rest();
+      this.isClosed = true;
+    }
+  }
+
+  /** Stops watching. Only a closed conversation loses its words. */
   rest() {
     if (this.isWatching) {
       this.isWatching = false;
       this.stop();
       this.endNow();
       void this.ask();
+    }
+
+    if (this.isClosed) {
+      this.forget();
     }
   }
 
@@ -155,7 +176,23 @@ export class Chat {
     this.status.value = event.page.status;
     this.isLive.value = true;
     this.wasLive.value = true;
-    this.late.end();
+    this.proveWords(event.page);
+  }
+
+  /** An empty page proves no kept words. */
+  private proveWords(page: ChatPage) {
+    const hasWords = this.talk.value?.items.length !== 0;
+
+    if (page.items.length > 0 || !hasWords) {
+      this.isProven.value = true;
+      this.late.end();
+    }
+
+    if (hasWords) {
+      this.firstLate.end();
+    } else {
+      this.firstLate.wait();
+    }
   }
 
   /** Further damage while a retry waits changes nothing. */
@@ -294,6 +331,7 @@ export class Chat {
     clearTimeout(this.timer);
     this.isAsking = false;
     this.isLive.value = false;
+    this.isProven.value = false;
     this.earlier.value = "idle";
 
     if (this.isWatching) {
@@ -308,6 +346,8 @@ export class Chat {
 
   private forget() {
     this.endNow();
+    this.firstLate.end();
+    this.isClosed = false;
     this.agent = undefined;
     this.chosen = null;
     this.newest = undefined;

@@ -62,3 +62,12 @@ test("a diff names added and removed lines and keeps every sign", () => {
   ]);
   assert.equal(diffLines("@@ -1 +1 @@\n--- old list\n+++ new list")[1]?.tone, "cut");
 });
+
+test("the file names of each file in a diff are heads", () => {
+  const file = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new";
+  const tones = ["same", "head", "head", "head", "cut", "add"];
+  assert.deepEqual(
+    diffLines(`${file}\n${file}`).map(({ tone }) => tone),
+    [...tones, ...tones],
+  );
+});

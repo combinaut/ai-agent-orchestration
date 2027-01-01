@@ -387,3 +387,86 @@ test.for([true, false])(
     assert.equal(ids(chat), "a b c");
   },
 );
+
+const unread = pageOf([], { generation: "binding", status: "Waiting" });
+
+test("a closed conversation is forgotten, and the pace stays", async () => {
+  const { chat, sent, send } = watching();
+  send(eventOf(page("a")));
+  chat.place = { isFollowing: false };
+  send(eventOf(page("y")));
+  chat.close();
+  assert.equal(ids(chat), "a");
+
+  chat.watch("work-1");
+  assert.equal(chat.talk.value, undefined);
+  assert.equal(chat.status.value, "");
+  chat.goToNow();
+  assert.equal(chat.talk.value, undefined);
+  assert.equal(sent.length, 2);
+  await wait(1_100);
+  assert.deepEqual(sent.at(-1)?.[1], { lease: "lease-1", epoch: 3, agent: "work-1" });
+});
+
+test("a closed conversation is gone once its page has left", () => {
+  const { chat, send } = watching();
+  send(eventOf(page("a")));
+  chat.close();
+  chat.rest();
+  assert.equal(chat.talk.value, undefined);
+});
+
+test("old words stay marked through an empty page of a new stream", async () => {
+  const { chat, send } = watching();
+  send(eventOf(page("a")));
+  chat.unlease();
+  await wait(1_000);
+  assert.equal(chat.isOld.value, true);
+
+  chat.lease("lease-2");
+  send(eventOf(unread, { lease: "lease-2" }));
+  assert.equal(chat.isOld.value, true);
+  await wait(5_000);
+  assert.equal(chat.isOld.value, true);
+  send(eventOf(page("a"), { lease: "lease-2" }));
+  assert.equal(chat.isOld.value, false);
+});
+
+test("an empty page that comes fast does not pass old words off as live", async () => {
+  const { chat, send } = watching();
+  send(eventOf(page("a")));
+  chat.lease("lease-2");
+  send(eventOf(unread, { lease: "lease-2" }));
+  assert.equal(chat.isOld.value, false);
+  await wait(1_000);
+  assert.equal(chat.isOld.value, true);
+});
+
+test("a conversation without words is never old", async () => {
+  const { chat, send } = watching();
+  send(eventOf(unread));
+  await wait(60_000);
+  assert.equal(chat.isOld.value, false);
+});
+
+test("a conversation loads until its first words, eight seconds at most", async () => {
+  const { chat, send } = watching();
+  send(eventOf(unread));
+  assert.equal(chat.isLoading.value, true);
+  send(eventOf(page("a")));
+  assert.equal(chat.isLoading.value, false);
+
+  chat.watch("work-2");
+  await wait(1_100);
+  send(eventOf(unread, { epoch: 2, agent: "work-2" }));
+  await wait(7_900);
+  assert.equal(chat.isLoading.value, true);
+  await wait(100);
+  assert.equal(chat.isLoading.value, false);
+});
+
+test("an agent without a row does not load", () => {
+  const { chat, send } = watching();
+  send(eventOf(unread, { row: null }));
+  assert.equal(chat.isLoading.value, false);
+});

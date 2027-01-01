@@ -23,16 +23,16 @@ export function useSelection<Item extends { id: string }>(
   });
 
   function pick(next?: string) {
-    id.value = next;
-    key.value = next;
-    last.value = undefined;
+    if (next !== id.value) {
+      id.value = next;
+      key.value = next;
+      last.value = undefined;
+    }
   }
 
   /** The picked item goes on under another id. */
   function goOn(next: string) {
-    if (id.value !== undefined) {
-      id.value = next;
-    }
+    id.value &&= next;
   }
 
   return { picked, pickedOrFirst, isGone, key, pick, goOn };

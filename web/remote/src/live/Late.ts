@@ -5,12 +5,17 @@ const LATE_AFTER_MS = 1_000;
 /** Turns on when a wait in view lasts long enough to be worth a word. */
 export class Late {
   readonly isOn = ref(false);
+  private readonly after: number;
   private timer?: ReturnType<typeof setTimeout>;
+
+  constructor(after = LATE_AFTER_MS) {
+    this.after = after;
+  }
 
   wait() {
     this.timer ??= setTimeout(() => {
       this.isOn.value = true;
-    }, LATE_AFTER_MS);
+    }, this.after);
   }
 
   /** The page is out of view. */

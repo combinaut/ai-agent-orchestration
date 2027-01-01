@@ -69,3 +69,10 @@ test("a long hostile line is read in one pass", () => {
     assert.ok(performance.now() - from < 1_000, part);
   }
 });
+
+test("a number that does not go on after a blank line starts a new list", () => {
+  assert.deepEqual(proseOf("1. a\n\n2. b\n\n1. c"), [
+    { kind: "numbers", lines: ["a", "b"], start: 1 },
+    { kind: "numbers", lines: ["c"], start: 1 },
+  ]);
+});

@@ -73,8 +73,7 @@ function follow() {
   if (opened) {
     chat.watch(row.id);
   } else {
-    chat.rest();
-    chat.place = { isFollowing: true };
+    chat.close();
   }
 }
 

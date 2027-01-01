@@ -37,6 +37,15 @@ test("a wide page shows the first agent, keeps the picked one, also when it is g
   assert.equal(page.detail(), meadow.name);
 });
 
+test("an agent that is picked twice stays when it is gone", async () => {
+  const page = await open(true);
+  await page.pick(0);
+  await page.pick(0);
+  await page.send({ ...full, coordinator: null });
+  assert.equal(page.detail(), "Coordinator");
+  assert.equal(page.app.find(".chat").exists(), true);
+});
+
 test("a narrow page pushes the picked agent as a full page and keeps it when the agent is gone", async () => {
   const page = await open(false);
   assert.notEqual(page.push().attributes("inert"), undefined);

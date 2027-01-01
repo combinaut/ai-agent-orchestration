@@ -15,7 +15,7 @@ const { chat, row, gone, pause } = defineProps<{
   pause?: Pause;
 }>();
 
-const isNow = computed(() => chat.isNow.value && !pause && !gone);
+const isNow = computed(() => chat.isNow.value && !chat.isLoading.value && !pause && !gone);
 const state = computed(() => stateOf(row.state));
 const why = computed(() => {
   const known = gone ?? pause?.text;
@@ -24,7 +24,9 @@ const why = computed(() => {
     return known;
   }
 
-  return chat.trouble.value?.text ?? (chat.talk.value ? "Connecting…" : "Opening…");
+  const isKnown = chat.talk.value && !chat.isLoading.value;
+
+  return chat.trouble.value?.text ?? (isKnown ? "Connecting…" : "Loading…");
 });
 </script>
 

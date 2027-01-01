@@ -301,12 +301,12 @@ test("a return without a network keeps the marked rows until the limit is over",
   assert.deepEqual(look(), CLEARED);
 });
 
-/** The narrow agent page of tide, opened from its row. */
 function sendWords(stream: FakeStream) {
   stream.sendText("chat-lease", "lease-1");
   stream.send("chat", eventOf(pageOf([item("a", "Question", "Which date picker?")])));
 }
 
+/** The narrow agent page of tide, opened from its row. */
 async function openAgentPage(answers: Reply[]) {
   history.replaceState(null, "", "/agents");
   const { app, newest } = await openApp(

@@ -57,14 +57,13 @@ function addLine(parts: Prose[], line: string, isNew: boolean) {
   const heading = HEADING.exec(line)?.[1];
   const bullet = BULLET.exec(line)?.[1];
   const [, number, entry] = NUMBER.exec(line) ?? [];
-  const last = parts.at(-1);
 
   if (heading) {
     parts.push({ kind: "heading", text: heading });
   } else if (bullet) {
-    addEntry(parts, last, { kind: "bullets", lines: [bullet] });
+    addEntry(parts, { kind: "bullets", lines: [bullet] }, isNew);
   } else if (number && entry) {
-    addEntry(parts, last, { kind: "numbers", lines: [entry], start: Number(number) });
+    addEntry(parts, { kind: "numbers", lines: [entry], start: Number(number) }, isNew);
   } else {
     addText(parts, { kind: "text", text: line }, isNew);
   }
@@ -72,8 +71,16 @@ function addLine(parts: Prose[], line: string, isNew: boolean) {
 
 type List = Extract<Prose, { lines: string[] }>;
 
-function addEntry(parts: Prose[], last: Prose | undefined, next: List) {
-  if (last && "lines" in last && last.kind === next.kind) {
+const isRestart = (last: List, next: List) =>
+  last.kind === "numbers" &&
+  next.kind === "numbers" &&
+  last.start + last.lines.length !== next.start;
+
+function addEntry(parts: Prose[], next: List, isNew: boolean) {
+  const last = parts.at(-1);
+  const isSame = last && "lines" in last && last.kind === next.kind;
+
+  if (isSame && !(isNew && isRestart(last, next))) {
     last.lines.push(...next.lines);
   } else {
     parts.push(next);

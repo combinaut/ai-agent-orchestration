@@ -52,7 +52,7 @@ test.for([false, true])("a tap on an agent opens its conversation, wide: %s", as
     epoch: 1,
     agent: "work-1",
   });
-  assert.match(chat().text(), /Opening…/);
+  assert.match(chat().text(), /Loading…/);
 
   await show([item("a", "Owner", "Please look"), item("b", "Agent", "I look **now**")]);
   assert.equal(chat().find(".chat-mine").text(), "You:Please look");
@@ -310,11 +310,35 @@ test("a new list with the same agent asks for nothing again", async () => {
   assert.equal(mac.sent("/api/chat").length, 1);
 });
 
-test("an agent whose log is not read yet has no empty conversation", async () => {
+test("a conversation whose log is not read yet loads", async () => {
   const { show, chat } = await openChat();
   await show([], { status: "Waiting for verified history", generation: "" });
-  assert.doesNotMatch(chat().text(), /No messages yet/);
-  assert.equal(line(chat()), "Waiting for verified history");
+  assert.equal(line(chat()), "Loading…");
+});
+
+test("Back and the same agent again shows no old words", async () => {
+  const { app, show, chat } = await openChat();
+  await show([item("a", "Agent", "Old words")]);
+  await app.find(".kit-push-back").trigger("click");
+  await new Promise((done) => setTimeout(done, 900));
+  assert.equal(chat().exists(), false);
+
+  await app.findAll(".kit-row button")[WORKER_ROW]?.trigger("click");
+  await flushPromises();
+  assert.equal(line(chat()), "Loading…");
+  assert.doesNotMatch(chat().text(), /Old words/);
+});
+
+test("a tab change keeps the words", async () => {
+  const { app, show, chat } = await openChat();
+  await show([item("a", "Agent", "Kept words")]);
+  await app.findAll("nav button")[0]?.trigger("click");
+  await flushPromises();
+  assert.equal(chat().exists(), false);
+
+  await app.findAll("nav button")[1]?.trigger("click");
+  await flushPromises();
+  assert.match(chat().text(), /Kept words/);
 });
 
 test("a damaged event is named and the words stay", async () => {

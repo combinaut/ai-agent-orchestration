@@ -58,12 +58,12 @@ export function stepsText(steps: readonly ChatItem[]): string {
   return parts.length > 0 ? parts.join(", ") : counted(count("Output"), "output");
 }
 
-/** Lines before the first hunk name the files. */
+/** Lines before the first hunk of a file name it. */
 export function diffLines(diff: string): DiffLine[] {
   let isInHunk = false;
 
   return diff.split("\n").map((text) => {
-    isInHunk ||= text.startsWith("@@");
+    isInHunk = text.startsWith("@@") || (isInHunk && !text.startsWith("diff --git "));
 
     return { text, tone: toneOf(text, isInHunk) };
   });

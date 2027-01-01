@@ -40,7 +40,7 @@ function isSideways({ target }: PointerEvent) {
   return part !== null && part.scrollWidth > part.clientWidth;
 }
 
-/** The page follows a finger to the right, from anywhere on it. */
+/** The page follows a finger to the right. */
 export class SwipeBack {
   private finger: Finger | undefined;
 
