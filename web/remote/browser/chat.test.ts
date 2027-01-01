@@ -2,6 +2,7 @@ import type { ChatItem } from "#app/types/ChatItem.ts";
 import { cutOff } from "#browser/looks.ts";
 import { leaveAndReturn, LOOKS, onPhone, settled, type Setting, topOf } from "#browser/phone.ts";
 import type { Mac } from "#browser/server.ts";
+import { full } from "#test/agents/sample.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
@@ -222,11 +223,66 @@ async function looksRight(page: Page) {
   assert.ok(button.y + button.height <= tabs.y, "the arrow covers the tabs");
 }
 
-async function namesTheAi(page: Page) {
+const LONG = "worker-history-verification-with-a-long-name";
+const MODEL = "claude-opus-5-6";
+/** The sizes of text that iOS offers reach 310%. */
+const TEXT_SIZES = [100, 115, 135, 140, 150, 185, 200, 235, 310];
+
+/** Names what is cut, covered or out of place in the bar. */
+const barFaults = (page: Page) =>
+  page.locator(".kit-push-open .kit-bar").evaluate((bar) => {
+    const boxOf = (part: string) =>
+      bar.querySelector(part)?.getBoundingClientRect() ?? new DOMRect();
+    const text = bar.querySelector(".chat-ai");
+    const [line, title, more] = [boxOf(".kit-bar-sub"), boxOf("h2"), boxOf(".chat-more")];
+    const isBeside = line.right <= more.left || line.top >= more.bottom;
+    const faults = {
+      cut:
+        !text || text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight + 1,
+      outside: line.left < 0 || line.right > innerWidth,
+      "over the name": line.top < title.bottom - 1,
+      "over the button": !isBeside,
+      "over the words": line.bottom > bar.getBoundingClientRect().bottom,
+      "no name": title.width < 60,
+    };
+
+    return Object.entries(faults).flatMap(([name, isWrong]) => (isWrong ? [name] : []));
+  });
+
+async function namesTheAi(page: Page, mac: Mac) {
   await page.setViewportSize({ width: 402, height: 874 });
-  const line = page.locator(".kit-push-open .kit-bar-sub");
-  assert.equal((await line.innerText()).trim(), "Claude · opus-4-6");
-  assert.equal(await line.locator("span").evaluate((one) => one.scrollWidth - one.clientWidth), 0);
+  const [group] = full.groups;
+  assert.ok(group && full.coordinator);
+  const model = { model: MODEL, family: full.coordinator.family };
+  const architect = group.architect && { ...group.architect, ...model };
+  const workers = group.workers.map((worker) => ({ ...worker, ...model, name: LONG }));
+  const coordinator = { ...full.coordinator, ...model };
+  const groups = [{ ...group, architect, workers }];
+  mac.chat.tell("agents", JSON.stringify({ ...full, rev: 99, coordinator, groups }));
+  const faults: string[] = [];
+
+  for (const [at, name] of [coordinator.name, architect?.name ?? "", LONG].entries()) {
+    /* oxlint-disable no-await-in-loop */
+    await page.locator(".kit-push-open .kit-push-back").tap();
+    await page.locator(".kit-push-open").waitFor({ state: "detached" });
+    await page.locator(".kit-row button").nth(at).tap();
+    await page.locator(".kit-push-open h2", { hasText: name }).waitFor();
+    await settled(page);
+    const line = page.locator(".kit-push-open .kit-bar-sub");
+    assert.equal((await line.innerText()).trim(), "Claude · opus-5-6");
+
+    for (const size of TEXT_SIZES) {
+      await page.evaluate((percent) => {
+        document.documentElement.style.fontSize = `${percent}%`;
+      }, size);
+      faults.push(...(await barFaults(page)).map((fault) => `${name} at ${size}%: ${fault}`));
+    }
+
+    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+    /* oxlint-enable no-await-in-loop */
+  }
+
+  assert.deepEqual(faults, []);
 }
 
 async function staysCalm(page: Page) {

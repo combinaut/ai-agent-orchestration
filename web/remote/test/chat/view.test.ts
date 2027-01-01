@@ -141,6 +141,27 @@ test("an open run of events stays open when a new one comes", async () => {
   );
 });
 
+test.for(["Event", "Command"] as const)(
+  "an open run of kind %s stays open after its first parts have left",
+  async (kind) => {
+    const { show, chat } = await openChat();
+    const from = (start: number, count: number) =>
+      Array.from({ length: count }, (_, at) => item(`n${start + at}`, kind));
+    await show(from(0, 24), { before: "p0" });
+    await chat().find(".chat-fold").trigger("click");
+
+    for (let start = 22; start <= 1_034; start += 22) {
+      // oxlint-disable-next-line no-await-in-loop
+      await show(from(start, 24), { before: `p${start}` });
+    }
+
+    assert.equal(chat().find("[data-item=n23]").exists(), false);
+    assert.equal(chat().find(".chat-fold").attributes("aria-expanded"), "true");
+    await chat().find(".chat-fold").trigger("click");
+    assert.equal(chat().find(".chat-fold").attributes("aria-expanded"), "false");
+  },
+);
+
 test("gaps, handovers, questions and messages of unknown origin carry their name", async () => {
   const { show, chat } = await openChat();
   await show([

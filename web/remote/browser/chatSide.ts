@@ -13,8 +13,11 @@ export class ChatSide {
   log: ChatItem[] = [];
   /** How many items one earlier page has. */
   pageSize = 40;
-  /** The time of each question for earlier steps. */
-  readonly asked: number[] = [];
+  /** Each question for earlier steps, also one that came too soon. */
+  asked = 0;
+  /** How many questions the Mac still takes at `countedAt`. */
+  private room = 4;
+  private countedAt = 0;
   /** Questions that came while another one was open. */
   overlaps = 0;
   isBroken = false;
@@ -74,16 +77,27 @@ export class ChatSide {
 
   /** Four questions at once, then one per second. */
   private isBusy() {
-    return performance.now() - (this.asked.at(-4) ?? -Infinity) < 1_000;
+    const now = performance.now();
+    this.room = Math.min(4, this.room + (now - this.countedAt) / 1_000);
+    this.countedAt = now;
+
+    if (this.room < 1) {
+      return true;
+    }
+
+    this.room -= 1;
+
+    return false;
   }
 
   private async answerEarlier(response: ServerResponse, before: string) {
+    this.asked += 1;
+
     if (this.isBusy()) {
       response.writeHead(429).end();
       return;
     }
 
-    this.asked.push(performance.now());
     this.overlaps += this.isAnswering ? 1 : 0;
     this.isAnswering = true;
     await new Promise((done) => setTimeout(done, 30));

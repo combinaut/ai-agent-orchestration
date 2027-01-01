@@ -150,6 +150,10 @@
     }
   }
 
+  .chat-ai {
+    @apply truncate;
+  }
+
   .chat-more {
     @apply pointer-events-auto grid size-[44px] flex-none cursor-pointer place-items-center rounded-full text-(--kit-ink) low:col-start-3 low:justify-self-end;
   }
@@ -161,6 +165,35 @@
 
       & .kit-push-back {
         @apply size-[44px] min-h-[44px] min-w-[44px];
+      }
+
+      /* The AI has a line of its own, or two. */
+      @variant tall {
+        @apply h-auto flex-wrap gap-y-0;
+
+        & .kit-bar-names {
+          @apply contents;
+        }
+
+        & .kit-bar-title {
+          @apply min-w-0 flex-1;
+        }
+
+        & .kit-bar-banded .kit-bar-title {
+          @apply border-l-[0.19rem] border-(--band) pl-[0.6rem];
+        }
+
+        & .kit-bar-sub {
+          @apply order-1 basis-full;
+        }
+
+        & .chat-ai {
+          @apply wrap-anywhere whitespace-normal;
+        }
+
+        & .kit-bar-state {
+          @apply static order-2 mr-0 h-auto basis-full justify-end;
+        }
       }
     }
   }

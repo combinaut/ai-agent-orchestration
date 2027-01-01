@@ -171,7 +171,7 @@ async function goesOnWithTheSuccessor(page: Page, mac: Mac) {
   await page.locator(".chat.kit-stale").waitFor();
   await page.locator(".chat:not(.kit-stale)").waitFor({ timeout: 10_000 });
   assert.equal(mac.chat.choices.at(-1), "next");
-  assert.equal(await words(page, "Another session.").count(), 1);
+  assert.equal(await page.locator(".chat").getByText("Another session.").count(), 1);
 }
 
 async function tellsOfANewSession(page: Page, mac: Mac) {

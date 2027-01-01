@@ -56,6 +56,57 @@ test.for([
   );
 });
 
+const ONE = "https://first.example/a";
+const TWO = "https://second.example/b";
+
+test.for([
+  ["side by side", `[one](${ONE})[two](${TWO})`],
+  ["with a word between", `[one](${ONE}) and [two](${TWO})`],
+  ["in the text of a link", `[${ONE}](${TWO})`],
+  ["as a picture in a link", `[![one](${ONE})](${TWO})`],
+  ["in parentheses", `(${ONE})(${TWO})`],
+  ["in brackets", `[${ONE}][${TWO}]`],
+  ["in angle brackets", `<${ONE}><${TWO}>`],
+  ["in angle brackets in Markdown", `[one](<${ONE}>)[two](<${TWO}>)`],
+  ["bare before Markdown", `${ONE}[two](${TWO})`],
+  ["bare before a picture", `${ONE}![two](${TWO})`],
+  ["bare before a parenthesis", `${ONE}(${TWO})`],
+  ["with a comma", `${ONE},${TWO}`],
+  ["with a bar", `|${ONE}|${TWO}|`],
+  ["with a title", `[one](${ONE} "One")[two](${TWO} "Two")`],
+] as const)("two links %s go to their own hosts", ([, text]) => {
+  assert.deepEqual(
+    linksIn(text).map((link) => link.text),
+    [ONE, TWO],
+  );
+  assert.equal(
+    inlineOf(text)
+      .map((part) => part.text)
+      .join(""),
+    text,
+  );
+});
+
+test.for([
+  "https://first.example/a(b)",
+  "https://first.example/a?list[]=1&list[]=2",
+  "https://first.example/a[0]",
+  "https://first.example/go?to=https://second.example/b",
+  "https://first.example/web/2020/https://second.example/b",
+  "https://[2001:db8::1]/a",
+])("%s is one link, alone and in Markdown", (address) => {
+  for (const text of [address, `[one](${address})`, `[one](${address})[two](${address})`]) {
+    assert.deepEqual(new Set(linksIn(text).map((link) => link.text)), new Set([address]), text);
+  }
+});
+
+test.for([TWO, `,${TWO.toUpperCase()}`, ",http://second.example/b"])(
+  "an address does not take %s along",
+  (next) => {
+    assert.deepEqual(linksIn(ONE + next), [{ kind: "link", text: ONE }]);
+  },
+);
+
 test.for([
   "http://example.org",
   "javascript:alert(1)",
@@ -75,7 +126,18 @@ test("characters that turn or hide text are shown as a mark", () => {
 });
 
 test("a long hostile line is read in one pass", () => {
-  for (const part of ["**", "`", "https://", "[", "https://a."]) {
+  for (const part of [
+    "**",
+    "`",
+    "https://",
+    "[",
+    "https://a.",
+    "https://a[",
+    "https://a(",
+    "https://a)",
+    "/https://a[",
+    "https://a](",
+  ]) {
     const text = part.repeat(16_000);
     const from = performance.now();
     assert.equal(

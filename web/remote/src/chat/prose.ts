@@ -12,8 +12,18 @@ const HEADING = /^#{1,6} +(.+)$/;
 const BULLET = /^ {0,3}[-*] +(.+)$/;
 const NUMBER = /^ {0,3}(\d{1,6})[.)] +(.+)$/;
 const FENCE = /^ {0,3}```/;
-const PARTS = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|(?<!\w)https:\/\/[^\s<>"'`]+/g;
-const AFTER_LINK = new Set(".,;:!?)]}*”’…»");
+const PARTS = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|(?<!\w)https:\/\//g;
+const SCHEME = /^https?:\/\//i;
+/** The longest scheme that SCHEME finds. */
+const SCHEME_SIZE = "https://".length;
+const ENDS_LINK = /[\s<>"'`|]/;
+/** Behind one of these, another address is a part of the first. */
+const TAKES_ADDRESS = new Set("/=?&#:");
+const OPENERS = new Map([
+  [")", "("],
+  ["]", "["],
+]);
+const AFTER_LINK = new Set(".,;:!?([}*”’…»");
 const HIDDEN = /(?![\t\n])\p{Cc}|[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/gu;
 
 /** Shows each character that turns or hides text as a mark. */
@@ -91,31 +101,28 @@ export function inlineOf(text: string): Inline[] {
   const line = visible(text);
   const parts: Inline[] = [];
   let end = 0;
+  PARTS.lastIndex = 0;
 
-  for (const match of line.matchAll(PARTS)) {
-    const part = partOf(match);
+  for (let match = PARTS.exec(line); match; match = PARTS.exec(line)) {
+    const [whole, code, bold] = match;
     add(parts, { kind: "text", text: line.slice(end, match.index) });
-    add(parts, part);
-    end = match.index + (part.kind === "link" ? part.text.length : match[0].length);
+
+    if (code !== undefined) {
+      add(parts, { kind: "code", text: code });
+    } else if (bold !== undefined) {
+      add(parts, { kind: "bold", text: bold });
+    } else {
+      PARTS.lastIndex = endOfAddress(line, match.index + whole.length);
+      const address = line.slice(match.index, PARTS.lastIndex);
+      add(parts, { kind: isLink(address) ? "link" : "text", text: address });
+    }
+
+    end = PARTS.lastIndex;
   }
 
   add(parts, { kind: "text", text: line.slice(end) });
 
   return parts;
-}
-
-function partOf([whole, code, bold]: RegExpExecArray): Inline {
-  if (code !== undefined) {
-    return { kind: "code", text: code };
-  }
-
-  if (bold !== undefined) {
-    return { kind: "bold", text: bold };
-  }
-
-  const address = addressOf(whole);
-
-  return isLink(address) ? { kind: "link", text: address } : { kind: "text", text: whole };
 }
 
 function add(parts: Inline[], next: Inline) {
@@ -128,21 +135,57 @@ function add(parts: Inline[], next: Inline) {
   }
 }
 
-/** A closing parenthesis that the address opens itself stays in it. */
-const isAfterLink = (mark: string, unopened: number) =>
-  AFTER_LINK.has(mark) && (mark !== ")" || unopened > 0);
+function endOfAddress(text: string, from: number) {
+  let end = boundOf(text, from);
 
-function addressOf(text: string) {
-  let end = text.length;
-  let unopened = text.split(")").length - text.split("(").length;
-
-  while (isAfterLink(text[end - 1] ?? "", unopened)) {
-    unopened -= text[end - 1] === ")" ? 1 : 0;
+  while (end > from && AFTER_LINK.has(text.charAt(end - 1))) {
     end -= 1;
   }
 
-  return text.slice(0, end);
+  return end;
 }
+
+/** Brackets that the address opens itself stay in it. */
+function boundOf(text: string, from: number) {
+  const opened: number[] = [];
+
+  for (let at = from; at < text.length; at += 1) {
+    const bound = isEnd(text, at) ? at : boundOfBracket(text, at, opened);
+
+    if (bound !== undefined) {
+      return bound;
+    }
+  }
+
+  return text.length;
+}
+
+/** Keeps the places of the open brackets in `opened`. */
+function boundOfBracket(text: string, at: number, opened: number[]) {
+  const mark = text.charAt(at);
+  const opener = OPENERS.get(mark);
+
+  if (mark === "(" || mark === "[") {
+    opened.push(at);
+  }
+
+  if (opener === undefined) {
+    return undefined;
+  }
+
+  const start = opened.pop();
+
+  if (start === undefined || text[start] !== opener) {
+    return at;
+  }
+
+  // The brackets hold the text of the next Markdown link.
+  return text.startsWith("](", at) ? start : undefined;
+}
+
+const isEnd = (text: string, at: number) =>
+  ENDS_LINK.test(text.charAt(at)) ||
+  (SCHEME.test(text.slice(at, at + SCHEME_SIZE)) && !TAKES_ADDRESS.has(text.charAt(at - 1)));
 
 /** The visible text is the whole destination. */
 function isLink(text: string) {

@@ -468,7 +468,7 @@ async function pickTab(next: View) {
             >
               <template v-if="pushedAgent" #sub>
                 <ai-icon :family="pushedAgent.family" />
-                <span class="truncate">{{ barText(pushedAgent) }}</span>
+                <span class="chat-ai">{{ barText(pushedAgent) }}</span>
               </template>
               <template #state>
                 <live-state v-if="pushTitle" :pause="pause" :data-from="dataFrom" />

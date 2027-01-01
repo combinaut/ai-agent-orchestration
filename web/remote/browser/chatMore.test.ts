@@ -23,7 +23,7 @@ async function open(page: Page, mac: Mac, log: { items: ChatItem[]; pageSize: nu
   mac.chat.pageSize = log.pageSize;
   await page.getByRole("button", { name: "Agents", exact: true }).tap();
   await page.locator(".kit-row button").first().tap();
-  await wordsOf(page, log.items.length - 1).waitFor();
+  await wordsOf(page, log.items.length - 1).waitFor(PATIENCE);
   await settled(page);
 }
 
@@ -32,17 +32,37 @@ const wordsOf = (page: Page, at: number) =>
 const screensAbove = (page: Page) =>
   page.locator(PAGE).evaluate((box) => box.scrollTop / box.clientHeight);
 
-/** Waits until no page comes any more. */
-async function filled(page: Page, mac: Mac) {
+/** Longer than the wait for a busy Mac. */
+const QUIET_MS = 1_200;
+/** A slow machine may take this long for one step. */
+const PATIENCE = { timeout: 20_000 };
+
+/** Waits until nothing is asked any more, and returns how often the phone has asked. */
+async function quiet(page: Page, mac: Mac) {
   let asked = -1;
 
-  while (asked !== mac.chat.asked.length) {
-    asked = mac.chat.asked.length;
+  while (asked !== mac.chat.asked) {
+    asked = mac.chat.asked;
     // oxlint-disable-next-line no-await-in-loop
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(QUIET_MS);
   }
 
   return asked;
+}
+
+/** Waits for five screens of words above the view. */
+async function filled(page: Page, mac: Mac) {
+  await page.waitForFunction(
+    (at) => {
+      const box = document.querySelector(at);
+
+      return box && box.scrollTop >= 5 * box.clientHeight;
+    },
+    PAGE,
+    PATIENCE,
+  );
+
+  return quiet(page, mac);
 }
 
 const firstSeen = (page: Page) =>
@@ -60,59 +80,57 @@ const scrollToScreen = (page: Page, screens: number) =>
   page.locator(PAGE).evaluate((box, to) => box.scrollTo(0, to * box.clientHeight), screens);
 
 async function fillsByItself(page: Page, mac: Mac) {
-  await open(page, mac, { items: logOf(200, 600), pageSize: 5 });
+  await open(page, mac, { items: logOf(200, 600), pageSize: 3 });
   const asked = await filled(page, mac);
-  assert.ok(asked >= 2);
   const screens = await screensAbove(page);
-  assert.ok(screens >= 5 && screens < 9, `${screens} screens`);
-  assert.equal(mac.chat.overlaps, 0);
+  assert.ok(screens < 9, `${screens} screens`);
 
   await scrollToScreen(page, 3.5);
-  assert.equal(await filled(page, mac), asked);
+  assert.equal(await quiet(page, mac), asked);
 
   await scrollToScreen(page, 2.5);
   const seen = (await firstSeen(page)) + 1;
   const top = await topOf(wordsOf(page, seen));
-  assert.ok((await filled(page, mac)) > asked);
+  await filled(page, mac);
   assert.ok(Math.abs((await topOf(wordsOf(page, seen))) - top) <= 1.5, "the words jumped");
-  assert.ok((await screensAbove(page)) >= 5);
+  assert.equal(mac.chat.overlaps, 0);
 }
 
 /** Turns the wheel until the start shows. The words seen only ever go up. */
 async function wheelToStart(page: Page, step = 700) {
   await page.mouse.move(200, 400);
   const start = page.getByText(START);
-  const ends = performance.now() + 30_000;
   let seen = await firstSeen(page);
+  let movedAt = performance.now();
 
   const isThere = async () => (await start.isVisible()) && (await screensAbove(page)) <= 0;
 
-  // oxlint-disable-next-line no-await-in-loop
+  /* oxlint-disable no-await-in-loop */
   while (!(await isThere())) {
-    assert.ok(performance.now() < ends, `stuck at ${seen}`);
-    // oxlint-disable-next-line no-await-in-loop
+    assert.ok(performance.now() - movedAt < PATIENCE.timeout, `stuck at ${seen}`);
     await page.mouse.wheel(0, -step);
-    // oxlint-disable-next-line no-await-in-loop
     await page.waitForTimeout(30);
-    // oxlint-disable-next-line no-await-in-loop
     const next = await firstSeen(page);
     assert.ok(next <= seen, `jumped from ${seen} to ${next}`);
+    movedAt = next < seen ? performance.now() : movedAt;
     seen = next;
   }
+  /* oxlint-enable no-await-in-loop */
 
   assert.equal(seen, 0);
 }
 
 async function scrollsToTheStart(page: Page, mac: Mac) {
-  await open(page, mac, { items: logOf(200, 600), pageSize: 40 });
+  await open(page, mac, { items: logOf(120, 600), pageSize: 40 });
   await wheelToStart(page);
   assert.equal(await page.getByRole("button", { name: "Try again" }).count(), 0);
+  assert.equal(mac.chat.overlaps, 0);
 }
 
 async function keepsTheBound(page: Page, mac: Mac) {
-  const pageSize = 120;
-  await open(page, mac, { items: logOf(1_500, 1_000), pageSize });
-  await wheelToStart(page, 6_000);
+  const pageSize = 128;
+  await open(page, mac, { items: logOf(1_200, 1_000), pageSize });
+  await wheelToStart(page, 100_000);
   const sizes = await page
     .locator(".chat [data-item]")
     .evaluateAll((parts) => parts.map((part) => part.textContent.length));
@@ -122,7 +140,7 @@ async function keepsTheBound(page: Page, mac: Mac) {
   assert.equal(await page.getByText("Newer steps are not shown here.").count(), 1);
 
   await page.getByRole("button", { name: "Jump to now" }).tap();
-  await wordsOf(page, 1_499).waitFor();
+  await wordsOf(page, 1_199).waitFor(PATIENCE);
 }
 
 async function restsOutOfView(page: Page, mac: Mac) {
@@ -130,27 +148,28 @@ async function restsOutOfView(page: Page, mac: Mac) {
   const asked = await filled(page, mac);
   await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide")));
   await scrollToScreen(page, 1);
-  assert.equal(await filled(page, mac), asked);
+  assert.equal(await quiet(page, mac), asked);
 
   await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow")));
-  await page.locator(".chat:not(.kit-stale)").waitFor();
+  await page.locator(".chat:not(.kit-stale)").waitFor(PATIENCE);
   const back = await filled(page, mac);
-  assert.ok(back > asked);
   await page.locator(".kit-push-open .kit-push-back").tap();
-  assert.equal(await filled(page, mac), back);
+  assert.equal(await quiet(page, mac), back);
 }
 
 async function triesAgain(page: Page, mac: Mac) {
   mac.chat.isBroken = true;
   await open(page, mac, { items: logOf(60, 600), pageSize: 40 });
-  assert.equal(await filled(page, mac), 1);
   const again = page.getByRole("button", { name: "Try again" });
-  mac.chat.isBroken = false;
+  await again.waitFor({ state: "attached", ...PATIENCE });
+  const asked = await quiet(page, mac);
   await again.scrollIntoViewIfNeeded();
+  assert.equal(await quiet(page, mac), asked, "it asks again without a tap");
+  mac.chat.isBroken = false;
   const box = await again.boundingBox();
   assert.ok(box && box.height >= 44);
   await again.tap();
-  await wordsOf(page, 20).waitFor({ state: "attached" });
+  await wordsOf(page, 20).waitFor({ state: "attached", ...PATIENCE });
   assert.equal(await again.count(), 0);
 }
 

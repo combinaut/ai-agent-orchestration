@@ -44,7 +44,7 @@ const TOPS = {
 };
 
 const root = useTemplateRef<HTMLElement>("root");
-/** Each step that was in a run when it was opened. */
+/** Each step of an open run. */
 const openSteps = ref(new Set<string>());
 const talk = computed(() => chat.talk.value);
 const blocks = computed(() => blocksOf(talk.value?.items ?? []));
@@ -73,8 +73,6 @@ const { isFollowing, holdForFold, goToNow } = usePlace({
 
 function fold(block: Block) {
   const wasOpen = isOpen(block);
-  const kept = talk.value?.items.filter(({ id }) => openSteps.value.has(id)) ?? [];
-  openSteps.value = new Set(kept.map(({ id }) => id));
   holdForFold();
 
   for (const { id } of block.steps ?? []) {
@@ -86,6 +84,14 @@ function fold(block: Block) {
   }
 }
 
+/** An open run takes in the steps that join it. */
+function keepOpen() {
+  if (openSteps.value.size > 0) {
+    const steps = blocks.value.filter(isOpen).flatMap((block) => block.steps ?? []);
+    openSteps.value = new Set(steps.map(({ id }) => id));
+  }
+}
+
 function follow() {
   if (opened) {
     chat.watch(row.id);
@@ -94,6 +100,7 @@ function follow() {
   }
 }
 
+watch(blocks, keepOpen);
 watch([() => row.id, () => opened, () => gone], follow, { immediate: true });
 onBeforeUnmount(() => chat.rest());
 </script>
