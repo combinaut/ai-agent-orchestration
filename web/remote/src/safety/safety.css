@@ -1,0 +1,9 @@
+@layer components {
+  .safety-err {
+    @apply bg-(--kit-bad-ground) text-(--kit-bad-ink);
+  }
+
+  .safety-code {
+    @apply inline-block rounded-md bg-(--kit-fill) px-1.5 py-0.5 font-mono text-[0.8rem] wrap-anywhere;
+  }
+}

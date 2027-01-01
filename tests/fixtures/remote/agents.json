@@ -1,0 +1,83 @@
+{
+  "captured_utc": 100,
+  "coordinator": {
+    "band": 7,
+    "family": {
+      "kind": "Claude"
+    },
+    "id": "ac4fb7ab906886237",
+    "model": null,
+    "name": "Coordinator",
+    "owner_name": null,
+    "role": {
+      "kind": "Coordinator"
+    },
+    "state": {
+      "kind": "Working"
+    }
+  },
+  "groups": [
+    {
+      "architect": {
+        "band": 0,
+        "family": {
+          "kind": "Claude"
+        },
+        "id": "adb34a9945720d49f",
+        "model": null,
+        "name": "Architect::Harbor",
+        "owner_name": null,
+        "role": {
+          "kind": "Architect"
+        },
+        "state": {
+          "kind": "Waiting"
+        }
+      },
+      "band": 0,
+      "workers": [
+        {
+          "band": 0,
+          "family": {
+            "kind": "Codex"
+          },
+          "id": "ab92635d8ebe0bfb4",
+          "model": null,
+          "name": "tide-fix",
+          "owner_name": "Architect::Harbor",
+          "role": {
+            "kind": "Worker"
+          },
+          "state": {
+            "kind": "Working"
+          },
+          "task": "Building the date picker"
+        }
+      ]
+    }
+  ],
+  "omitted": 0,
+  "order_degraded": false,
+  "others": [
+    {
+      "band": 14,
+      "family": {
+        "kind": "Gemini"
+      },
+      "id": "a040e37c0abc2e65c",
+      "model": null,
+      "name": "lone-bot",
+      "owner_name": null,
+      "role": {
+        "kind": "Architect"
+      },
+      "state": {
+        "kind": "Unknown"
+      }
+    }
+  ],
+  "rev": 0,
+  "status": {
+    "kind": "Live"
+  }
+}

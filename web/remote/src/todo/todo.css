@@ -1,0 +1,81 @@
+@layer components {
+  .todo-from {
+    @apply flex items-center gap-[0.45rem] text-[0.89rem] text-(--kit-soft);
+
+    .kit-sheet-body > & {
+      @apply pt-2.5 pr-14 pl-4;
+    }
+
+    .kit-sheet-body > & + .kit-sheet-title {
+      @apply pt-1.5;
+    }
+  }
+
+  .todo-age {
+    @apply ml-auto flex-none pl-2;
+  }
+
+  .todo-card {
+    @apply relative mt-2 mx-safe-4 mb-3.5 rounded-(--kit-radius) bg-(--kit-card) p-4 wrap-anywhere;
+
+    &:has(> button:active),
+    &:has(> button[aria-current="true"]) {
+      background: var(--kit-press);
+    }
+
+    > button {
+      @apply block cursor-pointer bg-transparent;
+      outline: none;
+
+      &::after {
+        content: "";
+        @apply absolute inset-0 rounded-(--kit-radius);
+      }
+
+      &:focus-visible::after {
+        outline: 3px solid var(--kit-tint);
+        outline-offset: -3px;
+      }
+    }
+  }
+
+  .todo-title {
+    @apply mt-[0.55rem] block text-[1.3rem] leading-[1.24] font-[650] tracking-[-0.016em] text-pretty;
+  }
+
+  .todo-choices {
+    @apply mt-3 list-decimal space-y-1.5 pl-6 text-[0.95rem];
+  }
+
+  .todo-gates {
+    @apply mt-[0.7rem] grid gap-[0.35rem] text-[0.95rem];
+
+    li {
+      @apply flex items-center gap-[0.55rem];
+    }
+  }
+
+  .todo-mac {
+    @apply mt-3 text-[0.89rem] text-(--kit-soft);
+  }
+
+  .todo-calm {
+    @apply grid justify-items-center px-6 pt-9 pb-8 text-center text-(--kit-soft);
+
+    .kit-mark {
+      @apply size-[2.6rem];
+    }
+
+    h2 {
+      @apply mt-3 mb-1 text-[1.3rem] font-bold tracking-[-0.015em] text-(--kit-ink);
+    }
+  }
+}
+
+.k-material .todo-card > button {
+  padding-inline-start: 0;
+}
+
+.todo-card > button[aria-current="true"] {
+  background: transparent;
+}

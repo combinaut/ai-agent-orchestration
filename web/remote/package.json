@@ -1,11 +1,22 @@
 {
   "private": true,
   "type": "module",
+  "imports": {
+    "#app/*": "./src/*",
+    "#browser/*": "./browser/*",
+    "#build/*": "./build/*",
+    "#test/*": "./test/*"
+  },
   "scripts": {
-    "lint": "oxlint && prettier --check package.json tsconfig.json",
+    "build": "vite build",
+    "test": "vitest run --maxWorkers=1",
+    "test:browser": "node --test --test-concurrency=2 --test-timeout=60000 browser/app.test.ts browser/assets.test.ts browser/hard.test.ts browser/moves.test.ts browser/steady.test.ts",
+    "lint": "oxlint && prettier --check .",
+    "format": "prettier --write .",
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "konsta": "catalog:",
     "vue": "catalog:"
   },
   "devDependencies": {
@@ -13,10 +24,12 @@
     "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "@vitest/coverage-v8": "catalog:",
+    "@vue/compiler-dom": "catalog:",
     "@vue/test-utils": "catalog:",
     "@vue/tsconfig": "catalog:",
     "happy-dom": "catalog:",
     "oxlint": "catalog:",
+    "playwright-core": "catalog:",
     "prettier": "catalog:",
     "prettier-plugin-tailwindcss": "catalog:",
     "tailwindcss": "catalog:",

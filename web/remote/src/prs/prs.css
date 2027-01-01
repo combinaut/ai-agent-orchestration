@@ -1,0 +1,76 @@
+.prs-item > button > div.relative {
+  padding-inline-end: 1rem;
+}
+
+.kit-app .prs-agent {
+  margin: 0.9rem 0 0;
+}
+
+@layer components {
+  .prs-row {
+    @apply flex items-center gap-3;
+  }
+
+  .prs-title {
+    @apply line-clamp-2 text-[1.0625rem] leading-snug font-semibold wrap-anywhere;
+  }
+
+  .prs-text {
+    @apply mt-[0.1rem] block truncate text-[0.89rem] text-(--kit-soft);
+  }
+
+  .prs-end {
+    @apply flex flex-none items-center gap-[0.4rem] text-[0.89rem] text-(--kit-soft);
+  }
+
+  .prs-go {
+    @apply h-[0.9rem] w-[0.6rem] stroke-[2.6] opacity-55;
+  }
+
+  .prs-okay {
+    @apply text-(--kit-ok);
+  }
+
+  .prs-asks {
+    @apply text-(--kit-warn);
+  }
+
+  .prs-fail {
+    @apply text-(--kit-bad);
+  }
+
+  .prs-status {
+    @apply mt-1.5 flex items-center gap-2 px-1 font-semibold;
+  }
+
+  .prs-steps {
+    @apply mt-5 overflow-hidden rounded-(--kit-radius) bg-(--kit-card);
+
+    li {
+      @apply relative flex min-h-[3.4rem] items-center gap-3 px-4 py-[0.65rem] wrap-anywhere;
+    }
+
+    li + li::before {
+      content: "";
+      @apply absolute top-0 right-0 left-12 h-[0.5px] bg-(--kit-line);
+    }
+  }
+
+  .prs-link {
+    @apply pointer-events-auto flex min-h-12 flex-1 items-center justify-center gap-2 rounded-3xl bg-(--kit-card) px-4 py-2.5 font-semibold text-(--kit-tint);
+
+    & svg {
+      @apply size-5;
+    }
+
+    .kit-dock & {
+      box-shadow:
+        0 5px 24px light-dark(rgb(36 36 58 / 0.09), rgb(0 0 0 / 0.33)),
+        inset 0 0 0 0.5px light-dark(rgb(16 16 37 / 0.16), rgb(255 255 255 / 0.2));
+    }
+
+    &:active {
+      background: linear-gradient(var(--kit-press), var(--kit-press)), var(--kit-card);
+    }
+  }
+}

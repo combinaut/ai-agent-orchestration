@@ -1,0 +1,21 @@
+/** Like `fetch`, but gives up after `limit` ms or when `control` is aborted. */
+export async function limited(
+  path: string,
+  { limit, control = new AbortController(), ...init }: Limited,
+): Promise<Response> {
+  const timer = setTimeout(() => control.abort(), limit);
+
+  try {
+    const response = await fetch(path, { ...init, cache: "no-store", signal: control.signal });
+    const body = await response.text();
+
+    return new Response(body, { status: response.status });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface Limited extends Omit<RequestInit, "signal" | "cache"> {
+  limit: number;
+  control?: AbortController;
+}
