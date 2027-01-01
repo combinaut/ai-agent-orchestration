@@ -4,7 +4,7 @@ import type { ChatPage } from "#app/types/ChatPage.ts";
 /** What the phone keeps of one conversation. An earlier page may go over it by its own size. */
 export const LIMITS = { items: 1_024, letters: 1_024 * 1_024 };
 /** The room that one earlier page needs. */
-const EARLIER = { items: 256, letters: 128 * 1_024 };
+const EARLIER = { items: 512, letters: 128 * 1_024 };
 
 export interface Talk {
   generation: string;

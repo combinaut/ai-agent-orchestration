@@ -262,7 +262,6 @@ export class Chat {
   private canLoad() {
     return (
       this.isProven.value &&
-      this.isLive.value &&
       this.row.value !== null &&
       (this.earlier.value === "idle" || this.earlier.value === "full")
     );
