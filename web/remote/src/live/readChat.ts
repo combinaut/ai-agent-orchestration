@@ -32,6 +32,7 @@ export function readChat(text: string): ChatEvent | undefined {
     const isWhole =
       [event.lease, event.agent, generation, status].every(isText) &&
       Number.isInteger(event.epoch) &&
+      isTextOrNull(event.row) &&
       isTextOrNull(before) &&
       items.every(isItem);
 

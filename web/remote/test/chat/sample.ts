@@ -21,6 +21,7 @@ export const eventOf = (page: ChatPage, more: Partial<ChatEvent> = {}): ChatEven
   lease: "lease-1",
   epoch: 1,
   agent: "work-1",
+  row: "work-1",
   page,
   ...more,
 });

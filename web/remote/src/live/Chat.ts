@@ -36,6 +36,8 @@ export interface Place {
 export class Chat {
   readonly talk = shallowRef<Talk>();
   readonly status = ref("");
+  /** The row of the agent that is shown now. Null when the agent is gone. */
+  readonly row = ref<string | null>();
   /** The newest page belongs to the open stream and to this agent. */
   readonly isLive = ref(false);
   readonly trouble = ref<Trouble>();
@@ -56,8 +58,10 @@ export class Chat {
   private readonly wasLive = ref(false);
   private readonly late = new Late();
   private newest?: ChatPage;
-  /** The agent of the kept conversation. */
+  /** The last known row of the kept conversation. */
   private agent?: string;
+  /** The agent of the last choice. */
+  private chosen: string | null = null;
   private isWatching = false;
   private leaseId?: string;
   private epoch = 0;
@@ -75,6 +79,8 @@ export class Chat {
     if (agent !== this.agent) {
       this.forget();
       this.agent = agent;
+    } else if (this.isWatching && !this.trouble.value) {
+      return;
     }
 
     this.isWatching = true;
@@ -143,6 +149,8 @@ export class Chat {
     this.retries = 0;
     this.trouble.value = undefined;
     this.newest = event.page;
+    this.row.value = event.row;
+    this.agent = event.row ?? this.agent;
     this.talk.value = withLatest(this.talk.value, event.page, !this.place.isFollowing);
     this.status.value = event.page.status;
     this.isLive.value = true;
@@ -215,7 +223,7 @@ export class Chat {
   }
 
   private isOurs({ lease, epoch, agent }: ChatEvent) {
-    return this.isWatching && this.isAsked(lease, epoch) && agent === this.agent;
+    return this.isWatching && this.isAsked(lease, epoch) && agent === this.chosen;
   }
 
   /** Tells the Mac which agent the phone watches now, or that it watches none. */
@@ -243,6 +251,7 @@ export class Chat {
 
   private async choose(lease: string, agent: string | null) {
     this.epoch += 1;
+    this.chosen = agent;
     const { epoch } = this;
     const response = await this.post("/api/chat", { lease, epoch, agent });
 
@@ -300,9 +309,11 @@ export class Chat {
   private forget() {
     this.endNow();
     this.agent = undefined;
+    this.chosen = null;
     this.newest = undefined;
     this.talk.value = undefined;
     this.status.value = "";
+    this.row.value = undefined;
     this.trouble.value = undefined;
     this.place = { isFollowing: true };
   }

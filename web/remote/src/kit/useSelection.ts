@@ -6,6 +6,8 @@ export function useSelection<Item extends { id: string }>(
   { keepsGone = false } = {},
 ) {
   const id = ref<string>();
+  /** The id of the last pick. It stays when the item goes on under another id. */
+  const key = ref<string>();
   const last = shallowRef<Item>();
   const found = computed(() => items().find((item) => item.id === id.value));
   const picked = computed(() => found.value ?? last.value);
@@ -22,8 +24,16 @@ export function useSelection<Item extends { id: string }>(
 
   function pick(next?: string) {
     id.value = next;
+    key.value = next;
     last.value = undefined;
   }
 
-  return { picked, pickedOrFirst, isGone, pick };
+  /** The picked item goes on under another id. */
+  function goOn(next: string) {
+    if (id.value !== undefined) {
+      id.value = next;
+    }
+  }
+
+  return { picked, pickedOrFirst, isGone, key, pick, goOn };
 }

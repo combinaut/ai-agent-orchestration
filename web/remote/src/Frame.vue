@@ -184,6 +184,11 @@ const todoPick = useSelection(() => (todo.value ? orderedOf(todo.value) : []));
 const agentPick = useSelection(() => (agents.value ? agentRowsOf(agents.value) : []), {
   keepsGone: true,
 });
+watch(
+  () => live.chat.row.value,
+  (row) => row && agentPick.goOn(row),
+  { flush: "sync" },
+);
 const prPick = useSelection(() => (prs.value ? prsOrderedOf(prs.value) : []));
 const machinePick = useSelection(() => (machine.value ? machineItemsOf(machine.value) : []));
 const safetyPick = useSelection(() => safetyItemsOf(safety.state.value));
@@ -252,6 +257,7 @@ const pushOpened = computed(
 const leavingView = useLeaving(() => (active.value === activeTab.value ? undefined : active.value));
 const pushedView = computed(() => (activeTab.value === "more" ? leavingView.value : undefined));
 const leavingAgent = useLeaving(() => agentPick.picked.value);
+const agentKey = useLeaving(() => agentPick.key.value);
 const leavingPr = useLeaving(() => prPick.picked.value);
 /** The pull request on the page, or beside the list. */
 const openPr = computed(() => (wide.value ? prPick.pickedOrFirst.value : leavingPr.value));
@@ -266,9 +272,13 @@ const agentGone = computed(() => {
     return undefined;
   }
 
-  return agents.value && isAgentsStale(agents.value)
-    ? "The Mac cannot see its agents now."
-    : "This agent is no longer in the list.";
+  if (agents.value && isAgentsStale(agents.value)) {
+    return "The Mac cannot see its agents now.";
+  }
+
+  const { isNow, row } = live.chat;
+
+  return isNow.value && row.value ? undefined : "This agent is no longer in the list.";
 });
 const pushedAgent = computed(() => (active.value === "agents" ? leavingAgent.value : undefined));
 const pushedPr = computed(() => (active.value === "prs" ? leavingPr.value : undefined));
@@ -284,9 +294,13 @@ const pushTitle = computed(() => {
   return pushedPr.value ? `PR ${pushedPr.value.number}` : "";
 });
 const pushName = computed(
-  () => `${active.value}/${(pushedAgent.value ?? pushedPr.value)?.id ?? ""}`,
+  () => `${active.value}/${(pushedAgent.value ? agentKey.value : pushedPr.value?.id) ?? ""}`,
 );
-const pushSubtitle = computed(() => (pushedAgent.value ? roleText(pushedAgent.value) : undefined));
+const pushSubtitle = computed(() => {
+  const role = pushedAgent.value && roleText(pushedAgent.value);
+
+  return role === pushedAgent.value?.name ? undefined : role;
+});
 const pushBand = computed(() => (pushedAgent.value ? agentBandOf(pushedAgent.value) : undefined));
 
 /** Safari leaves the focus where it is when a button is tapped. A click by key has no detail. */
@@ -501,7 +515,7 @@ async function pickTab(next: View) {
               />
               <chat-view
                 v-else-if="pushedAgent"
-                :key="pushedAgent.id"
+                :key="agentKey"
                 :chat="live.chat"
                 :gone="agentGone"
                 :row="pushedAgent"
@@ -573,7 +587,7 @@ async function pickTab(next: View) {
               </template>
               <chat-view
                 v-if="agentPick.picked.value"
-                :key="agentPick.picked.value.id"
+                :key="agentKey"
                 :chat="live.chat"
                 :gone="agentGone"
                 :row="agentPick.picked.value"

@@ -70,14 +70,10 @@ function fold(block: Block) {
 }
 
 function follow() {
-  if (opened && !gone) {
+  if (opened) {
     chat.watch(row.id);
-    return;
-  }
-
-  chat.rest();
-
-  if (!opened) {
+  } else {
+    chat.rest();
     chat.place = { isFollowing: true };
   }
 }

@@ -159,12 +159,36 @@ async function keepsWordsOfAGoneAgent(page: Page, mac: Mac) {
   const top = await topOf(page.locator(".chat-mine").last());
   const without = { ...full, rev: 99, coordinator: null, groups: [], others: [] };
   mac.chat.tell("agents", JSON.stringify(without));
+  mac.chat.row = null;
+  mac.chat.send();
   await now(page).getByText("This agent is no longer in the list.").waitFor();
   assert.ok(Math.abs((await topOf(page.locator(".chat-mine").last())) - top) <= 1.5);
   await page.locator(PAGE).evaluate((box) => box.scrollBy(0, -300));
   await page.getByText("Not live").waitFor();
   const mark = await page.locator(".chat-old").boundingBox();
   assert.ok(mark && mark.x + mark.width <= 390, "the mark leaves the screen");
+}
+
+async function goesOnWithTheSuccessor(page: Page, mac: Mac) {
+  await page.locator(PAGE).evaluate((box) => box.scrollBy(0, -300));
+  await jump(page).waitFor();
+  const top = await topOf(page.locator(".chat-mine").last());
+  const coordinator = { ...full.coordinator, id: "next", name: "Coordinator two" };
+  mac.chat.tell("agents", JSON.stringify({ ...full, rev: 99, coordinator }));
+  mac.chat.row = "next";
+  const handover: ChatItem = { id: "h", kind: "Handover", text: "Another session.", call: null };
+  mac.chat.send({ items: [handover, said(1)], generation: "g2", before: null });
+  await page.locator(".kit-push-open h2", { hasText: "Coordinator two" }).waitFor();
+  assert.ok(Math.abs((await topOf(page.locator(".chat-mine").last())) - top) <= 1.5);
+  assert.equal(await page.locator(".chat.kit-stale").count(), 0);
+  await jump(page).tap();
+  await words(page, "Another session.").waitFor();
+
+  mac.chat.drop();
+  await page.locator(".chat.kit-stale").waitFor();
+  await page.locator(".chat:not(.kit-stale)").waitFor({ timeout: 10_000 });
+  assert.equal(mac.chat.choices.at(-1), "next");
+  assert.equal(await words(page, "Another session.").count(), 1);
 }
 
 async function tellsOfANewSession(page: Page, mac: Mac) {
@@ -205,6 +229,7 @@ const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[]
   { name: "a return marks the words until a new page comes", visit: asksAgainAfterAReturn },
   { name: "two fast choices end at the second agent", visit: opensTheSecondAgent },
   { name: "a gone agent leaves its words in place", visit: keepsWordsOfAGoneAgent },
+  { name: "the page goes on with the successor", visit: goesOnWithTheSuccessor },
   { name: "a new session waits for a reader", visit: tellsOfANewSession },
   { name: "a sign-out takes every word away", visit: losesAllAtSignOut },
   { name: "a damaged event is named and heals", visit: healsAfterDamage },

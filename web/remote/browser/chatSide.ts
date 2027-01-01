@@ -10,6 +10,8 @@ export class ChatSide {
   page = fixture.page as ChatPage;
   /** What the phone gets when it asks for earlier steps. */
   older: ChatPage = { ...this.page, items: [], before: null };
+  /** The row that is shown for the chosen agent, if it is another one. */
+  row?: string | null;
   /** Each choice of an agent that the Mac took. */
   readonly choices: string[] = [];
   /** A slow Mac takes a choice and sends no page. */
@@ -74,6 +76,12 @@ export class ChatSide {
   private eventOf(page: ChatPage): ChatEvent {
     const { lease = "", epoch = 0, agent } = this.chosen ?? {};
 
-    return { lease, epoch, agent: agent ?? "", page };
+    return {
+      lease,
+      epoch,
+      agent: agent ?? "",
+      row: this.row === undefined ? (agent ?? null) : this.row,
+      page,
+    };
   }
 }

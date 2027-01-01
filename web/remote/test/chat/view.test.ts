@@ -1,6 +1,7 @@
+import type { ChatEvent } from "#app/types/ChatEvent.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
 import type { ChatItem } from "#app/types/ChatItem.ts";
-import { full } from "#test/agents/sample.ts";
+import { full, harbor, scout, tide } from "#test/agents/sample.ts";
 import { eventOf, item, pageOf } from "#test/chat/sample.ts";
 import { json, signedIn } from "#test/fakeMac.ts";
 import { openApp } from "#test/openApp.ts";
@@ -36,7 +37,12 @@ async function openChat(wide = false) {
     await flushPromises();
   }
 
-  return { app, mac, newest, show, chat: () => app.find(".chat") };
+  async function tell(event: Partial<ChatEvent>, items = [item("a", "Agent", "My last words")]) {
+    newest().send("chat", eventOf(pageOf(items, { before: "p0" }), event));
+    await flushPromises();
+  }
+
+  return { app, mac, newest, show, tell, chat: () => app.find(".chat") };
 }
 
 test.for([false, true])("a tap on an agent opens its conversation, wide: %s", async (wide) => {
@@ -141,6 +147,16 @@ test("an https address is a link with its whole address", async () => {
   assert.equal(link.attributes("rel"), "noopener noreferrer");
 });
 
+test("a name that is its role stands once in the bar", async () => {
+  const { app } = await openChat();
+  assert.match(app.find(".kit-push .kit-bar-sub").text(), /^Worker of Harbor/);
+  await app.find(".kit-push-back").trigger("click");
+  await app.findAll(".kit-row button")[0]?.trigger("click");
+  await flushPromises();
+  assert.equal(app.find(".kit-push h2").text(), "Coordinator");
+  assert.match(app.find(".kit-push .kit-bar-sub").text(), /^Claude/);
+});
+
 test("the page has nothing to write with", async () => {
   const { app, show } = await openChat();
   await show([item("a", "Question", "Which one?")]);
@@ -179,16 +195,16 @@ const line = (chat: ReturnType<Awaited<ReturnType<typeof openChat>>["chat"]>) =>
   chat.find(".chat-now").text();
 
 test.for([false, true])("an agent that is gone leaves its words, wide: %s", async (wide) => {
-  const { app, mac, newest, show, chat } = await openChat(wide);
-  await show([item("a", "Agent", "My last words")], { before: "p0" });
+  const { app, mac, newest, tell, chat } = await openChat(wide);
+  await tell({});
   newest().send("agents", without);
-  await flushPromises();
+  await tell({ row: null });
 
   assert.match(chat().text(), /My last words/);
   assert.equal(line(chat()), "This agent is no longer in the list.");
   assert.equal(chat().find(".chat-earlier").exists(), false);
   assert.ok(chat().classes("kit-stale"));
-  assert.equal(lastAgent(mac), null);
+  assert.equal(lastAgent(mac), "work-1");
 
   await app.find(".chat-more").trigger("click");
   const facts = app.find("[role=dialog]");
@@ -196,15 +212,78 @@ test.for([false, true])("an agent that is gone leaves its words, wide: %s", asyn
   assert.doesNotMatch(facts.text(), /Updated/);
 });
 
-test("an agent that comes back is watched again", async () => {
-  const { mac, newest, show, chat } = await openChat();
-  await show([item("a")]);
+test("an agent that comes back loses the mark", async () => {
+  const { mac, newest, tell, chat } = await openChat();
+  await tell({});
   newest().send("agents", without);
-  await flushPromises();
+  await tell({ row: null });
   newest().send("agents", full);
-  await vi.waitFor(() => assert.equal(mac.sent("/api/chat").length, 3), 3_000);
-  assert.equal(lastAgent(mac), "work-1");
+  await tell({});
+  assert.equal(mac.sent("/api/chat").length, 1);
   assert.doesNotMatch(chat().text(), /no longer/);
+});
+
+const next = { ...tide, id: "work-9", name: "tide two" };
+const replaced = {
+  ...full,
+  groups: [{ band: 3, architect: harbor, workers: [next, scout] }],
+};
+const handover = [item("h", "Handover", "Another session."), item("b")];
+
+test.for([false, true])("the page goes on with the successor, wide: %s", async (wide) => {
+  const { app, mac, newest, tell, chat } = await openChat(wide);
+  await tell({});
+  const before = chat().element;
+
+  newest().send("agents", replaced);
+  await flushPromises();
+  assert.doesNotMatch(app.text(), /no longer in the list/);
+  assert.equal(chat().classes("kit-stale"), false);
+
+  await tell({ row: "work-9" }, handover);
+  assert.match(chat().text(), /Handover\s*Another session\./);
+  assert.match(app.find(wide ? "section h2" : ".kit-push").text(), /tide two/);
+  assert.doesNotMatch(app.text(), /no longer in the list/);
+  assert.ok(chat().element === before, "the page is built anew");
+  assert.equal(mac.sent("/api/chat").length, 1);
+
+  await app.find(".chat-more").trigger("click");
+  assert.match(app.find("[role=dialog]").text(), /tide two/);
+});
+
+test("a successor that the list does not have yet is not called gone", async () => {
+  const { app, newest, tell, chat } = await openChat();
+  await tell({});
+  await tell({ row: "work-9" }, handover);
+  assert.doesNotMatch(app.text(), /no longer in the list/);
+  assert.match(app.find(".kit-push").text(), /tide/);
+
+  newest().send("agents", replaced);
+  await flushPromises();
+  assert.match(app.find(".kit-push").text(), /tide two/);
+  assert.equal(chat().classes("kit-stale"), false);
+});
+
+test("a successor that comes after the agent was gone is followed", async () => {
+  const { app, newest, tell, chat } = await openChat();
+  await tell({});
+  newest().send("agents", without);
+  await tell({ row: null });
+  assert.equal(line(chat()), "This agent is no longer in the list.");
+
+  newest().send("agents", replaced);
+  await tell({ row: "work-9" }, handover);
+  assert.match(app.find(".kit-push").text(), /tide two/);
+  assert.doesNotMatch(app.text(), /no longer in the list/);
+});
+
+test("a row that left the list is gone when the Mac no longer tells of it", async () => {
+  const { newest, tell, chat } = await openChat();
+  await tell({});
+  newest().send("agents", without);
+  newest().sendText("chat", "{");
+  await flushPromises();
+  assert.equal(line(chat()), "This agent is no longer in the list.");
 });
 
 test("a list that the Mac cannot read does not call the agent gone", async () => {

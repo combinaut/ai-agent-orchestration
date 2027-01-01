@@ -313,3 +313,54 @@ test("a page that is here outlives a lost answer", async () => {
   assert.equal(chat.trouble.value, undefined);
   assert.equal(chat.isNow.value, true);
 });
+
+test("the row that took over is the next choice, and its words go on", async () => {
+  const { chat, sent, send } = open();
+  chat.lease("lease-1");
+  chat.watch("work-1");
+  send(eventOf(page("a")));
+  send(eventOf(page("a", "b"), { row: "work-9" }));
+  assert.equal(chat.row.value, "work-9");
+
+  chat.watch("work-9");
+  await wait(2_000);
+  assert.equal(sent.length, 1);
+  chat.unlease();
+  chat.lease("lease-2");
+  assert.deepEqual(sent.at(-1), ["/api/chat", { lease: "lease-2", epoch: 1, agent: "work-9" }]);
+  assert.equal(ids(chat), "a b");
+
+  send(eventOf(page("a", "c"), { lease: "lease-2", agent: "work-9", row: "work-9" }));
+  assert.equal(chat.isLive.value, true);
+});
+
+test("an agent without a row is asked for by its last one", () => {
+  const { chat, sent, send } = open();
+  chat.lease("lease-1");
+  chat.watch("work-1");
+  send(eventOf(page("a"), { row: "work-9" }));
+  send(eventOf(page("a"), { row: null }));
+  assert.equal(chat.row.value, null);
+
+  chat.lease("lease-2");
+  assert.deepEqual(sent.at(-1), ["/api/chat", { lease: "lease-2", epoch: 1, agent: "work-9" }]);
+});
+
+test("another agent forgets the row of the one before", () => {
+  const { chat, send } = open();
+  chat.lease("lease-1");
+  chat.watch("work-1");
+  send(eventOf(page("a"), { row: "work-9" }));
+  chat.watch("work-2");
+  assert.equal(chat.row.value, undefined);
+  assert.equal(chat.talk.value, undefined);
+});
+
+test("an event without a row is damaged", () => {
+  const { chat, send } = open();
+  chat.lease("lease-1");
+  chat.watch("work-1");
+  send({ ...eventOf(page("a")), row: undefined } as never);
+  assert.equal(chat.talk.value, undefined);
+  assert.notEqual(chat.trouble.value, undefined);
+});
