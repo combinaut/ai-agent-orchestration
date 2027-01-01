@@ -74,6 +74,9 @@ fn export_remote_types() {
     let dir = std::env::var_os("TS_RS_EXPORT_DIR").unwrap_or_else(|| "web/remote/src/types".into());
     let config = Config::default().with_large_int("number").with_out_dir(dir);
     SessionInfo::export_all(&config).unwrap();
+    crate::domain::remote::chat::ChatEvent::export_all(&config).unwrap();
+    crate::domain::remote::chat::ChatSelection::export_all(&config).unwrap();
+    crate::domain::remote::chat::ChatEarlier::export_all(&config).unwrap();
     Safety::export_all(&config).unwrap();
     AgentsSnapshot::export_all(&config).unwrap();
     PrsSnapshot::export_all(&config).unwrap();

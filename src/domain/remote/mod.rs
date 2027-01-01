@@ -1,3 +1,5 @@
+#[cfg(test)]
+pub(crate) mod chat;
 pub(crate) mod agents;
 mod device;
 mod event;
