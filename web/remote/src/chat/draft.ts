@@ -1,7 +1,14 @@
 import type { ChatSent } from "#app/types/ChatSent.ts";
+import { ref } from "vue";
 
 export const KEY = "orch-messages";
 export const LIMITS = { drafts: 16, messages: 16, bytes: 4_096 };
+
+export interface Draft {
+  /** New with each change of the words. It becomes the id of the message. */
+  id: string;
+  text: string;
+}
 
 export interface Message {
   id: string;
@@ -10,64 +17,148 @@ export interface Message {
   text: string;
   /** The last item of the conversation when the message was written. */
   after?: string;
-  state: "sending" | "sent" | "read" | "not_sent";
+  /** "not_sent" says that the Mac does not have it, "unknown" that the Mac may have forgotten it. */
+  state: "sending" | "sent" | "read" | "not_sent" | "unknown";
   waits: ChatSent["waits"];
   why: ChatSent["why"];
   /** The button Send again starts a new round of wakes. */
   again: boolean;
-  /** No answer came, so the Mac may hold the message. */
-  isUnsure: boolean;
+  /** When it went out without a clear answer. 0 while the Mac cannot have it. */
+  at: number;
+  /** It does not go out before this time. */
+  next: number;
+  tries: number;
 }
 
+/** A message that the Mac cannot have. */
+export const FRESH = {
+  state: "sending",
+  waits: null,
+  why: null,
+  again: false,
+  at: 0,
+  next: 0,
+  tries: 0,
+} as const;
+
 export interface Kept {
-  drafts: Record<string, string>;
+  drafts: Record<string, Draft>;
   messages: Message[];
 }
 
-const isMessage = (message: Partial<Message> | null) =>
-  [message?.id, message?.seat, message?.text].every((part) => typeof part === "string") &&
-  ["sending", "sent", "read", "not_sent"].includes(message?.state ?? "");
+const isDraft = (draft: Partial<Draft> | null) =>
+  typeof draft?.id === "string" && typeof draft.text === "string";
 
-/** The storage as it is. None stands for a closed storage. */
-export function storedText(): string | null | undefined {
+const TYPES = {
+  id: "string",
+  seat: "string",
+  text: "string",
+  at: "number",
+  next: "number",
+  tries: "number",
+};
+const STATES = new Set(["sending", "sent", "read", "not_sent", "unknown"]);
+
+const isMessage = (message: Record<string, unknown> | null) =>
+  Object.entries(TYPES).every(([key, type]) => typeof message?.[key] === type) &&
+  STATES.has(String(message?.["state"]));
+
+/** A closed storage holds nothing. */
+function storedText(): string | null {
   try {
     return localStorage.getItem(KEY);
   } catch {
-    return undefined;
+    return null;
   }
 }
+
+function store(text: string) {
+  try {
+    localStorage.setItem(KEY, text);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const NOTHING = JSON.stringify({ drafts: {}, messages: [] });
 
 /** Reads the drafts and the messages that this phone keeps. */
 export function readKept(): Kept {
   try {
-    const { drafts, messages } = JSON.parse(localStorage.getItem(KEY) ?? "");
-    const texts = Object.entries(drafts).filter(([, text]) => typeof text === "string");
+    const { drafts, messages } = JSON.parse(storedText() ?? "");
+    const own = Object.entries(drafts as Kept["drafts"]).filter(([, draft]) => isDraft(draft));
 
-    return {
-      drafts: Object.fromEntries(texts) as Kept["drafts"],
-      messages: messages.filter(isMessage),
-    };
+    return { drafts: Object.fromEntries(own), messages: messages.filter(isMessage) };
   } catch {
     return { drafts: {}, messages: [] };
   }
 }
 
-/** A full or closed storage keeps nothing over a reload. Returns what it holds now. */
-export function keep(kept: Kept): string | undefined {
-  try {
-    const text = JSON.stringify(kept);
-    localStorage.setItem(KEY, text);
-
-    return text;
-  } catch {
-    return undefined;
-  }
-}
-
+/** Clears the storage, and tells this page what the browser tells only the other tabs. */
 export function forgetKept() {
   try {
     localStorage.removeItem(KEY);
   } catch {
     // A closed storage holds nothing.
+  }
+
+  dispatchEvent(new StorageEvent("storage", { key: KEY }));
+}
+
+/** Runs the work while no other tab runs its own. A browser without locks runs it at once. */
+export async function alone<T>(work: () => T): Promise<T> {
+  const { locks } = navigator as Partial<Navigator>;
+
+  return locks ? locks.request(KEY, work) : work();
+}
+
+/** What this phone keeps. The storage is shared, so each change starts from what it holds. */
+export class Shelf {
+  readonly kept = ref<Kept>(readKept());
+  /** The storage did not take the last change, so only this page has it. */
+  readonly isFull = ref(false);
+  /** The storage when this page last read or wrote it. */
+  private stored: string | null | undefined = storedText();
+
+  constructor(changed: () => void) {
+    addEventListener("storage", ({ key, newValue }) => {
+      if (key !== KEY && key !== null) {
+        return;
+      }
+
+      if (newValue === null) {
+        this.isFull.value = false;
+        this.stored = undefined;
+      }
+
+      this.refresh();
+      changed();
+    });
+  }
+
+  /** Takes over what another tab has written, unless only this page has the newest words. */
+  refresh() {
+    const now = storedText();
+
+    // The same words in a new object would draw the whole page again.
+    if (now !== this.stored && !this.isFull.value) {
+      this.kept.value = readKept();
+      this.stored = now;
+    }
+  }
+
+  change(work: (kept: Kept) => void) {
+    this.refresh();
+    work(this.kept.value);
+    const text = JSON.stringify(this.kept.value);
+
+    if (text === (this.stored ?? NOTHING)) {
+      this.isFull.value = false;
+    } else {
+      this.isFull.value = !store(text);
+      this.stored = storedText();
+    }
   }
 }

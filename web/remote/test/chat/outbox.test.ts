@@ -10,7 +10,13 @@ beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
 });
-afterEach(() => void vi.useRealTimers());
+/** The pages of a test. They hear the storage of the next test too. */
+const pages: Outbox[] = [];
+afterEach(() => {
+  pages.splice(0).forEach((box) => box.pause());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const row = (id: string, more: Partial<ChatSent> = {}): ChatSent => ({
@@ -22,54 +28,61 @@ const row = (id: string, more: Partial<ChatSent> = {}): ChatSent => ({
   ...more,
 });
 
+const LATER = { "retry-after": "60" };
+type Answer = number | "lost" | "down";
+
+const refuse = (answer: Answer) =>
+  typeof answer === "string"
+    ? undefined
+    : new Response(null, { status: answer, headers: answer === 429 ? LATER : {} });
+
 /** Each send takes the next status; 200 stores the row, and "lost" stores it without an answer. */
-function open(answers: (number | "lost" | "down")[] = []) {
+function open(
+  answers: (Answer | Promise<Answer>)[] = [],
+  statuses: (number | Promise<number>)[] = [],
+) {
   const rows = new Map<string, ChatSent>();
   const sends: ChatSend[] = [];
   const asks: string[][] = [];
   const at: { now?: Address | undefined } = { now: { lease: "l1", epoch: 1 } };
 
-  function post(path: string, body: unknown) {
-    if (path === "/api/chat/sent") {
-      const { ids } = body as { ids: string[] };
-      asks.push(ids);
-      const list = ids.map((id) => rows.get(id) ?? row(id, { state: "unknown", waits: null }));
+  async function tell(ids: string[]) {
+    asks.push(ids);
+    const list = ids.map((id) => rows.get(id) ?? row(id, { state: "unknown", waits: null }));
+    const status = await (statuses.shift() ?? 200);
 
-      return Promise.resolve(new Response(JSON.stringify(list)));
-    }
+    return status === 200 ? new Response(JSON.stringify(list)) : refuse(status);
+  }
 
-    const send = body as ChatSend;
+  async function take(send: ChatSend) {
     sends.push(send);
-    const answer = answers.shift() ?? 200;
+    const answer = await (answers.shift() ?? 200);
 
     if (answer === 200 || answer === "lost") {
       rows.set(send.id, rows.get(send.id) ?? row(send.id));
     }
 
-    if (typeof answer === "string") {
-      return Promise.resolve(undefined);
-    }
-
-    return Promise.resolve(
-      new Response(answer === 200 ? JSON.stringify(rows.get(send.id)) : null, { status: answer }),
-    );
+    return answer === 200 ? new Response(JSON.stringify(rows.get(send.id))) : refuse(answer);
   }
 
+  const post = async (path: string, body: unknown) =>
+    path === "/api/chat/sent" ? tell((body as { ids: string[] }).ids) : take(body as ChatSend);
   const box = new Outbox({ post, address: () => at.now });
+  pages.push(box);
   box.resume("a");
 
   return { box, rows, sends, asks, at, first: () => box.kept.value.messages[0] };
 }
 
-function say(box: Outbox, text = "Hello") {
-  box.write("a", text);
+function say(box: Outbox, text = "Hello", seat = "a") {
+  box.write(seat, text);
 
-  return box.send("a");
+  return box.send(seat);
 }
 
 test("a message goes out once, trimmed, and its field is empty", async () => {
   const { box, sends, first } = open();
-  say(box, " Hello\n");
+  await say(box, " Hello\n");
   assert.equal(first()?.state, "sending");
   await wait();
   assert.equal(first()?.state, "sent");
@@ -80,25 +93,25 @@ test("a message goes out once, trimmed, and its field is empty", async () => {
   assert.match(first()?.id ?? "", /^[0-9a-f]{8}-[0-9a-f]{4}-4/);
 });
 
-test.each(["lost", 429, 503, 410, 409] as const)(
-  "after %s the same id goes again",
+test.each(["lost", "down", 503, 410, 409] as const)(
+  "after %s only the same id goes again",
   async (answer) => {
     const { box, sends, first } = open([answer, answer]);
-    say(box);
+    await say(box);
     await wait(999);
     assert.equal(sends.length, 1);
     await wait(1);
-    assert.equal(sends.length, 2);
-    await wait(4_000);
+    assert.equal(sends.length, answer === "lost" ? 1 : 2);
+    await wait(7_000);
     assert.equal(new Set(sends.map(({ id }) => id)).size, 1);
-    assert.equal(sends.length, 3);
+    assert.equal(sends.length, answer === "lost" ? 1 : 3);
     assert.equal(first()?.state, "sent");
   },
 );
 
 test("after two retries the message is not sent, and the button sends the same id", async () => {
   const { box, sends, first } = open([503, 503, 503]);
-  say(box);
+  await say(box);
   await wait(60_000);
   assert.equal(sends.length, 3);
   assert.equal(first()?.state, "not_sent");
@@ -109,20 +122,12 @@ test("after two retries the message is not sent, and the button sends the same i
   assert.equal(sends[3]?.again, false);
 });
 
-test("a message whose answers were lost turns out to be sent", async () => {
-  const { box, first } = open(["lost", "lost", "lost"]);
-  say(box);
-  await wait(5_000);
-  assert.equal(first()?.state, "not_sent");
-  await wait(3_000);
-  assert.equal(first()?.state, "sent");
-});
-
 test("an old choice waits for the next one", async () => {
   const { box, sends, at } = open([409]);
-  say(box);
+  await say(box);
   at.now = { lease: "l2", epoch: 1 };
-  await wait();
+  box.resume("a");
+  await wait(1_000);
   assert.deepEqual(
     sends.map(({ lease }) => lease),
     ["l1", "l2"],
@@ -137,7 +142,7 @@ test.each([
   [424, "Answer on the Mac"],
 ])("%s gives the words back with %s", async (status, notice) => {
   const { box, sends, first } = open([status]);
-  say(box);
+  await say(box);
   box.write("a", "More");
   await wait(60_000);
   assert.equal(sends.length, 1);
@@ -148,41 +153,29 @@ test.each([
 
 test("401 keeps message and draft over a reload, and the same id goes after the sign-in", async () => {
   const { box, sends } = open([401]);
-  say(box);
+  await say(box);
   await wait();
   box.write("a", "Draft");
   box.reload();
   assert.equal(box.draftOf("a"), "Draft");
   const next = open();
-  next.box.resume("a");
-  await wait();
+  await wait(1_000);
   assert.equal(next.sends[0]?.id, sends[0]?.id);
   assert.equal(next.sends.length, 1);
 });
 
-test("nothing stays after a sign-out", () => {
+test("nothing stays after a sign-out", async () => {
   const { box } = open([503]);
-  say(box);
+  await say(box);
   box.write("a", "Draft");
   forgetKept();
   box.reload();
   assert.deepEqual(box.kept.value, { drafts: {}, messages: [] });
 });
 
-test("an id that the Mac does not know goes again", async () => {
-  const { box, rows, sends, first } = open();
-  say(box);
-  await wait();
-  rows.clear();
-  await wait(3_000);
-  assert.equal(sends.length, 2);
-  assert.equal(sends[1]?.id, sends[0]?.id);
-  assert.equal(first()?.state, "sent");
-});
-
 test("a late message goes again in a new round under its id", async () => {
   const { box, rows, sends, first } = open();
-  say(box);
+  await say(box);
   await wait();
   const id = first()?.id ?? "";
   box.sendAgain(id);
@@ -199,7 +192,7 @@ test.each(["ended", "signed_out", "expired"] as const)(
   "a message that the Mac closed as %s goes again under a new id",
   async (why) => {
     const { box, rows, sends, first } = open();
-    say(box);
+    await say(box);
     await wait();
     const id = first()?.id ?? "";
     rows.set(id, row(id, { state: "not_sent", waits: null, why }));
@@ -214,7 +207,7 @@ test.each(["ended", "signed_out", "expired"] as const)(
 
 test("the state is asked for every 3 seconds until the message is read", async () => {
   const { box, rows, asks, first } = open();
-  say(box);
+  await say(box);
   await wait(6_000);
   assert.equal(asks.length, 2);
   const id = first()?.id ?? "";
@@ -226,7 +219,7 @@ test("the state is asked for every 3 seconds until the message is read", async (
 
 test("a page out of view asks for nothing", async () => {
   const { box, asks } = open();
-  say(box);
+  await say(box);
   await wait();
   box.pause();
   await wait(60_000);
@@ -239,15 +232,15 @@ const tell = () => dispatchEvent(new StorageEvent("storage", { key: KEY }));
 test("the last writer of two tabs keeps the draft, and no tab loses a message", async () => {
   const one = open();
   const two = open();
-  say(one.box, "First");
+  await say(one.box, "First");
   await wait();
   two.box.write("a", "Draft of two");
-  say(two.box, "Second");
+  await say(two.box, "Second");
   two.box.write("a", "Draft of two");
   await wait();
   one.box.write("a", "Draft of one");
   const { drafts, messages } = readKept();
-  assert.deepEqual(drafts, { a: "Draft of one" });
+  assert.equal(drafts["a"]?.text, "Draft of one");
   assert.deepEqual(
     messages.map(({ text, state }) => [text, state]),
     [
@@ -262,20 +255,21 @@ test("the last writer of two tabs keeps the draft, and no tab loses a message", 
 test("a message that two tabs send has one id, and its words come back once", async () => {
   const one = open([503, 404]);
   const two = open([404]);
-  say(one.box);
+  await say(one.box);
   await wait();
   tell();
   two.box.resume("a");
   await wait(1_000);
-  assert.deepEqual([one.sends.length, two.sends.length], [2, 1]);
-  assert.equal(one.sends[1]?.id, two.sends[0]?.id);
-  assert.deepEqual(readKept(), { drafts: { a: "Hello" }, messages: [] });
+  assert.equal(new Set([...one.sends, ...two.sends].map(({ id }) => id)).size, 1);
+  assert.ok(two.sends.length > 0);
+  const { drafts, messages } = readKept();
+  assert.deepEqual([drafts["a"]?.text, messages], ["Hello", []]);
 });
 
 test("a tab that gives up leaves the answer of the other tab", async () => {
   const one = open([503, 503, 503]);
   const two = open();
-  say(one.box);
+  await say(one.box);
   await wait(1_000);
   tell();
   two.box.resume("a");
@@ -284,14 +278,15 @@ test("a tab that gives up leaves the answer of the other tab", async () => {
   assert.equal(readKept().messages[0]?.state, "sent");
 });
 
-test("a sign-out in one tab leaves no words in the other", () => {
+test("a sign-out in one tab leaves no words in the other", async () => {
   const { box } = open();
-  say(box);
+  await say(box);
   box.write("a", "Draft");
   forgetKept();
   tell();
   box.write("b", "New");
-  assert.deepEqual(readKept(), { drafts: { b: "New" }, messages: [] });
+  const { drafts, messages } = readKept();
+  assert.deepEqual([Object.keys(drafts), messages], [["b"], []]);
 });
 
 test("a closed storage leaves the words in the page", async () => {
@@ -302,25 +297,25 @@ test("a closed storage leaves the words in the page", async () => {
     },
   });
   const { box, first } = open();
-  say(box);
+  await say(box);
   box.write("a", "Draft");
   await wait();
-  vi.unstubAllGlobals();
   assert.equal(first()?.state, "sent");
   assert.equal(box.draftOf("a"), "Draft");
 });
 
 test("long words, and more messages than fit, stay in the field", async () => {
   const { box, at } = open();
-  assert.equal(say(box, "é".repeat(LIMITS.bytes / 2 + 1)), false);
+  assert.equal(await say(box, "é".repeat(LIMITS.bytes / 2 + 1)), false);
   assert.equal(box.notices.value["a"], "Too long");
   at.now = undefined;
 
   for (let count = 0; count < LIMITS.messages; count += 1) {
-    assert.equal(say(box), true);
+    // oxlint-disable-next-line no-await-in-loop
+    assert.equal(await say(box), true);
   }
 
-  assert.equal(say(box), false);
+  assert.equal(await say(box), false);
   assert.equal(box.draftOf("a"), "Hello");
   assert.equal(box.kept.value.messages.length, LIMITS.messages);
 });
@@ -338,7 +333,7 @@ test("the oldest draft leaves when there are too many", () => {
 
 test("an answer without news changes nothing on the page", async () => {
   const { box, asks } = open();
-  say(box);
+  await say(box);
   await wait();
   let changes = 0;
   watch(box.kept, () => (changes += 1), { deep: true, flush: "sync" });
@@ -349,9 +344,297 @@ test("an answer without news changes nothing on the page", async () => {
 
 test("typing leaves the messages as they are", async () => {
   const { box } = open();
-  say(box);
+  await say(box);
   await wait();
   const { messages } = box.kept.value;
   box.write("a", "Draft");
   assert.equal(box.kept.value.messages, messages);
+});
+
+/** An answer that the test gives later. */
+function later() {
+  const { promise, resolve } = Promise.withResolvers<Answer>();
+
+  return { answer: promise, give: resolve };
+}
+
+const DAY_MS = 86_400_000;
+
+test.each([
+  ["sent", []],
+  ["sent without an answer", ["lost"]],
+] as const)("an order that was %s long ago never goes again by itself", async (_, answers) => {
+  const { box, sends } = open([...answers]);
+  await say(box);
+  await wait();
+  box.pause();
+  await wait(8 * DAY_MS);
+  const next = open();
+  await wait(60_000);
+  assert.deepEqual([sends.length, next.sends.length], [1, 0]);
+  assert.equal(next.first()?.state, "unknown");
+  next.box.sendAgain(next.first()?.id ?? "");
+  await wait();
+  assert.equal(next.sends.length, 1);
+  assert.equal(next.first()?.state, "sent");
+});
+
+test("a new round of a message that the Mac forgot is for the owner to decide", async () => {
+  const { box, rows, sends, first } = open([200, "down"]);
+  await say(box);
+  await wait();
+  const id = first()?.id ?? "";
+  rows.set(id, row(id, { waits: "late" }));
+  await wait(3_000);
+  box.sendAgain(id);
+  rows.clear();
+  await wait(60_000);
+  assert.equal(sends.length, 2);
+  assert.equal(first()?.state, "unknown");
+});
+
+test.each([429, 503, "down"] as const)(
+  "a message that the Mac may have is never Not sent, also after %s",
+  async (trouble) => {
+    const status = trouble === "down" ? 503 : trouble;
+    const { box, sends, first } = open(
+      ["lost", trouble, trouble, trouble],
+      Array.from({ length: 5 }, () => status),
+    );
+    await say(box);
+    const seen = new Set<string | undefined>();
+    watch(box.kept, () => seen.add(first()?.state), { deep: true, flush: "sync" });
+    await wait(360_000);
+    assert.equal(sends.length, 1);
+    assert.equal(first()?.state, "sent");
+    assert.equal(seen.has("not_sent"), false);
+  },
+);
+
+test("a late message whose new round fails keeps the state of the Mac", async () => {
+  const { box, rows, first } = open([200, 503, 503, 503]);
+  await say(box);
+  await wait();
+  const id = first()?.id ?? "";
+  rows.set(id, row(id, { waits: "late" }));
+  await wait(3_000);
+  box.sendAgain(id);
+  rows.set(id, row(id, { state: "read", waits: null }));
+  await wait(60_000);
+  assert.equal(first()?.state, "read");
+});
+
+test("a 429 holds the message for as long as the Mac says, also in a new page", async () => {
+  const { box, sends } = open([429]);
+  await say(box);
+  await wait(30_000);
+  box.pause();
+  const next = open();
+  await wait(29_999);
+  assert.deepEqual([sends.length, next.sends.length], [1, 0]);
+  await wait(1);
+  assert.equal(next.sends.length, 1);
+});
+
+test("a 429 holds the questions for as long as the Mac says", async () => {
+  const { box, asks } = open([], [429]);
+  await say(box);
+  await wait(3_000);
+  box.pause();
+  box.resume("a");
+  await wait(59_999);
+  assert.equal(asks.length, 1);
+  await wait(1);
+  assert.equal(asks.length, 2);
+});
+
+test("two tabs that send one draft make one message", async () => {
+  const one = open();
+  one.box.write("a", "Hello");
+  const two = open();
+  assert.deepEqual(await Promise.all([one.box.send("a"), two.box.send("a")]), [true, false]);
+  await wait();
+  assert.equal(readKept().messages.length, 1);
+  assert.equal(two.box.draftOf("a"), "");
+});
+
+test("a tab does not send a draft that the other tab has changed", async () => {
+  const one = open();
+  one.box.write("a", "Hello");
+  const two = open();
+  one.box.write("a", "Hello you");
+  assert.equal(await two.box.send("a"), false);
+  assert.equal(two.box.draftOf("a"), "Hello you");
+});
+
+test("the draft becomes a message under the lock of all tabs", async () => {
+  const held: string[] = [];
+  const request = async (name: string, work: () => unknown) => {
+    held.push(name);
+
+    return work();
+  };
+  vi.stubGlobal("navigator", { locks: { request } });
+  const { box } = open();
+  assert.equal(await say(box), true);
+  assert.deepEqual(held, [KEY]);
+});
+
+test.each([503, "down", 200] as const)(
+  "a slow send that ends with %s holds up no other agent",
+  async (end) => {
+    const slow = later();
+    const { box, sends } = open([slow.answer]);
+    await say(box);
+    await wait();
+    box.resume("b");
+    await say(box, "To b", "b");
+    await wait();
+    assert.deepEqual(
+      sends.map(({ text }) => text),
+      ["Hello", "To b"],
+    );
+    slow.give(end);
+    await wait(60_000);
+    const states = box.kept.value.messages.map(({ seat, state }) => [seat, state]);
+    assert.deepEqual(states[1], ["b", "sent"]);
+    assert.equal(sends.length, 2);
+  },
+);
+
+test("a Mac that takes no messages does not end the agent", async () => {
+  const { box, first } = open([404], [404]);
+  await say(box);
+  await wait();
+  assert.equal(first(), undefined);
+  assert.equal(box.draftOf("a"), "Hello");
+  assert.equal(box.notices.value["a"], "This Mac cannot take messages yet");
+});
+
+/** A storage that refuses to write while `isFull` is set. */
+function smallStorage() {
+  const real = localStorage;
+  const small = { isFull: false, writes: 0 };
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => real.getItem(key),
+    removeItem: (key: string) => real.removeItem(key),
+    setItem(key: string, text: string) {
+      small.writes += 1;
+
+      if (small.isFull) {
+        throw new Error("full");
+      }
+
+      real.setItem(key, text);
+    },
+  });
+
+  return small;
+}
+
+test("a full storage says so and keeps the draft over the lock screen", () => {
+  const small = smallStorage();
+  const { box } = open();
+  box.write("a", "One");
+  assert.equal(box.isFull.value, false);
+  small.isFull = true;
+  box.write("a", "One two");
+  assert.equal(box.isFull.value, true);
+  box.reload();
+  assert.equal(box.draftOf("a"), "One two");
+  small.isFull = false;
+  box.write("a", "One two three");
+  assert.equal(box.isFull.value, false);
+  assert.equal(readKept().drafts["a"]?.text, "One two three");
+});
+
+test("a sign-out clears the words that a full storage did not take", () => {
+  const small = smallStorage();
+  small.isFull = true;
+  const { box } = open();
+  box.write("a", "One");
+  forgetKept();
+  box.reload();
+  assert.equal(box.draftOf("a"), "");
+});
+
+test("an answer without news writes nothing", async () => {
+  const small = smallStorage();
+  const { box, asks } = open();
+  await say(box);
+  await wait();
+  const { writes } = small;
+  await wait(9_000);
+  assert.deepEqual([asks.length, small.writes], [3, writes]);
+});
+
+test("a send that a sleeping page finishes days later counts from its start", async () => {
+  const slow = later();
+  const { box, rows, sends, first } = open([slow.answer]);
+  await say(box);
+  await wait(8 * DAY_MS);
+  slow.give("lost");
+  await wait();
+  rows.clear();
+  await wait(60_000);
+  assert.equal(sends.length, 1);
+  assert.equal(first()?.state, "unknown");
+});
+
+test("another tab that types does not hold up the questions", async () => {
+  const { box, asks } = open();
+  await say(box);
+
+  for (let second = 0; second < 9; second += 1) {
+    tell();
+    // oxlint-disable-next-line no-await-in-loop
+    await wait(1_000);
+  }
+
+  assert.equal(asks.length, 3);
+});
+
+test("an answer after the sign-out leaves the storage empty", async () => {
+  const slow = later();
+  const { box } = open([slow.answer]);
+  await say(box);
+  forgetKept();
+  box.reload();
+  slow.give(200);
+  await wait();
+  assert.equal(localStorage.length, 0);
+});
+
+test("an old question does not undo the answer of the send", async () => {
+  const send = Promise.withResolvers<Answer>();
+  const question = Promise.withResolvers<number>();
+  const { box, first } = open([send.promise], [question.promise]);
+  await say(box);
+  box.pause();
+  box.resume("a");
+  await wait();
+  send.resolve(200);
+  await wait();
+  question.resolve(200);
+  await wait();
+  assert.equal(first()?.state, "sent");
+});
+
+test("a sent message that the Mac soon forgets does not go again by itself", async () => {
+  const { box, rows, sends, first } = open();
+  await say(box);
+  await wait();
+  rows.clear();
+  await wait(3_000);
+  assert.equal(first()?.state, "unknown");
+  await wait(60_000);
+  assert.equal(sends.length, 1);
+});
+
+test("the id of the draft goes to the Mac, so tabs that send the same words send the same id", async () => {
+  const { box, sends } = open();
+  box.write("a", "Hello");
+  const { id } = readKept().drafts["a"] ?? {};
+  await box.send("a");
+  assert.equal(sends[0]?.id, id);
 });

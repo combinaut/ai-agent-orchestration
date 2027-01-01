@@ -14,6 +14,10 @@ export class SaySide {
   readonly sends: ChatSend[] = [];
   /** "lost" stores the row and cuts the reply. */
   readonly next: (number | "lost")[] = [];
+  /** A Mac without the two routes answers 404 to both. */
+  hasRoutes = true;
+  /** The next send waits for this. */
+  hold?: Promise<void> | undefined;
   private readonly texts = new Map<string, string>();
 
   set(id: string, more: Partial<ChatSent>) {
@@ -22,6 +26,11 @@ export class SaySide {
 
   async answer(response: ServerResponse, address?: ChatSelection) {
     const body = JSON.parse(await text(response.req));
+
+    if (!this.hasRoutes) {
+      response.writeHead(404).end();
+      return;
+    }
 
     if (response.req.url === "/api/chat/sent") {
       const unknown = { state: "unknown", waits: null, why: null, at_utc: 0 };
@@ -33,12 +42,17 @@ export class SaySide {
 
     this.sends.push(body);
     const forced = this.next.shift();
+    const { hold } = this;
+    this.hold = undefined;
+    await hold;
     const code = typeof forced === "number" ? forced : this.take(body, address);
 
     if (forced === "lost") {
       response.destroy();
     } else {
-      response.writeHead(code).end(code === 200 ? JSON.stringify(this.rows.get(body.id)) : "");
+      const later = { "retry-after": "60" };
+      response.writeHead(code, code === 429 ? later : {});
+      response.end(code === 200 ? JSON.stringify(this.rows.get(body.id)) : "");
     }
   }
 

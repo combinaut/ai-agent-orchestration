@@ -39,6 +39,17 @@ const openKeyboard = (page: Page, px = KEYBOARD_PX) =>
     view.dispatchEvent(new Event("resize"));
   }, px);
 
+/** Presses Send without a wait for the other tab. */
+const submit = (page: Page) =>
+  page.evaluate(() => document.querySelector<HTMLFormElement>(".chat-say")?.requestSubmit());
+
+/** The page goes out of view and comes back. */
+const visitAgain = (page: Page) =>
+  page.evaluate(() => {
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    dispatchEvent(new PageTransitionEvent("pageshow"));
+  });
+
 const idOf = (mac: Mac) => mac.chat.inbox.sends[0]?.id ?? "";
 
 const atEnd = (page: Page) =>
@@ -63,6 +74,10 @@ const LOUD = new Set([
   "a draft and a waiting message go on with the successor, also over a reload",
   "a 401 keeps the draft and the message over the sign-in",
   "two open tabs lose no message and double none",
+  "a lost reply and a busy Mac never end in Not sent",
+  "a busy answer for one agent holds up no other agent",
+  "a Mac that takes no messages gives the words back and ends no agent",
+  "a full storage says so, and the draft stays over the lock screen",
 ]);
 
 /** The Mac puts another session into the seat of the open agent. */
@@ -110,7 +125,7 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     mac.chat.inbox.next.push(503, 503, 503);
     await say(page, "Hello");
     await page.getByText("Sending…").waitFor();
-    await page.getByText("Not sent").waitFor({ timeout: 9_000 });
+    await page.getByText("Not sent").waitFor({ timeout: 15_000 });
     await again(page).tap();
     await page.getByText("Sent", { exact: true }).waitFor();
     assert.equal(new Set(mac.chat.inbox.sends.map(({ id }) => id)).size, 1);
@@ -228,6 +243,81 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     assert.equal(await page.locator(".chat-sent").count(), 2);
     assert.equal(rows.size, 2);
     assert.equal(new Set(sends.map(({ id }) => id)).size, 2);
+  },
+
+  "two open tabs that send one draft make one message": async (page, mac) => {
+    await field(page).fill("Hello");
+    const other = await page.context().newPage();
+    await other.goto(mac.url);
+    await openChat(other);
+    assert.equal(await field(other).inputValue(), "Hello");
+    await Promise.all([page, other].map(submit));
+    await mine(other, "Hello").getByText("Sent", { exact: true }).waitFor();
+    await mine(page, "Hello").getByText("Sent", { exact: true }).waitFor();
+    assert.equal(await page.locator(".chat-sent").count(), 1);
+    assert.equal(await field(page).inputValue(), "");
+    await sendsOnlyOnce(mac);
+  },
+
+  "an order that the Mac forgot waits for the owner": async (page, mac) => {
+    await say(page, "Hello");
+    await page.getByText("Sent", { exact: true }).waitFor();
+    await page.goto("about:blank");
+    mac.chat.inbox.rows.clear();
+    await page.goto(mac.url);
+    await openChat(page);
+    await page.getByText("The Mac no longer knows this").waitFor();
+    assert.equal(mac.chat.inbox.sends.length, 1);
+    await again(page).tap();
+    await page.getByText("Sent", { exact: true }).waitFor();
+    assert.equal(mac.chat.inbox.sends.length, 2);
+  },
+
+  "a lost reply and a busy Mac never end in Not sent": async (page, mac) => {
+    mac.chat.inbox.next.push("lost", 429, 429, 429);
+    await say(page, "Hello");
+    await page.getByText("Sent", { exact: true }).waitFor();
+    assert.equal(mac.chat.inbox.sends.length, 1);
+  },
+
+  "a busy answer for one agent holds up no other agent": async (page, mac) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const { inbox } = mac.chat;
+    inbox.hold = promise;
+    inbox.next.push(503);
+    await say(page, "To one");
+    await page.getByText("Sending…").waitFor();
+    await page.goBack();
+    await page.locator(".kit-row button", { hasText: "Harbor" }).first().tap();
+    await named(page, "Harbor");
+    await page.getByText("Checking the landscape layout…").waitFor();
+    await say(page, "To two");
+    await mine(page, "To two").getByText("Sent", { exact: true }).waitFor();
+    resolve();
+  },
+
+  "a Mac that takes no messages gives the words back and ends no agent": async (page, mac) => {
+    mac.chat.inbox.hasRoutes = false;
+    await say(page, "Hello");
+    await page.getByText("This Mac cannot take messages yet").waitFor();
+    assert.equal(await field(page).inputValue(), "Hello");
+  },
+
+  "a full storage says so, and the draft stays over the lock screen": async (page, mac) => {
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException("full", "QuotaExceededError");
+      };
+    });
+    await field(page).fill("Half a tho");
+    await page.getByText("This phone cannot store your words").waitFor();
+    mac.now.signedIn = false;
+    await visitAgain(page);
+    await page.getByRole("button", { name: "Sign in" }).waitFor();
+    mac.now.signedIn = true;
+    await visitAgain(page);
+    await openChat(page);
+    assert.equal(await field(page).inputValue(), "Half a tho");
   },
 
   "the keyboard hides the tabs, and the box stands on it": async (page) => {

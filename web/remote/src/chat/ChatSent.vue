@@ -27,11 +27,15 @@ const words = computed(() => {
       return SENT[waits ?? "wake"];
     case "read":
       return "Read";
+    case "unknown":
+      return "The Mac no longer knows this · It may have been read";
     default:
       return why ? WHY[why] : "Not sent";
   }
 });
-const canRepeat = computed(() => message.state === "not_sent" || message.waits === "late");
+const canRepeat = computed(
+  () => ["not_sent", "unknown"].includes(message.state) || message.waits === "late",
+);
 </script>
 
 <template>
@@ -40,7 +44,10 @@ const canRepeat = computed(() => message.state === "not_sent" || message.waits =
       <span class="sr-only">You:</span>
       <span>{{ message.text }}</span>
     </p>
-    <div class="chat-sent-line" :class="{ 'chat-sent-bad': message.state === 'not_sent' }">
+    <div
+      class="chat-sent-line"
+      :class="{ 'chat-sent-bad': ['not_sent', 'unknown'].includes(message.state) }"
+    >
       <span role="status">{{ words }}</span>
       <button
         v-if="canRepeat"

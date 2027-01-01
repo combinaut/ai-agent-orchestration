@@ -1,18 +1,13 @@
-import {
-  keep,
-  type Kept,
-  KEY,
-  LIMITS,
-  type Message,
-  readKept,
-  storedText,
-} from "#app/chat/draft.ts";
+import { alone, FRESH, LIMITS, type Message, Shelf } from "#app/chat/draft.ts";
 import type { ChatSend } from "#app/types/ChatSend.ts";
 import type { ChatSent } from "#app/types/ChatSent.ts";
 import { ref } from "vue";
 
 const RETRY_AFTER_MS = [1_000, 4_000];
 const STATUS_MS = 3_000;
+/** The Mac keeps 1,000 ids, and its 8 devices send at most 96 a minute. */
+const KNOWN_MS = 600_000;
+const LONGEST_WAIT_MS = 300_000;
 
 /** The open stream and the last choice of an agent. */
 export type Address = Pick<ChatSend, "lease" | "epoch">;
@@ -23,64 +18,62 @@ interface Hooks {
   address: (seat: string) => Address | undefined;
 }
 
-interface Answered {
-  message: Message;
-  address: Address;
-  /** 0 stands for no answer. */
-  status: number;
-  sent?: ChatSent | undefined;
+/** A live chat. It has one send and one question on the way at most. */
+interface Visit {
+  seat: string;
+  /** The message on its way. */
+  sending?: string | undefined;
+  isAsking: boolean;
+  sendTimer?: ReturnType<typeof setTimeout>;
+  askTimer?: ReturnType<typeof setTimeout> | undefined;
 }
 
 /** These answers give the words back to the field. */
 const REFUSED: Record<number, string> = {
-  404: "This agent has ended",
   413: "Too long",
   422: "Not sent",
   424: "Answer on the Mac",
 };
 
 const sizeOf = (text: string) => new TextEncoder().encode(text).length;
-const isOpen = ({ state, isUnsure }: Message) => state === "sent" || isUnsure;
+/** Only the Mac can say where this message is. */
+const isOpen = ({ state, at }: Message) => state === "sent" || (state === "sending" && at !== 0);
+const isKnown = (at: number) => Math.abs(Date.now() - at) < KNOWN_MS;
 
 /**
- * Holds drafts and messages, and sends one message at a time under one id.
- * The storage is shared with the other tabs, so each change starts from what it holds.
+ * Turns drafts into messages and brings them to the Mac.
+ * A message goes out only while the Mac cannot have it. After an unclear answer the Mac is asked first.
  */
 export class Outbox {
-  readonly kept = ref<Kept>(readKept());
   /** Why the words of a seat are back in its field. */
   readonly notices = ref<Record<string, string>>({});
+  private readonly shelf = new Shelf(() => {
+    if (this.visit?.askTimer === undefined) {
+      this.planAsk(STATUS_MS);
+    }
+  });
+  readonly kept = this.shelf.kept;
+  readonly isFull = this.shelf.isFull;
   private readonly hooks: Hooks;
-  private generation = 0;
-  /** The storage after the last change of this tab. */
-  private stored = storedText();
-  private isSending = false;
-  private retries = 0;
-  private retryTimer?: ReturnType<typeof setTimeout>;
-  private statusTimer?: ReturnType<typeof setTimeout>;
-  private seat?: string;
+  private visit?: Visit | undefined;
+  /** The Mac takes no question before this time. */
+  private askFrom = 0;
 
   constructor(hooks: Hooks) {
     this.hooks = hooks;
-    addEventListener("storage", ({ key }) => {
-      if (key === KEY || key === null) {
-        this.kept.value = readKept();
-        this.planStatus(STATUS_MS);
-      }
-    });
   }
 
   draftOf(seat: string) {
-    return this.kept.value.drafts[seat] ?? "";
+    return this.kept.value.drafts[seat]?.text ?? "";
   }
 
   write(seat: string, text: string) {
     delete this.notices.value[seat];
-    this.change(({ drafts }) => {
+    this.shelf.change(({ drafts }) => {
       delete drafts[seat];
 
       if (text !== "") {
-        drafts[seat] = text;
+        drafts[seat] = { id: crypto.randomUUID(), text };
       }
 
       for (const oldest of Object.keys(drafts).slice(0, -LIMITS.drafts)) {
@@ -89,11 +82,25 @@ export class Outbox {
     });
   }
 
-  /** Turns the draft into a message. Returns false when it stays a draft. */
-  send(seat: string, after?: string): boolean {
-    const text = this.draftOf(seat).trim();
+  /** Turns the draft on the page into a message. Returns false when it stays a draft. */
+  async send(seat: string, after?: string): Promise<boolean> {
+    const id = this.kept.value.drafts[seat]?.id;
+    const isSent = id !== undefined && (await alone(() => this.enter(seat, id, after)));
 
-    if (text === "") {
+    if (isSent) {
+      this.deliver();
+    }
+
+    return isSent;
+  }
+
+  private enter(seat: string, id: string, after?: string) {
+    this.shelf.refresh();
+    const draft = this.kept.value.drafts[seat];
+    const text = draft?.text.trim() ?? "";
+
+    // Another tab has sent or changed it.
+    if (draft?.id !== id || text === "") {
       return false;
     }
 
@@ -107,207 +114,220 @@ export class Outbox {
       return false;
     }
 
-    this.write(seat, "");
-    this.change(({ messages }) =>
-      messages.push({
-        id: crypto.randomUUID(),
-        seat,
-        text,
-        ...(after !== undefined && { after }),
-        state: "sending",
-        waits: null,
-        why: null,
-        again: false,
-        isUnsure: false,
-      }),
-    );
-    void this.flush();
+    delete this.notices.value[seat];
+    this.shelf.change(({ drafts, messages }) => {
+      delete drafts[seat];
+      messages.push({ id, seat, text, ...(after !== undefined && { after }), ...FRESH });
+    });
 
     return true;
   }
 
   sendAgain(id: string) {
     this.edit(id, (message) => {
-      if (message.state !== "not_sent" && message.waits !== "late") {
+      const { state, waits, why } = message;
+
+      if (state !== "not_sent" && state !== "unknown" && waits !== "late") {
         return;
       }
 
       // The Mac has closed this id for good.
-      if (message.why !== null) {
+      if (why !== null) {
         message.id = crypto.randomUUID();
       }
 
-      message.again = message.state === "sent";
-      Object.assign(message, { state: "sending", waits: null, why: null, isUnsure: false });
+      Object.assign(message, FRESH, { again: state === "sent" });
     });
-    void this.flush();
+    this.deliver();
   }
 
   /** The chat of this seat is live, so its messages can go and their states can be asked for. */
   resume(seat: string) {
-    this.seat = seat;
-    void this.flush();
-    this.planStatus(0);
+    this.pause();
+    this.visit = { seat, isAsking: false };
+    this.deliver();
+    this.planAsk(0);
   }
 
+  /** What is on its way still gets its answer. */
   pause() {
-    this.seat = undefined;
-    this.retries = 0;
-    clearTimeout(this.retryTimer);
-    this.retryTimer = undefined;
-    clearTimeout(this.statusTimer);
+    clearTimeout(this.visit?.sendTimer);
+    clearTimeout(this.visit?.askTimer);
+    this.visit = undefined;
   }
 
   /** Reads again what the phone keeps. After a sign-out that is nothing. */
   reload() {
-    this.generation += 1;
     this.pause();
-    this.isSending = false;
-    this.kept.value = readKept();
+    this.shelf.refresh();
     this.notices.value = {};
   }
 
-  private async flush() {
-    const { generation } = this;
-    const next = this.nextUp();
+  /** Sends the first message of the live seat, unless the Mac may have it. */
+  private deliver() {
+    const { visit } = this;
+    const address = visit && this.hooks.address(visit.seat);
+    const message = visit && this.nextUp(visit);
 
-    if (!next || this.isSending || this.retryTimer !== undefined) {
+    if (!visit || !address || !message) {
       return;
     }
 
-    this.isSending = true;
-    const { id, text, again } = next.message;
-    const body: ChatSend = { ...next.address, id, text, again };
-    const answer = await readSent(await this.hooks.post("/api/chat/send", body));
+    clearTimeout(visit.sendTimer);
+    const wait = message.next - Date.now();
 
-    if (generation === this.generation) {
-      this.isSending = false;
-      this.answered({ ...next, ...answer });
+    if (wait > 0 && wait <= LONGEST_WAIT_MS) {
+      visit.sendTimer = setTimeout(() => this.deliver(), wait);
+    } else {
+      void this.post(visit, address, message);
     }
   }
 
-  private nextUp() {
-    const { seat } = this;
-    const address = seat === undefined ? undefined : this.hooks.address(seat);
-    const message = this.kept.value.messages.find(
-      (one) => one.seat === seat && one.state === "sending",
-    );
-
-    return address && message ? { message, address } : undefined;
+  private async post(visit: Visit, address: Address, { id, text, again }: Message) {
+    const at = Date.now();
+    visit.sending = id;
+    this.edit(id, (one) => Object.assign(one, { at, tries: one.tries + 1 }));
+    const body: ChatSend = { ...address, id, text, again };
+    const response = await this.hooks.post("/api/chat/send", body);
+    const isSettled = (await this.isTaken(id, response)) || (await this.isRefused(id, response));
+    const askAfter = isSettled ? STATUS_MS : this.doubt(id, at, waitOf(response));
+    visit.sending = undefined;
+    this.deliver();
+    this.planAsk(askAfter);
   }
 
-  private answered({ message, address, status, sent }: Answered) {
-    const refused = REFUSED[status];
+  private nextUp({ seat, sending }: Visit) {
+    const { messages } = this.kept.value;
+    const first = messages.find((one) => one.seat === seat && one.state === "sending");
 
-    if (sent?.id === message.id && sent.state !== "unknown") {
-      this.take(sent);
-      this.planStatus(STATUS_MS);
-    } else if (refused !== undefined) {
-      this.giveBack(message, refused);
-    } else if (status !== 409 || this.isSame(address)) {
-      this.retry(message, status);
-      return;
-    }
-
-    this.retries = 0;
-    void this.flush();
+    return sending === undefined && first?.at === 0 ? first : undefined;
   }
 
-  private isSame({ lease, epoch }: Address) {
-    const now = this.seat === undefined ? undefined : this.hooks.address(this.seat);
+  private async isTaken(id: string, response?: Response) {
+    const sent = response?.status === 200 ? await read<ChatSent>(response) : undefined;
 
-    return !now || (now.lease === lease && now.epoch === epoch);
+    if (sent?.id !== id || sent.state === "unknown") {
+      return false;
+    }
+
+    this.learn(sent);
+
+    return true;
   }
 
-  private retry(message: Message, status: number) {
-    // A closed chat sends the same id when it is live again.
-    if (this.seat !== message.seat || !this.hooks.address(message.seat)) {
-      return;
+  private async isRefused(id: string, response?: Response) {
+    const status = response?.status ?? 0;
+    const notice = status === 404 ? await this.whyMissing(id) : REFUSED[status];
+
+    if (notice !== undefined) {
+      this.giveBack(id, notice);
     }
 
-    const after = RETRY_AFTER_MS[this.retries];
-
-    if (after === undefined) {
-      this.retries = 0;
-      const isUnsure = status === 0 || status === 200;
-      this.edit(message.id, (one) => {
-        // Another tab can have the answer.
-        if (one.state === "sending") {
-          Object.assign(one, { state: "not_sent", isUnsure });
-        }
-      });
-      this.planStatus(STATUS_MS);
-      void this.flush();
-      return;
-    }
-
-    this.retries += 1;
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = undefined;
-      void this.flush();
-    }, after);
+    return notice !== undefined;
   }
 
-  private giveBack({ id, seat, text }: Message, notice: string) {
-    let isMine = false;
-    this.change(({ messages }) => {
-      const at = messages.findIndex((one) => one.id === id && one.state === "sending");
-      isMine = at !== -1 && messages.splice(at, 1).length > 0;
-    });
-
-    if (!isMine) {
-      return;
+  /** Both the agent and the route can be missing. None when the Mac does not tell. */
+  private async whyMissing(id: string) {
+    if (Date.now() < this.askFrom) {
+      return undefined;
     }
 
-    const draft = this.draftOf(seat);
-    this.write(seat, draft === "" ? text : `${text}\n${draft}`);
-    this.notices.value[seat] = notice;
+    const { status } = await this.askMac([id]);
+
+    return { 200: "This agent has ended", 404: "This Mac cannot take messages yet" }[status];
   }
 
-  private planStatus(after: number) {
-    clearTimeout(this.statusTimer);
-
-    if (this.seat !== undefined && this.kept.value.messages.some(isOpen)) {
-      this.statusTimer = setTimeout(() => void this.askStatus(), after);
-    }
-  }
-
-  private async askStatus() {
-    const { generation } = this;
-    const ids = this.kept.value.messages.filter(isOpen).map(({ id }) => id);
-    const response = await this.hooks.post("/api/chat/sent", { ids });
-    const list: unknown = response?.status === 200 ? await response.json().catch(() => []) : [];
-
-    if (generation !== this.generation) {
-      return;
-    }
-
-    for (const sent of Array.isArray(list) ? (list as ChatSent[]) : []) {
-      if (this.kept.value.messages.some((one) => one.id === sent.id && isOpen(one))) {
-        this.take(sent);
-      }
-    }
-
-    void this.flush();
-    this.planStatus(STATUS_MS);
-  }
-
-  private take({ id, state, waits, why }: ChatSent) {
+  /** The Mac may have the message. Returns when to ask for it. */
+  private doubt(id: string, at: number, asked?: number) {
+    let wait = STATUS_MS;
     this.edit(id, (message) => {
-      if (state !== "unknown") {
-        Object.assign(message, { state, waits, why, again: false });
-      } else if (message.state === "sent") {
-        message.state = "sending";
-        message.waits = null;
+      // Another tab can have the answer.
+      if (message.state === "sending" || message.state === "not_sent") {
+        wait = asked ?? RETRY_AFTER_MS[message.tries - 1] ?? STATUS_MS;
+        Object.assign(message, { state: "sending", at, next: Date.now() + wait });
       }
-
-      message.isUnsure = false;
     });
+
+    return Math.min(wait, STATUS_MS);
+  }
+
+  private giveBack(id: string, notice: string) {
+    let back: Message | undefined;
+    this.shelf.change(({ messages }) => {
+      const at = messages.findIndex((one) => one.id === id && one.state === "sending");
+      back = at === -1 ? undefined : messages.splice(at, 1)[0];
+    });
+
+    if (back) {
+      const { seat, text } = back;
+      const draft = this.draftOf(seat);
+      this.write(seat, draft === "" ? text : `${text}\n${draft}`);
+      this.notices.value[seat] = notice;
+    }
+  }
+
+  private planAsk(after: number) {
+    const { visit } = this;
+
+    if (!visit || visit.isAsking) {
+      return;
+    }
+
+    clearTimeout(visit.askTimer);
+    visit.askTimer = undefined;
+
+    if (this.openFor(visit).length > 0) {
+      const wait = Math.max(after, this.askFrom - Date.now());
+      visit.askTimer = setTimeout(() => void this.ask(visit), wait);
+    }
+  }
+
+  private openFor({ sending }: Visit) {
+    return this.kept.value.messages.filter((one) => isOpen(one) && one.id !== sending);
+  }
+
+  private async ask(visit: Visit) {
+    const asked = this.openFor(visit).map(({ id, state, at }) => ({ id, state, at }));
+    visit.askTimer = undefined;
+
+    if (asked.length === 0) {
+      return;
+    }
+
+    visit.isAsking = true;
+    const { rows } = await this.askMac(asked.map(({ id }) => id));
+    visit.isAsking = false;
+
+    for (const one of asked) {
+      const row = rows.find(({ id }) => id === one.id);
+
+      if (row?.state === "unknown") {
+        this.edit(one.id, (message) => miss(message, one));
+      } else if (row) {
+        this.learn(row);
+      }
+    }
+
+    this.deliver();
+    this.planAsk(STATUS_MS);
+  }
+
+  private async askMac(ids: string[]) {
+    const response = await this.hooks.post("/api/chat/sent", { ids });
+    const status = response?.status ?? 0;
+    const rows = status === 200 ? await read<ChatSent[]>(response) : [];
+    this.askFrom = Date.now() + (waitOf(response) ?? 0);
+
+    return { status, rows: Array.isArray(rows) ? rows : [] };
+  }
+
+  private learn({ id, state, waits, why }: ChatSent) {
+    this.edit(id, (message) => Object.assign(message, { state, waits, why, again: false }));
   }
 
   /** A message that was read leaves first, and one that waits never. */
   private makeRoom() {
-    this.change(({ messages }) => {
+    this.shelf.change(({ messages }) => {
       const read = messages.findIndex(({ state }) => state === "read");
 
       if (messages.length >= LIMITS.messages && read !== -1) {
@@ -319,26 +339,32 @@ export class Outbox {
   }
 
   private edit(id: string, work: (message: Message) => void) {
-    this.change(({ messages }) => messages.filter((one) => one.id === id).forEach(work));
-  }
-
-  private change(work: (kept: Kept) => void) {
-    const now = this.stored === undefined ? undefined : storedText();
-
-    // The same words in a new object would draw the whole page again.
-    if (now !== undefined && now !== this.stored) {
-      this.kept.value = readKept();
-    }
-
-    work(this.kept.value);
-    this.stored = keep(this.kept.value);
+    this.shelf.change(({ messages }) => messages.filter((one) => one.id === id).forEach(work));
   }
 }
 
-async function readSent(response?: Response) {
-  const status = response?.status ?? 0;
-  const sent: ChatSent | undefined =
-    status === 200 ? await response?.json().catch(() => undefined) : undefined;
+/** The Mac does not know an open message. It never came, or the Mac has forgotten it. */
+function miss(message: Message, asked: Pick<Message, "state" | "at">) {
+  // A newer answer counts.
+  if (message.state !== asked.state || message.at !== asked.at) {
+    return;
+  }
 
-  return { status, sent };
+  if (message.state === "sent" || message.again || !isKnown(message.at)) {
+    Object.assign(message, { state: "unknown", waits: null, again: false });
+  } else if (message.tries > RETRY_AFTER_MS.length) {
+    message.state = "not_sent";
+  }
+
+  message.at = 0;
+}
+
+const read = <T>(response?: Response): Promise<T | undefined> =>
+  response?.json().catch(() => undefined) ?? Promise.resolve(undefined);
+
+/** How long the Mac asks to wait. */
+function waitOf(response?: Response) {
+  const seconds = Number(response?.headers.get("retry-after") ?? 0);
+
+  return seconds > 0 ? Math.min(seconds * 1_000, LONGEST_WAIT_MS) : undefined;
 }

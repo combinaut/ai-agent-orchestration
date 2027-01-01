@@ -22,11 +22,15 @@ const text = computed({
   get: () => outbox.draftOf(seat),
   set: (words) => outbox.write(seat, words),
 });
-const notice = computed(() => outbox.notices.value[seat]);
+const notice = computed(
+  () =>
+    outbox.notices.value[seat] ??
+    (outbox.isFull.value ? "This phone cannot store your words · A reload loses them" : undefined),
+);
 const { fit } = useKeyboard();
 
-function send() {
-  if (!gone && outbox.send(seat, after)) {
+async function send() {
+  if (!gone && (await outbox.send(seat, after))) {
     emit("sent");
   }
 }
