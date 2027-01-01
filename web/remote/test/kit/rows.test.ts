@@ -11,11 +11,11 @@ import { test } from "vitest";
 import { h } from "vue";
 
 const TABS = [
-  { name: "todo", label: "To do", icon: "todo", count: 100 },
-  { name: "agents", label: "Agents", icon: "agents", count: 0 },
+  { name: "todo", label: "To do", icon: "todo", alert: "has open items" },
+  { name: "agents", label: "Agents", icon: "agents" },
 ] as const;
 
-test("tabs are buttons with the open one marked and a count up to 99", async () => {
+test("tabs are buttons with the open one marked and open items announced", async () => {
   const picked: string[] = [];
   const onPick = (name: string) => picked.push(name);
   const tabs = mountInApp(() => h(KitTabs, { tabs: TABS, active: "todo", onPick }));
@@ -25,7 +25,8 @@ test("tabs are buttons with the open one marked and a count up to 99", async () 
   assert.equal(tabs.find("nav").attributes("aria-label"), "Screens");
   assert.equal(todo?.attributes("aria-current"), "page");
   assert.equal(agents?.attributes("aria-current"), undefined);
-  assert.match(todo?.text() ?? "", /99\+\s*open/);
+  assert.equal(todo?.find(".kit-alert-dot").exists(), true);
+  assert.equal(todo?.find(".sr-only").text(), "has open items");
   assert.doesNotMatch(agents?.text() ?? "", /open/);
 
   await agents?.trigger("click");
@@ -33,7 +34,9 @@ test("tabs are buttons with the open one marked and a count up to 99", async () 
 });
 
 test("a tab with alert shows a problem dot", () => {
-  const withAlert = [{ name: "more", label: "More", icon: "more", alert: true }] as const;
+  const withAlert = [
+    { name: "more", label: "More", icon: "more", alert: "needs attention" },
+  ] as const;
   const tabs = mountInApp(() => h(KitTabs, { tabs: withAlert, active: "more" }));
   const more = tabs.find("button");
 

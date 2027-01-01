@@ -4,7 +4,7 @@ use std::fmt;
 use subtle::ConstantTimeEq;
 use tower_sessions::session::Id;
 
-/// The hash of a session id. The id itself is known to the browser only.
+/// The SHA-256 digest of a session id.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub(in crate::external::remote) struct Key([u8; 32]);

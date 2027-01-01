@@ -22,17 +22,26 @@ async function show(state: DocumentVisibilityState) {
   await flushPromises();
 }
 
-test("the To do tab counts all open items", async () => {
-  const { app, newest } = await openApp({ [CHECK]: [signedIn()] });
+test.each([false, true])(
+  "the To do tab marks open items without a number (wide %s)",
+  async (wide) => {
+    const { app, newest } = await openApp({ [CHECK]: [signedIn()] }, { wide });
 
-  newest().send("todo", list);
-  await flushPromises();
-  assert.match(app.find("nav button").text(), /99\+/);
+    newest().send("todo", { ...empty, omitted: 1 });
+    await flushPromises();
+    assert.ok(app.find("nav button .kit-alert-dot").exists());
+    newest().send("todo", list);
+    await flushPromises();
+    assert.ok(app.find("nav button .kit-alert-dot").exists());
 
-  newest().send("todo", empty);
-  await flushPromises();
-  assert.equal(app.find("nav button").text(), "To do");
-});
+    assert.doesNotMatch(app.find("nav button").text(), /\d/);
+    assert.match(app.find("nav button").text(), /has open items/);
+    newest().send("todo", empty);
+    await flushPromises();
+    assert.equal(app.find("nav button").text(), "To do");
+    assert.equal(app.find("nav button .kit-alert-dot").exists(), false);
+  },
+);
 
 test("old gate marks stay hidden while a new stream has sent only another screen", async () => {
   history.replaceState(null, "", "/prs");
@@ -85,24 +94,25 @@ async function reconnect(newest: () => FakeStream) {
   vi.useRealTimers();
 }
 
-test("the To do badge keeps its last number until its own feed sends a new one", async () => {
+test("the To do dot stays through reconnect until its feed reports no open items", async () => {
   history.replaceState(null, "", "/prs");
   const { app, newest } = await openApp({ [CHECK]: [signedIn(), signedIn()] });
   newest().send("todo", list);
   newest().send("prs", fullPrs);
   await flushPromises();
-  const badge = () => /99\+/.test(app.find("nav button").text());
-  assert.equal(badge(), true);
+  const dot = () => app.find("nav button .kit-alert-dot").exists();
+  assert.equal(dot(), true);
 
   await reconnect(newest);
   newest().send("prs", fullPrs);
   await flushPromises();
   assert.equal(app.find(".kit-mark-okay").exists(), true);
-  assert.equal(badge(), true);
+  assert.equal(dot(), true);
 
   newest().send("todo", empty);
   await flushPromises();
   assert.equal(app.find("nav button").text(), "To do");
+  assert.equal(app.find("nav button .kit-alert-dot").exists(), false);
 });
 
 test("an open detail and its focus stay across a normal reconnect, marked as paused", async () => {
@@ -152,7 +162,7 @@ test("rows and an open detail go when the session time ends, also without a netw
   assert.equal(app.find("[role=dialog]").exists(), false);
 });
 
-/** A narrow PR page with a check mark, a badge and its focus. */
+/** A narrow PR page with a check mark, a To do dot and its focus. */
 async function openPrDetail(answers: Reply[], secondsLeft?: number) {
   history.replaceState(null, "", "/prs");
   const { app, newest } = await openApp(
@@ -165,7 +175,7 @@ async function openPrDetail(answers: Reply[], secondsLeft?: number) {
   await app.find(".kit-row button").trigger("click");
   await flushPromises();
   assert.equal(app.find(".kit-mark-okay").exists(), true);
-  assert.match(app.find("nav button").text(), /99\+/);
+  assert.ok(app.find("nav button .kit-alert-dot").exists());
   const focused = document.activeElement;
   assert.equal(focused?.tagName, "H2");
 
@@ -180,7 +190,7 @@ async function openPrDetail(answers: Reply[], secondsLeft?: number) {
       word: page.exists() && /Connecting…|Offline, as of/.test(page.text()),
       banner: app.find(".kit-page .kit-banner").exists(),
       checks: app.find(".kit-mark-okay").exists(),
-      badge: /99\+/.test(app.text()),
+      dot: app.find("nav button .kit-alert-dot").exists(),
       signIn: app.text().includes("Sign in"),
     };
   }
@@ -195,14 +205,14 @@ const OLD = {
   word: true,
   banner: false,
   checks: false,
-  badge: true,
+  dot: true,
   signIn: false,
 };
 /** The first second of a return looks as the page did before. */
 const SAME = { ...OLD, word: false, checks: true };
 const CLEARED = {
   ...OLD,
-  badge: false,
+  dot: false,
   rows: false,
   detail: false,
   focus: false,
@@ -242,10 +252,10 @@ test("a return in time changes nothing for a second, then one small word stands 
   newest().send("prs", fullPrs);
   await flushPromises();
   assert.equal(app.find(".kit-mark-okay").exists(), true);
-  assert.match(app.find("nav button").text(), /99\+/);
+  assert.ok(app.find("nav button .kit-alert-dot").exists());
   newest().send("todo", list);
   await flushPromises();
-  assert.match(app.find("nav button").text(), /99\+/);
+  assert.ok(app.find("nav button .kit-alert-dot").exists());
 });
 
 test.each([

@@ -48,15 +48,42 @@ pub(crate) struct Pairing {
     open: Option<(Code, DeviceName)>,
     expires: Duration,
     attempts: u8,
+    reset: Duration,
 }
 
 impl Pairing {
     pub(crate) fn new(open: Option<(Code, DeviceName)>, now: Duration) -> Self {
         Self {
+            reset: if open.is_some() {
+                now + Duration::from_secs(300)
+            } else {
+                Duration::ZERO
+            },
             open,
             expires: now + Duration::from_secs(300),
             attempts: 5,
         }
+    }
+
+    pub(crate) fn replace(&mut self, open: (Code, DeviceName), now: Duration) -> bool {
+        if now >= self.reset {
+            *self = Self::new(Some(open), now);
+            return true;
+        }
+        if self.attempts == 0 {
+            return false;
+        }
+        self.expires = now + Duration::from_secs(300);
+        self.open = Some(open);
+        true
+    }
+
+    pub(crate) fn remaining(&self, now: Duration) -> u64 {
+        if self.open.is_none() || self.attempts == 0 {
+            return 0;
+        }
+        let left = self.expires.saturating_sub(now);
+        left.as_secs() + u64::from(left.subsec_nanos() != 0)
     }
 
     pub(crate) fn close(&mut self) {
@@ -67,6 +94,10 @@ impl Pairing {
     pub(crate) fn redeem(&mut self, input: &str, now: Duration) -> Result<DeviceName, Refused> {
         if now >= self.expires || self.attempts == 0 || self.open.is_none() {
             return Err(Refused::Closed);
+        }
+        if now >= self.reset {
+            self.reset = now + Duration::from_secs(300);
+            self.attempts = 5;
         }
         self.attempts -= 1;
         self.open
@@ -86,6 +117,19 @@ mod tests {
     fn pairing(now: Duration) -> Pairing {
         let code = Code::from_random(&[0; 8]).unwrap();
         Pairing::new(Some((code, "iPhone".parse().unwrap())), now)
+    }
+
+    #[test]
+    fn redeem_refills_five_tries_at_the_window_boundary() {
+        let mut p = pairing(Duration::ZERO);
+        let end = Duration::from_secs(300);
+        let before = Duration::from_secs(299);
+        assert!(p.replace(pairing(before).open.unwrap(), before));
+        assert_eq!(p.redeem(WRONG, before).unwrap_err(), Refused::Wrong);
+        for _ in 0..5 {
+            assert_eq!(p.redeem(WRONG, end).unwrap_err(), Refused::Wrong);
+        }
+        assert_eq!(p.redeem(RIGHT, end).unwrap_err(), Refused::Closed);
     }
 
     #[test]
@@ -116,6 +160,13 @@ mod tests {
         assert!(pairing.redeem(RIGHT, now).is_err());
     }
 
+    #[test]
+    fn final_fraction_is_still_valid() {
+        assert_eq!(
+            pairing(Duration::ZERO).remaining(Duration::from_millis(299_999)),
+            1
+        );
+    }
     #[test]
     fn expired_code_fails() {
         let now = Duration::from_secs(1000);

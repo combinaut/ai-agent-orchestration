@@ -98,11 +98,19 @@ const openCards = ref(new Set<string>());
 let morePage: View = "more";
 const safety = useSafety(session);
 
-/** The count and the red dot keep their last value while the stream is paused. */
-const todoCount = computed(() => (todo.value ? openCount(todo.value) : 0));
+/** Both dots keep their last state while the stream is paused. */
+const todoAlert = computed(() => todo.value && openCount(todo.value) > 0);
 const moreAlert = computed(
   () => machineProblem(machine.value, false) || safetyProblem(safety.state.value, false),
 );
+function tabAlert(name: View) {
+  if (name === "todo" && todoAlert.value) {
+    return "has open items";
+  }
+
+  return name === "more" && moreAlert.value ? "needs attention" : "";
+}
+
 const tabs = computed(() => {
   const source = wide.value ? ALL_TABS : NARROW_TABS;
 
@@ -110,8 +118,7 @@ const tabs = computed(() => {
     name,
     label: text,
     icon,
-    count: name === "todo" ? todoCount.value : 0,
-    alert: name === "more" ? moreAlert.value : false,
+    alert: tabAlert(name),
   }));
 });
 /** Machine and Safety open over More on a phone. */

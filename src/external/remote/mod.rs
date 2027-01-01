@@ -47,3 +47,10 @@ fn code() -> io::Result<Code> {
         }
     }
 }
+
+mod guide;
+pub(crate) use guide::guide;
+mod tailscale;
+pub(crate) use tailscale::control::watch;
+
+mod route;

@@ -15,7 +15,8 @@ use std::{sync::Arc, time::Duration};
 
 #[derive(Clone)]
 pub(in crate::external::remote) struct App {
-    pub(super) site: Arc<Site>,
+    pub(super) progress: Arc<std::sync::Mutex<super::Progress>>,
+    pub(in crate::external::remote) site: Arc<Site>,
     pub(in crate::external::remote) auth: Arc<Auth>,
     pub(super) jobs: Jobs,
     pub(in crate::external::remote) sessions: Store,
@@ -85,6 +86,7 @@ impl App {
             agents.set_paired(paired);
         }
         Self {
+            progress: Arc::default(),
             site: Arc::new(site),
             auth: Arc::new(auth),
             jobs: Jobs::default(),

@@ -1,6 +1,8 @@
 //! The commands of the remote server, run on localhost with a temporary home.
 #[path = "remote/flood.rs"]
 mod flood;
+#[path = "remote/guided.rs"]
+mod guided;
 #[path = "remote/home.rs"]
 mod home;
 #[path = "support/terminal.rs"]

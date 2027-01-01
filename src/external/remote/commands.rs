@@ -28,7 +28,10 @@ pub(crate) fn off(state: PathBuf) -> io::Result<Off> {
     let off = instance::end(&folder)?;
     kept::forget(&folder)?;
     if off == Off::Killed {
-        Arc::new(Log::new(folder, MAX_PAGES)).write_stopped();
+        Arc::new(Log::new(folder.clone(), MAX_PAGES)).write_stopped();
+    }
+    if let Some(_instance) = instance::Instance::take(&folder)? {
+        super::route::recover(&folder, &super::tailscale::control::Serve)?;
     }
     Ok(off)
 }

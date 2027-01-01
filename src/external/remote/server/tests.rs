@@ -4,6 +4,7 @@ mod assets;
 mod browser;
 mod limits;
 mod pages;
+mod progress;
 mod sessions;
 mod stale;
 mod usage;

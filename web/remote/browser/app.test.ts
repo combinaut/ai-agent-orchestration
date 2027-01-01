@@ -156,6 +156,11 @@ async function visitAllScreens(page: Page, setting: Setting) {
   await page.getByText("snoozed on Mac").waitFor();
   assert.equal(await page.locator("nav button").count(), isWide(setting) ? 5 : 4);
   assert.deepEqual(await hiddenTabs(page), []);
+  const todo = page
+    .locator("nav")
+    .getByRole("button", { name: "To do has open items", exact: true });
+  assert.ok(await todo.locator(".kit-alert-dot").isVisible());
+  assert.equal(await page.locator("nav .kit-alert-dot").count(), isWide(setting) ? 1 : 2);
   await checkFrameDetails(page, setting);
 
   await SCREENS.reduce(

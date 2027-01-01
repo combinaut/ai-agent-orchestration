@@ -616,21 +616,6 @@
     @apply border-l border-(--kit-line);
   }
 
-  /* A wide count grows to the start once it meets the end of its tab. */
-  .kit-count-place {
-    @apply absolute flex justify-end;
-    top: 0.12em;
-    inset-inline: calc(50% + 0.55em) 0;
-  }
-
-  .kit-count {
-    @apply me-auto flex-none overflow-hidden rounded-[0.6em] bg-(--kit-bad-key) text-center font-semibold text-white tabular-nums;
-    min-width: 1.5em;
-    padding-inline: 0.43em;
-    font-size: 0.7em;
-    line-height: 1.5em;
-  }
-
   .kit-alert-dot {
     @apply absolute rounded-full bg-(--kit-bad-key);
     top: 0.62em;

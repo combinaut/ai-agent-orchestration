@@ -16,6 +16,8 @@ enum Action {
     },
     /// Stop the server and end all sessions.
     Off,
+    #[command(hide = true)]
+    WatchRoute,
 }
 
 #[derive(clap::Args)]
@@ -23,20 +25,14 @@ enum Action {
 pub(super) struct Options {
     #[command(subcommand)]
     action: Option<Action>,
-    /// Exact machine.tailnet.ts.net name for Tailscale Serve.
-    #[arg(long, requires = "login", required_unless_present = "local")]
-    host: Option<String>,
-    /// Expected Tailscale-User-Login header.
-    #[arg(long, requires = "host")]
-    login: Option<String>,
     /// Serve localhost without Tailscale.
-    #[arg(long, hide = true, conflicts_with = "host")]
+    #[arg(long, hide = true)]
     local: bool,
     /// Make a pairing code for a new device with this name.
-    #[arg(long, value_name = "NAME")]
+    #[arg(long, requires = "local", hide = true, value_name = "NAME")]
     add: Option<DeviceName>,
     /// Loopback port (zero selects a free port).
-    #[arg(long, default_value_t = 8765)]
+    #[arg(long, hide = true, default_value_t = 8765)]
     port: u16,
 }
 
@@ -48,6 +44,7 @@ impl Options {
             None => self.serve(state)?,
             Some(Action::Devices) => list(state)?,
             Some(Action::LockOut { name }) => lock_out(state, &name)?,
+            Some(Action::WatchRoute) => remote::watch()?,
             Some(Action::Off) => off(state)?,
         }
         Ok(ExitCode::SUCCESS)
@@ -61,9 +58,16 @@ impl Options {
             .enable_all()
             .max_blocking_threads(2)
             .build()?;
+        if !self.local {
+            if !io::stdout().is_terminal() {
+                return Err(io::Error::other("orch remote needs a terminal"));
+            }
+            let result = remote::guide(state, &runtime, self.port);
+            runtime.shutdown_background();
+            return result;
+        }
         let options = remote::Options {
             port: self.port,
-            serve: self.host.zip(self.login),
             add: self.add,
             state,
         };

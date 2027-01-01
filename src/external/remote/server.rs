@@ -31,20 +31,18 @@ use webauthn_rs::prelude::{Url, Webauthn, WebauthnBuilder};
 /// The pause after a failed accept, for example without free file handles.
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
-async fn bind(port: u16) -> io::Result<TcpListener> {
+pub(super) async fn bind(port: u16) -> io::Result<TcpListener> {
     TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await
 }
 
 pub(crate) struct Options {
     pub(crate) port: u16,
-    /// Host name and login of Tailscale Serve. Without them the server is for localhost.
-    pub(crate) serve: Option<(String, String)>,
     /// The device to make a pairing code for.
     pub(crate) add: Option<DeviceName>,
     pub(crate) state: PathBuf,
 }
 
-fn webauthn(origin: &str) -> io::Result<(Webauthn, String)> {
+pub(super) fn webauthn(origin: &str) -> io::Result<(Webauthn, String)> {
     let url = Url::parse(origin).map_err(io::Error::other)?;
     let host = url.domain();
     let host = host.ok_or_else(|| io::Error::other("invalid origin"))?;
@@ -52,7 +50,7 @@ fn webauthn(origin: &str) -> io::Result<(Webauthn, String)> {
     Ok((webauthn.map_err(io::Error::other)?, host.into()))
 }
 
-fn configured_stay() -> Result<Stay, String> {
+pub(super) fn configured_stay() -> Result<Stay, String> {
     let values = settings::values().map_err(|e| e.to_string())?;
     Stay::of(&values).ok_or_else(|| "unknown remote.stay_signed_in".into())
 }
@@ -66,7 +64,7 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     };
     let mut stop = stop::requests()?;
     let listener = bind(options.port).await?;
-    let site = Site::new(listener.local_addr()?.port(), options.serve)?;
+    let site = Site::new(listener.local_addr()?.port(), None)?;
     let (webauthn, host) = webauthn(&site.origin)?;
     let devices = DeviceFile::new(folder.clone(), host);
     let log = Arc::new(Log::new(folder.clone(), MAX_PAGES));
@@ -79,19 +77,22 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
             "It works once, for 5 minutes. For a new one press Control-C and start again with --add."
         );
     }
-    let app = http::App::new(site, auth, sessions.clone());
-    let agents = app.agents.clone();
+    let app = http::App::new(site, auth, sessions);
     tokio::spawn(app.clone().follow(|| configured_stay().ok()));
-    let server = tokio::spawn(accept(listener, http::router(app)));
+    let server = tokio::spawn(accept(listener, http::router(app.clone())));
     stop.recv().await;
     server.abort();
-    agents.stop();
-    sessions.close();
-    log.write_stopped();
+    shutdown(&app, log);
     Ok(())
 }
 
-async fn accept(listener: TcpListener, app: Router) {
+pub(super) fn shutdown(app: &http::App, log: Arc<Log>) {
+    app.agents.stop();
+    app.sessions.close();
+    log.write_stopped();
+}
+
+pub(super) async fn accept(listener: TcpListener, app: Router) {
     let permits = Arc::new(Semaphore::new(16));
     let mut rate = Window::new(32, 1);
     loop {
