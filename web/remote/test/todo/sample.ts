@@ -1,7 +1,7 @@
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 
-const common = { age: null, reminder_due: false };
+const common = { age: null, reminder_due: false, text_on_mac: false };
 
 export const merge: TodoItem = {
   ...common,
@@ -19,6 +19,7 @@ export const question: TodoItem = {
   owner: "Lantern",
   title: "Should the date picker open on today or on the first free day?",
   age: "5m",
+  text_on_mac: false,
   reminder_due: true,
   kind: {
     kind: "Question",

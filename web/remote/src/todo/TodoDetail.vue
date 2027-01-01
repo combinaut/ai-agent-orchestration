@@ -25,6 +25,7 @@ const updated = computed(() => updatedOf(list));
 <template>
   <kit-source name="To-do data" :status="list.status" :failures="list.failures" />
   <div v-if="item" class="px-safe-4 pb-2" :class="{ 'kit-stale': stale }">
+    <p v-if="item.text_on_mac" class="todo-mac">The rest of this text is on your Mac.</p>
     <todo-body :item="item" :pr="pr" />
     <dl class="kit-facts @container">
       <kit-fact v-if="item.kind.kind === 'Merge'" label="GitHub">

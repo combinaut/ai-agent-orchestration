@@ -52,6 +52,8 @@ pub(crate) struct TodoItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub text: Option<String>,
+    /// The text is longer than the title and only on the Mac.
+    pub text_on_mac: bool,
     pub age: Option<String>,
     pub reminder_due: bool,
     pub kind: TodoKind,
