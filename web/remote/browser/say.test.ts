@@ -40,8 +40,12 @@ const openKeyboard = (page: Page, px = KEYBOARD_PX) =>
 
 const idOf = (mac: Mac) => mac.chat.inbox.sends[0]?.id ?? "";
 
-const fromEnd = (page: Page) =>
-  page.locator(PAGE).evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop);
+const atEnd = (page: Page) =>
+  page.waitForFunction((name) => {
+    const box = document.querySelector(name);
+
+    return box !== null && box.scrollHeight - box.clientHeight - box.scrollTop <= 1;
+  }, PAGE);
 
 const boxOf = async (page: Page, selector: string) => {
   const box = await page.locator(selector).first().boundingBox();
@@ -160,14 +164,16 @@ async function grows(page: Page, shape: string, size: typeof PHONE) {
   assert.ok(start.x >= 0 && start.right <= size.width && start.bottom <= size.height);
 
   if (shape !== "wide") {
-    assert.ok(start.bottom <= (await boxOf(page, ".kit-tabs")).y + 1);
+    const gap = (await boxOf(page, ".kit-tabs")).y - start.bottom;
+    assert.ok(gap >= -1 && gap < 16, `gap ${gap}`);
   }
 
+  assert.ok((await boxOf(page, ".chat-now")).bottom <= start.y + 1, "the state is covered");
   await field(page).fill("One\nTwo\nThree");
   const grown = await boxOf(page, ".chat-say-box");
   assert.ok(grown.height > start.height + 20, `${grown.height}`);
   assert.ok(Math.abs(grown.bottom - start.bottom) <= 1);
-  assert.ok((await fromEnd(page)) <= 1);
+  await atEnd(page);
   await field(page).fill("Line\n".repeat(60));
   assert.ok((await boxOf(page, ".chat-say-box")).height < size.height / 2);
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ChatField from "#app/chat/ChatField.vue";
 import type { Outbox } from "#app/chat/outbox.ts";
 import { useKeyboard } from "#app/chat/useKeyboard.ts";
 import KitIcon from "#app/kit/KitIcon.vue";
@@ -27,32 +28,19 @@ function send() {
     emit("sent");
   }
 }
-
-function onKey(event: KeyboardEvent) {
-  if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.isComposing) {
-    event.preventDefault();
-    send();
-  }
-}
 </script>
 
 <template>
   <form class="chat-say" @submit.prevent="send">
     <p :id="noticeId" class="chat-say-notice" role="status">{{ notice }}</p>
     <div class="chat-say-box kit-glass">
-      <div class="chat-say-field">
-        <!-- The copy of the words gives the field its height. -->
-        <span class="chat-say-copy" aria-hidden="true">{{ `${text}\u200B` }}</span>
-        <textarea
-          v-model="text"
-          rows="1"
-          placeholder="Message…"
-          :aria-label="`Message to ${name}`"
-          :aria-describedby="noticeId"
-          @keydown="onKey"
-          @blur="fit"
-        />
-      </div>
+      <chat-field
+        v-model="text"
+        :label="`Message to ${name}`"
+        :described-by="noticeId"
+        @send="send"
+        @left="fit"
+      />
       <button
         type="submit"
         class="chat-say-send"

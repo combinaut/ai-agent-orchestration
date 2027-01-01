@@ -12,7 +12,7 @@ export function useKeyboard() {
 
   function fit() {
     const height = view && view.scale === 1 ? root.clientHeight - view.height : 0;
-    const isOpen = height > LEAST_PX && document.activeElement instanceof HTMLTextAreaElement;
+    const isOpen = height > LEAST_PX && document.activeElement?.closest(".chat-say") != null;
     root.classList.toggle(OPEN, isOpen);
 
     if (isOpen && view) {

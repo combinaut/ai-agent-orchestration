@@ -6,6 +6,7 @@ mod json;
 mod limits;
 pub(crate) mod machine;
 #[cfg(test)]
+#[expect(dead_code, reason = "only the types of the phone app are made from it")]
 pub(crate) mod message;
 mod pairing;
 pub(crate) mod prs;

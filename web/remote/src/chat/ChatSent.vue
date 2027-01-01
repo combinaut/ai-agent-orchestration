@@ -38,7 +38,7 @@ const canRepeat = computed(() => message.state === "not_sent" || message.waits =
   <div class="chat-sent">
     <p class="chat-mine chat-text">
       <span class="sr-only">You:</span>
-      {{ message.text }}
+      <span>{{ message.text }}</span>
     </p>
     <div class="chat-sent-line" :class="{ 'chat-sent-bad': message.state === 'not_sent' }">
       <span role="status">{{ words }}</span>

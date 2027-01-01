@@ -63,7 +63,7 @@ export class SaySide {
   }
 
   private store({ id, text: words, lease, epoch }: ChatSend, address?: ChatSelection) {
-    if (address?.lease !== lease || address.epoch !== epoch) {
+    if (address === undefined || address.lease !== lease || address.epoch !== epoch) {
       return 409;
     }
 

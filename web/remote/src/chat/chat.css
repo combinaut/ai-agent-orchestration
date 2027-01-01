@@ -224,6 +224,14 @@
 
   .k-page:has(> .chat) {
     @apply flex flex-col;
+    --end: calc(100% - var(--foot, 0rem));
+    padding-bottom: calc(var(--foot, 0rem) + 0.4rem);
+    scroll-padding-bottom: calc(var(--foot, 0rem) + 5rem);
+
+    /* The browser scrolls to the caret when the box stands in this padding. */
+    &:has(.chat-say :focus) {
+      scroll-padding-bottom: 0;
+    }
   }
 
   .k-page > .chat {
@@ -234,7 +242,7 @@
 
   .chat-say {
     @apply sticky z-10 mt-auto pt-2;
-    bottom: calc(var(--foot, 0rem) + 0.4rem);
+    bottom: 0;
   }
 
   .chat-say-notice:not(:empty) {
@@ -281,7 +289,7 @@
 
   .chat-jump {
     @apply pointer-events-none sticky z-10 h-0;
-    bottom: calc(var(--foot, 0rem) + var(--say) + 1.1rem);
+    bottom: calc(var(--say) + 1.1rem);
 
     & button {
       @apply pointer-events-auto absolute bottom-0 left-1/2 grid size-11 min-h-[44px] min-w-[44px] -translate-x-1/2 cursor-pointer place-items-center rounded-full text-(--kit-ink);

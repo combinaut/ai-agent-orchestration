@@ -224,12 +224,16 @@ test("the bar names the AI and leaves the role to the facts", async () => {
   assert.equal(app.find(".kit-push .kit-bar-sub").text(), "Claude · opus-4-6");
 });
 
-test("the page has nothing to write with", async () => {
+test("a message stands below the last words until it is read", async () => {
   const { app, show } = await openChat();
-  await show([item("a", "Question", "Which one?")]);
+  await show([item("a")]);
+  await app.find(".chat-say textarea").setValue("Hello");
+  await app.find(".chat-say").trigger("submit");
+  await show([item("a"), item("b")]);
 
-  assert.equal(app.findAll(".kit-push input, .kit-push textarea").length, 0);
-  assert.doesNotMatch(app.find(".kit-push").text(), /stop|send|interrupt/i);
+  assert.match(app.find(".chat-sent").text(), /Hello.*Sending…/s);
+  assert.ok(app.find("[data-item=a] + .chat-sent").exists());
+  assert.doesNotMatch(app.find(".kit-push").text(), /stop|interrupt/i);
 });
 
 test.for([false, true])("the menu opens the facts of the agent, wide: %s", async (wide) => {
