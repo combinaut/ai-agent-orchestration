@@ -1,5 +1,6 @@
-use super::{Duration, FAKE, Guide, fs, setup};
+use super::{Duration, FAKE, Guide, Home, PermissionsExt, fs, setup};
 use std::{net::TcpStream, time::Instant};
+use tower_sessions::session::Id;
 
 #[test]
 fn guide_asks_before_replacement_and_restores_on_quit() {
@@ -16,13 +17,10 @@ fn guide_asks_before_replacement_and_restores_on_quit() {
     assert!(prompt.contains("This name appears in the Safety list."));
     g.key(b'\r');
     g.wait("new code");
-    let sessions = home.state("sessions.json");
-    fs::remove_file(&sessions).unwrap();
     g.key(b'q');
     assert_eq!(g.end(), Some(0));
     assert_eq!(fs::read_to_string(home.state("proxy")).unwrap(), "old\n");
     assert!(!home.state("route.json").exists());
-    assert!(sessions.exists(), "quit writes the latest session state");
 }
 
 #[test]
@@ -68,4 +66,66 @@ fn quit_interrupts_a_stalled_route_check() {
             .is_some()
     );
     assert!(home.state("route.json").exists());
+}
+
+fn saved_phone(home: &Home) -> Id {
+    use rustix::time::{ClockId, clock_gettime};
+    use serde_json::{Value, json};
+    use sha2::{Digest, Sha256};
+    use std::time::SystemTime;
+
+    #[cfg(target_os = "macos")]
+    let clock = ClockId::Monotonic;
+    #[cfg(not(target_os = "macos"))]
+    let clock = ClockId::Boottime;
+    let calendar = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs();
+    let devices: Value = serde_json::from_str(crate::DEVICES).unwrap();
+    let id = Id::default();
+    let saved = json!({
+        "version": 1,
+        "written": {"calendar": calendar, "machine": clock_gettime(clock).tv_sec},
+        "sessions": [{
+            "key": hex::encode(Sha256::digest(id.0.to_le_bytes())),
+            "device": devices["devices"][0]["id"],
+            "idle": 0,
+            "limit": 3600
+        }]
+    });
+    let file = home.state("sessions.json");
+    fs::write(&file, saved.to_string()).unwrap();
+    fs::set_permissions(file, fs::Permissions::from_mode(0o600)).unwrap();
+    id
+}
+
+fn signed_in(home: &Home, id: Id) -> bool {
+    use std::io::{Read, Write};
+
+    let port = fs::read_to_string(home.state("url")).unwrap();
+    let mut stream =
+        TcpStream::connect(("127.0.0.1", port.trim().parse::<u16>().unwrap())).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    write!(stream, "GET /api/session HTTP/1.1\r\nHost: mac.demo.ts.net\r\nTailscale-User-Login: user@example.org\r\nSec-Fetch-Site: none\r\nCookie: __Host-orch={id}\r\n\r\n").unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    let (_, body) = response.split_once("\r\n\r\n").unwrap();
+    let session: serde_json::Value = serde_json::from_str(body).unwrap();
+    session["signed_in"] == true
+}
+
+#[test]
+fn quit_keeps_the_phone_signed_in_across_a_restart() {
+    let home = setup();
+    let cookie = saved_phone(&home);
+    let mut guide = Guide::open(&home);
+    assert!(signed_in(&home, cookie));
+    fs::remove_file(home.state("sessions.json")).unwrap();
+    guide.key(b'q');
+    assert_eq!(guide.end(), Some(0));
+
+    let mut restarted = Guide::open(&home);
+    assert!(signed_in(&home, cookie));
+    restarted.key(b'q');
+    assert_eq!(restarted.end(), Some(0));
 }

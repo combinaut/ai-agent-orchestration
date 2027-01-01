@@ -91,7 +91,7 @@ impl Serve {
         use ProbeError::{Changed, Miss};
         let Status::Ready(id) = status().map_err(Miss)? else {
             return Err(Changed(io::Error::other(
-                "Sign in to Tailscale and try again.",
+                "Sign in to Tailscale on this Mac and try again.",
             )));
         };
         if id.host != host {

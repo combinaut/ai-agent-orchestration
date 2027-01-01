@@ -176,3 +176,16 @@ fn reopen_requires_the_same_login() {
 
 #[path = "monitor.rs"]
 mod monitor;
+
+#[test]
+fn guide_names_the_mac_for_https() {
+    let home = setup();
+    let fake = FAKE.replace(r#"["mac.demo.ts.net"]"#, "[]");
+    fs::write(home.state("tailscale"), fake).unwrap();
+    let mut g = Guide::start(&home);
+    for marker in ["HTTPS is off", "HTTPS is still off"] {
+        assert!(g.wait(marker).contains("Turn on HTTPS on this Mac"));
+    }
+    g.key(b'q');
+    assert_eq!(g.end(), Some(0));
+}

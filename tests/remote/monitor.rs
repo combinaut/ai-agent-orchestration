@@ -90,3 +90,34 @@ fn one_changed_answer_stops_the_route() {
         assert_eq!(g.end(), Some(0));
     }
 }
+
+#[test]
+fn guide_names_the_mac_for_sign_in_on_route_loss_and_retry() {
+    let home = setup();
+    let mut g = Guide::open(&home);
+    let fake = FAKE.replace("Running", "NeedsLogin");
+    fs::write(home.state("tailscale"), fake).unwrap();
+    assert!(
+        g.wait("and try again")
+            .contains("Sign in to Tailscale on this Mac")
+    );
+    g.key(b'r');
+    assert!(
+        g.wait("run orch remote again")
+            .contains("Sign in to Tailscale on this Mac")
+    );
+    fs::write(home.state("tailscale"), FAKE).unwrap();
+    g.key(b'q');
+    assert_eq!(g.end(), Some(0));
+}
+
+#[test]
+fn guide_uses_the_lost_phones_name_for_lock_out() {
+    let home = setup();
+    let mut g = Guide::open(&home);
+    let screen = g.wait("lock-out");
+    assert!(screen.contains("orch remote devices"));
+    assert!(screen.contains(r#"orch remote lock-out "NAME""#));
+    g.key(b'q');
+    assert_eq!(g.end(), Some(0));
+}

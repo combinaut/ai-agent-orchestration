@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 pub(super) fn identity(site: &Site) -> io::Result<()> {
     let Status::Ready(id) = status()? else {
         return Err(io::Error::other(
-            "Sign in to Tailscale and run orch remote again.",
+            "Sign in to Tailscale on this Mac and run orch remote again.",
         ));
     };
     if id.host != site.host || Some(&id.login) != site.login.as_ref() || !id.https {

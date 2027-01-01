@@ -58,10 +58,10 @@ pub(super) fn page(ui: &mut Ui, step: Step, again: bool) -> io::Result<()> {
                 "App Store version: put Tailscale in Applications and reopen it.").into(),
         )
     } else if again {
-        ("Turn on HTTPS", DNS, Problem::Https.text())
+        ("Turn on HTTPS on this Mac", DNS, Problem::Https.text())
     } else {
         (
-            "Turn on HTTPS",
+            "Turn on HTTPS on this Mac",
             DNS,
             "● HTTPS is off in your network\nScroll to HTTPS Certificates and click Enable HTTPS."
                 .into(),
