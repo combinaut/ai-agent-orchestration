@@ -9,6 +9,8 @@ interface Options {
   chat: Chat;
   root: HTMLElement;
   page: Element;
+  /** A finger on the page moves it. Nothing else does so then. */
+  isTouched: () => boolean;
   /** The step that heads the run of this item. */
   headOf: (id: string) => string | undefined;
 }
@@ -16,14 +18,37 @@ interface Options {
 const sizeOf = ({ scrollHeight, clientHeight, clientWidth }: Element) =>
   `${scrollHeight} ${clientHeight} ${clientWidth}`;
 
-/** Where a part is under the bar, in the pixels of the page, also while the page comes in smaller. */
-function placeOf(part: Element, page: Element) {
+const endOf = ({ scrollHeight, clientHeight }: Element) => scrollHeight - clientHeight;
+
+/** Finds the place of a part under the bar, in the pixels of the page, also while the page comes in smaller. */
+function rulerOf(page: Element) {
   const whole = page.getBoundingClientRect();
-  const { top, height } = part.getBoundingClientRect();
   const scale = whole.height / page.clientHeight || 1;
   const bar = parseFloat(getComputedStyle(page).scrollPaddingTop) || 0;
 
-  return { top: (top - whole.top) / scale - bar, height: height / scale };
+  return (part: Element) => {
+    const { top, height } = part.getBoundingClientRect();
+
+    return { top: (top - whole.top) / scale - bar, height: height / scale };
+  };
+}
+
+/** How many parts come before the line. They stand in the order of the page, so few are measured. */
+function countBefore(parts: readonly HTMLElement[], isBefore: (part: HTMLElement) => boolean) {
+  let [from, to] = [0, parts.length];
+
+  while (from < to) {
+    const middle = Math.floor((from + to) / 2);
+    const part = parts[middle];
+
+    if (part && isBefore(part)) {
+      from = middle + 1;
+    } else {
+      to = middle;
+    }
+  }
+
+  return from;
 }
 
 const isHead = ({ dataset }: HTMLElement) => "fold" in dataset;
@@ -35,7 +60,10 @@ export class Keeper {
   private readonly options: Options;
   /** The layout of the last known place. In another layout the place is restored. */
   private size = "";
+  /** The end of the page in that layout. */
+  private end = 0;
   private isFolding = false;
+  private parts?: readonly HTMLElement[];
   /** Where `settle` left the page for a reader. Only another place is a scroll by the reader. */
   private heldAt?: number;
 
@@ -46,7 +74,7 @@ export class Keeper {
   }
 
   scrolled() {
-    if (this.isSettled()) {
+    if (this.isSettled() || this.options.isTouched()) {
       this.noteMove();
     } else {
       this.settle();
@@ -54,17 +82,25 @@ export class Keeper {
   }
 
   beforeUpdate() {
-    if (this.isSettled() && !this.isFolding) {
+    if ((this.isSettled() || this.options.isTouched()) && !this.isFolding) {
       this.noteMove();
     }
   }
 
   updated() {
+    this.parts = undefined;
     this.settle();
 
     if (this.isFolding) {
       this.isFolding = false;
       this.note();
+    }
+  }
+
+  /** The layout may be another one. */
+  resized() {
+    if (!this.isSettled()) {
+      this.settle();
     }
   }
 
@@ -84,17 +120,26 @@ export class Keeper {
   near(): string | undefined {
     const { page, chat } = this.options;
     const line = page.getBoundingClientRect().bottom + page.clientHeight;
-    const last = this.items().findLast((item) => item.getBoundingClientRect().top < line);
+    const items = this.items();
+    const last = items[countBefore(items, (item) => item.getBoundingClientRect().top < line) - 1];
 
     return chat.place.isFollowing || !last ? undefined : idOf(last);
   }
 
   settle() {
-    const { page, chat } = this.options;
+    const { page, chat, isTouched } = this.options;
+
+    if (isTouched()) {
+      return;
+    }
+
     this.heldAt = undefined;
+    this.end = endOf(page);
 
     if (chat.place.isFollowing) {
-      page.scrollTop = page.scrollHeight;
+      if (this.end - page.scrollTop > 1) {
+        page.scrollTop = page.scrollHeight;
+      }
     } else if (chat.place.held) {
       const way = this.wayTo(chat.place.held);
 
@@ -122,8 +167,9 @@ export class Keeper {
 
   private note() {
     const { page, chat } = this.options;
-    const left = page.scrollHeight - page.clientHeight - page.scrollTop;
-    const isAtEnd = left < END_PX && !chat.talk.value?.behind;
+    // Words that came under a finger do not count as a scroll by the reader.
+    const end = chat.place.isFollowing ? Math.min(endOf(page), this.end) : endOf(page);
+    const isAtEnd = end - page.scrollTop < END_PX && !chat.talk.value?.behind;
 
     if (isAtEnd || this.items().length === 0) {
       this.save({ isFollowing: true });
@@ -134,18 +180,21 @@ export class Keeper {
 
   private hold() {
     const { page } = this.options;
-    const part = this.items().find((item) => {
-      const { top, height } = placeOf(item, page);
+    const placeOf = rulerOf(page);
+    const items = this.items();
+    const isAbove = (item: HTMLElement) => {
+      const { top, height } = placeOf(item);
 
-      return top + height > 0;
-    });
+      return top + height <= 0;
+    };
+    const part = items[countBefore(items, isAbove)];
 
     if (!part) {
       this.save({ isFollowing: false });
       return;
     }
 
-    const { top, height } = placeOf(part, page);
+    const { top, height } = placeOf(part);
     const share = -top / Math.max(1, height);
     const held = { id: idOf(part), isFold: isHead(part), top, share };
     this.save({ isFollowing: false, held: { ...held, width: page.clientWidth } });
@@ -165,7 +214,7 @@ export class Keeper {
       return 0;
     }
 
-    const { top, height } = placeOf(part, page);
+    const { top, height } = rulerOf(page)(part);
 
     const isTurned = held.width !== page.clientWidth && held.share > 0;
 
@@ -183,6 +232,8 @@ export class Keeper {
   }
 
   private items() {
-    return [...this.options.root.querySelectorAll<HTMLElement>("[data-item]")];
+    this.parts ??= [...this.options.root.querySelectorAll<HTMLElement>("[data-item]")];
+
+    return this.parts;
   }
 }

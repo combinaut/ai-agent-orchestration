@@ -1,4 +1,5 @@
-import { hasRoom, type Talk, withEarlier, withLatest } from "#app/chat/talk.ts";
+import { hasRoom, isNext, type Talk, withEarlier, withLatest } from "#app/chat/talk.ts";
+import { Gap } from "#app/live/Gap.ts";
 import { Late } from "#app/live/Late.ts";
 import { UNREADABLE } from "#app/live/pause.ts";
 import { readChat } from "#app/live/readChat.ts";
@@ -7,10 +8,6 @@ import type { ChatEvent } from "#app/types/ChatEvent.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
 import type { ChatSelection } from "#app/types/ChatSelection.ts";
 import { computed, ref, shallowRef } from "vue";
-
-/** A page with the cursor it was asked for leads nowhere. */
-const isNext = (talk: Talk, page: ChatPage) =>
-  talk.generation === page.generation && talk.before !== page.before;
 
 const RETRY_AFTER_MS = [1_500, 3_000, 6_000];
 /** The Mac takes one choice per second, and one earlier page after a burst. */
@@ -74,10 +71,19 @@ export class Chat {
   private readonly hooks: Hooks;
   private readonly wasLive = ref(false);
   /** The open stream has sent the kept words. */
-  private readonly isProven = ref(false);
+  readonly isProven = ref(false);
   private readonly late = new Late();
   private readonly firstLate = new Late(PAGE_LIMIT_MS);
   private newest?: ChatPage;
+  private readonly gap = new Gap({
+    kept: () => this.talk.value,
+    load: (before) => this.loadGap(before),
+    put: (page) => {
+      this.talk.value = withLatest(this.talk.value, page, !this.place.isFollowing);
+    },
+  });
+  /** The Mac reads one earlier page at a time. */
+  private reading: Promise<unknown> = Promise.resolve();
   /** The last known row of the kept conversation. */
   private agent?: string;
   /** The role of that agent, which its successor takes over. */
@@ -195,7 +201,7 @@ export class Chat {
     this.newest = event.page.items.length === 0 ? this.newest : event.page;
     this.row.value = event.row;
     this.agent = event.row ?? this.agent;
-    this.talk.value = withLatest(this.talk.value, event.page, !this.place.isFollowing);
+    this.gap.take(event.page);
     this.status.value = event.page.status;
     this.isLive.value = true;
     this.wasLive.value = true;
@@ -227,6 +233,7 @@ export class Chat {
 
   goToNow() {
     this.place = { isFollowing: true };
+    this.gap.end();
 
     if (this.newest && this.talk.value?.behind) {
       this.talk.value = withLatest(this.talk.value, this.newest, false);
@@ -251,8 +258,7 @@ export class Chat {
     }
 
     this.earlier.value = "loading";
-    const response = await this.askEarlier(body);
-    const event = response?.ok ? readChat(await response.text()) : undefined;
+    const event = await this.readEarlier(body);
 
     if (this.isAsked(body.lease, body.epoch)) {
       await reader.still();
@@ -261,6 +267,13 @@ export class Chat {
     if (this.isAsked(body.lease, body.epoch)) {
       this.addEarlier({ before: body.before, near: reader.near(), event });
     }
+  }
+
+  private async loadGap(before: string) {
+    const { leaseId: lease, epoch } = this;
+    const event = lease ? await this.readEarlier({ lease, epoch, before }) : undefined;
+
+    return event && this.isOurs(event) ? event.page : undefined;
   }
 
   private nextEarlier(): ChatEarlier | undefined {
@@ -276,6 +289,16 @@ export class Chat {
       this.row.value !== null &&
       (this.earlier.value === "idle" || this.earlier.value === "full")
     );
+  }
+
+  private async readEarlier(body: ChatEarlier): Promise<ChatEvent | undefined> {
+    const asked = this.reading.then(() =>
+      this.isAsked(body.lease, body.epoch) ? this.askEarlier(body) : undefined,
+    );
+    this.reading = asked;
+    const response = await asked;
+
+    return response?.ok ? readChat(await response.text()) : undefined;
   }
 
   private async askEarlier(
@@ -382,6 +405,7 @@ export class Chat {
 
   private stop() {
     clearTimeout(this.timer);
+    this.gap.forget();
     this.isAsking = false;
     this.isLive.value = false;
     this.isProven.value = false;
