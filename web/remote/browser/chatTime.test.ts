@@ -145,6 +145,16 @@ async function asksAgainAfterAReturn(page: Page, mac: Mac) {
   assert.equal(await page.locator(".chat.kit-stale").count(), 0);
 }
 
+async function waitsForASlowMac(page: Page, mac: Mac) {
+  mac.chat.isSlow = true;
+  const taken = page.waitForResponse((response) => response.url().endsWith("/api/chat"));
+  mac.chat.drop();
+  await (await taken).finished();
+  await now(page).getByText("Connecting…").waitFor();
+  await nextFrames(page);
+  assert.equal(await now(page).innerText(), "Connecting…");
+}
+
 async function opensTheSecondAgent(page: Page, mac: Mac) {
   await page.locator(".kit-push-open .kit-push-back").tap();
   await settled(page);
@@ -227,6 +237,7 @@ const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[]
   },
   { name: "a new stream brings the conversation back", visit: outlivesAStream },
   { name: "a return marks the words until a new page comes", visit: asksAgainAfterAReturn },
+  { name: "a choice that the Mac took is no failure", visit: waitsForASlowMac },
   { name: "two fast choices end at the second agent", visit: opensTheSecondAgent },
   { name: "a gone agent leaves its words in place", visit: keepsWordsOfAGoneAgent },
   { name: "the page goes on with the successor", visit: goesOnWithTheSuccessor },
