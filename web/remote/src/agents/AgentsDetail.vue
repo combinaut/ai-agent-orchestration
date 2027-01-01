@@ -10,11 +10,10 @@ import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import { computed } from "vue";
 
-const { list, item, paused, inPush } = defineProps<{
+const { list, item, paused } = defineProps<{
   list: AgentsSnapshot;
   item?: AgentRow;
   paused?: boolean;
-  inPush?: boolean;
 }>();
 
 const stale = computed(() => paused || isStale(list));
@@ -29,7 +28,7 @@ const task = computed(() => (item ? taskOf(item) : undefined));
     Sidebar order unavailable; showing default colours.
   </p>
   <div class="px-safe-4 pb-4">
-    <p v-if="item && !inPush" class="mt-1 flex items-center gap-2 wrap-anywhere">
+    <p v-if="item" class="mt-1 flex items-center gap-2 wrap-anywhere">
       <span class="kit-dot" :class="`band-${bandOf(item)}`" aria-hidden="true" />
       {{ roleText(item) }}
     </p>

@@ -394,6 +394,13 @@
       background: var(--kit-card);
     }
 
+    @variant wide {
+      &,
+      .k-material & {
+        inset-inline: max(0.45rem, 50% - 17rem);
+      }
+    }
+
     @variant low {
       &,
       .k-material & {
@@ -614,6 +621,11 @@
 
   .kit-detail {
     @apply border-l border-(--kit-line);
+  }
+
+  /* It stays in reach over a long page. */
+  .kit-detail-end {
+    @apply pointer-events-none sticky top-0 z-10 float-right pt-safe-4 pr-safe-4;
   }
 
   .kit-alert-dot {

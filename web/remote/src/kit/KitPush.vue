@@ -18,6 +18,8 @@ const props = defineProps<{
   /** The page inside, by which its scroll place is kept. */
   name?: string;
   places?: Places;
+  /** The page inside puts itself at its place. */
+  ownPlace?: boolean;
 }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -31,7 +33,7 @@ let speed = 0;
 const pageOf = () => panel.value?.querySelector(".k-page");
 const putBack = useKeptPlace({
   places: () => props.places,
-  name: () => (props.opened ? props.name : undefined),
+  name: () => (props.opened && !props.ownPlace ? props.name : undefined),
   scroller: pageOf,
 });
 
@@ -60,7 +62,10 @@ async function open() {
     return;
   }
 
-  pageOf()?.scrollTo(0, 0);
+  if (!props.ownPlace) {
+    pageOf()?.scrollTo(0, 0);
+  }
+
   heading.value?.focus({ preventScroll: true });
 }
 

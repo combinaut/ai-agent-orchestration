@@ -11,8 +11,10 @@ import {
   roleText,
   rowsOf as agentRowsOf,
 } from "#app/agents/words.ts";
+import ChatView from "#app/chat/ChatView.vue";
 import type { IconName } from "#app/kit/icons.ts";
 import KitDetail from "#app/kit/KitDetail.vue";
+import KitIcon from "#app/kit/KitIcon.vue";
 import KitPush from "#app/kit/KitPush.vue";
 import KitScreen from "#app/kit/KitScreen.vue";
 import KitShape from "#app/kit/KitShape.vue";
@@ -212,10 +214,17 @@ watch(wide, (isWide) => {
 const shownTodo = useLeaving(() => todoPick.picked.value);
 const shownMachine = useLeaving(() => machinePick.picked.value);
 const shownSafety = useLeaving(() => safetyPick.picked.value);
-const sheetOpened = computed(() => !wide.value && pickedIn(sheetPicks) !== undefined);
+const isFactsOpen = ref(false);
+const shownFacts = useLeaving(() => (isFactsOpen.value ? agentPick.picked.value : undefined));
+const sheetOpened = computed(
+  () =>
+    (isFactsOpen.value && agentPick.picked.value !== undefined) ||
+    (!wide.value && pickedIn(sheetPicks) !== undefined),
+);
 const sheetTitle = computed(() => {
   const titles: Partial<Record<View, string | undefined>> = {
     todo: shownTodo.value && wholeText(shownTodo.value),
+    agents: shownFacts.value?.name,
     machine: shownMachine.value?.title,
     safety: shownSafety.value?.title,
   };
@@ -278,6 +287,11 @@ function tap(event: MouseEvent) {
 }
 
 function closeDetail() {
+  if (isFactsOpen.value) {
+    isFactsOpen.value = false;
+    return;
+  }
+
   const picks: Picks = { ...sheetPicks, ...pagePicks };
   picks[active.value]?.pick();
 }
@@ -289,6 +303,8 @@ function closePush() {
 
 /** Each tab keeps its open page; a sheet closes. */
 async function changeTab(next: View) {
+  isFactsOpen.value = false;
+
   if (!wide.value) {
     closeSheets();
   }
@@ -423,6 +439,7 @@ async function pickTab(next: View) {
               ref="push"
               :name="pushName"
               :places="places"
+              :own-place="pushedAgent !== undefined"
               :opened="pushOpened"
               :back-label="label"
               :title="pushTitle"
@@ -436,9 +453,19 @@ async function pickTab(next: View) {
               </template>
               <template #state>
                 <live-state v-if="pushTitle" :pause="pause" :data-from="dataFrom" />
+                <button
+                  v-if="pushedAgent"
+                  type="button"
+                  class="chat-more kit-glass"
+                  aria-haspopup="dialog"
+                  @click="isFactsOpen = true"
+                >
+                  <kit-icon name="more" />
+                  <span class="sr-only">About this agent</span>
+                </button>
               </template>
               <live-pause
-                v-if="pause && pushTitle && needsNotice(pause)"
+                v-if="pause && pushTitle && !pushedAgent && needsNotice(pause)"
                 :pause="pause"
                 :data-from="dataFrom"
               />
@@ -461,12 +488,14 @@ async function pickTab(next: View) {
                 @pick="safetyPick.pick"
                 @reload="safety.load()"
               />
-              <agents-detail
-                v-else-if="pushedAgent && agents"
-                :list="agents"
-                :item="pushedAgent"
-                :paused="pause !== undefined"
-                in-push
+              <chat-view
+                v-else-if="pushedAgent"
+                :key="pushedAgent.id"
+                :chat="live.chat"
+                :row="pushedAgent"
+                :opened="pushOpened"
+                :pause="pause"
+                :data-from="dataFrom"
               />
               <prs-detail
                 v-else-if="pushedPr && prs"
@@ -514,7 +543,33 @@ async function pickTab(next: View) {
                 'Select an agent'
               "
             >
+              <template v-if="agentPick.picked.value" #above>
+                <p class="kit-soft text-[0.89rem] wrap-anywhere">
+                  {{ roleText(agentPick.picked.value) }}
+                </p>
+              </template>
+              <template v-if="agentPick.picked.value" #end>
+                <button
+                  type="button"
+                  class="chat-more kit-glass"
+                  aria-haspopup="dialog"
+                  @click="isFactsOpen = true"
+                >
+                  <kit-icon name="more" />
+                  <span class="sr-only">About this agent</span>
+                </button>
+              </template>
+              <chat-view
+                v-if="agentPick.picked.value"
+                :key="agentPick.picked.value.id"
+                :chat="live.chat"
+                :row="agentPick.picked.value"
+                opened
+                :pause="pause"
+                :data-from="dataFrom"
+              />
               <agents-detail
+                v-else
                 :list="agents"
                 :item="agentPick.pickedOrFirst.value"
                 :paused="pause !== undefined"
@@ -569,6 +624,12 @@ async function pickTab(next: View) {
         :list="todo"
         :item="shownTodo"
         :pr="openTodoPr"
+        :paused="pause !== undefined"
+      />
+      <agents-detail
+        v-else-if="active === 'agents' && agents && shownFacts"
+        :list="agents"
+        :item="shownFacts"
         :paused="pause !== undefined"
       />
       <machine-detail

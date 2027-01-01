@@ -23,6 +23,10 @@ export class FakeStream extends EventTarget {
     this.dispatchEvent(new MessageEvent(event, { data: JSON.stringify(data) }));
   }
 
+  sendText(event: string, data: string) {
+    this.dispatchEvent(new MessageEvent(event, { data }));
+  }
+
   fail(readyState = FakeStream.CLOSED) {
     this.readyState = readyState;
     this.dispatchEvent(new Event("error"));

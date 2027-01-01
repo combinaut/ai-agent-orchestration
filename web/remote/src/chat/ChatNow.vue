@@ -1,0 +1,43 @@
+<script setup lang="ts">
+import { bandOf, isWorking, SIGNS, stateOf } from "#app/agents/words.ts";
+import KitMark from "#app/kit/KitMark.vue";
+import KitWork from "#app/kit/KitWork.vue";
+import type { Chat } from "#app/live/Chat.ts";
+import type { Pause } from "#app/live/pause.ts";
+import type { AgentRow } from "#app/types/AgentRow.ts";
+import { computed } from "vue";
+
+/** What the agent does now, or why the page cannot tell. */
+const { chat, row, pause } = defineProps<{ chat: Chat; row: AgentRow; pause?: Pause }>();
+
+const isNow = computed(() => chat.isLive.value && !pause);
+const state = computed(() => stateOf(row.state));
+const why = computed(() => {
+  if (pause) {
+    return pause.text;
+  }
+
+  return chat.trouble.value?.text ?? (chat.talk.value ? "Connecting…" : "Opening…");
+});
+</script>
+
+<template>
+  <div class="chat-now">
+    <p class="chat-now-line" role="status">
+      <template v-if="isNow">
+        <kit-work v-if="isWorking(row)" :band="bandOf(row)" />
+        <kit-mark v-else :sign="SIGNS[state.dot]" />
+        <span class="chat-now-text">{{ chat.status.value || state.label }}</span>
+      </template>
+      <span v-else>{{ why }}</span>
+    </p>
+    <button
+      v-if="chat.trouble.value?.isOver && !pause"
+      type="button"
+      class="kit-link min-h-11 min-w-11"
+      @click="chat.again()"
+    >
+      Try again
+    </button>
+  </div>
+</template>

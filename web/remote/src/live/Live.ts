@@ -1,3 +1,4 @@
+import { Chat } from "#app/live/Chat.ts";
 import { Late } from "#app/live/Late.ts";
 import { CONNECTING, needsNotice, type Pause, UNREADABLE } from "#app/live/pause.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
@@ -19,6 +20,7 @@ type Screen = (typeof SCREENS)[number];
 interface Hooks {
   check: () => Promise<unknown>;
   lock: () => void;
+  post: (path: string, body: unknown) => Promise<Response>;
 }
 
 /** Holds the newest snapshot of each live screen and the one stream that brings them. */
@@ -43,6 +45,7 @@ export class Live {
     prs: computed(() => this.shownOf("prs")),
     machine: computed(() => this.shownOf("machine")),
   };
+  readonly chat: Chat;
   private readonly late = {
     todo: new Late(),
     agents: new Late(),
@@ -63,6 +66,7 @@ export class Live {
 
   constructor(hooks: Hooks) {
     this.hooks = hooks;
+    this.chat = new Chat(hooks);
   }
 
   start() {
@@ -80,6 +84,7 @@ export class Live {
     this.stopOpenTimer();
     this.source?.close();
     this.source = undefined;
+    this.chat.unlease();
   }
 
   /** The page is in view, and `start` follows when the Mac has confirmed the session. */
@@ -99,6 +104,7 @@ export class Live {
 
   clear() {
     this.close();
+    this.chat.clear();
 
     for (const screen of SCREENS) {
       this.pauses[screen].value = undefined;
@@ -137,14 +143,27 @@ export class Live {
       });
     }
 
+    this.carryChat(source);
     source.addEventListener("locked", () => source === this.source && this.hooks.lock());
     source.addEventListener("error", () => source === this.source && this.failed(source));
+  }
+
+  private carryChat(source: EventSource) {
+    source.addEventListener(
+      "chat-lease",
+      ({ data }) => source === this.source && this.chat.lease(data),
+    );
+    source.addEventListener(
+      "chat",
+      ({ data }) => source === this.source && this.chat.receive(data),
+    );
   }
 
   private failed(source: EventSource) {
     if (source.readyState === EventSource.CLOSED) {
       void this.lost();
     } else {
+      this.chat.unlease();
       this.say({ text: RECONNECTING, reload: false });
 
       if (this.missing.size === 0 && performance.now() - this.openedAt >= FULL_TIME_MS) {

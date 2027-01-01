@@ -1,0 +1,151 @@
+import type { Chat, Place } from "#app/live/Chat.ts";
+import { ref } from "vue";
+
+const END_PX = 12;
+
+type Held = NonNullable<Place["held"]>;
+
+interface Options {
+  chat: Chat;
+  root: HTMLElement;
+  page: Element;
+  /** The step that heads the run of this item. */
+  headOf: (id: string) => string | undefined;
+}
+
+const sizeOf = ({ scrollHeight, clientHeight, clientWidth }: Element) =>
+  `${scrollHeight} ${clientHeight} ${clientWidth}`;
+
+/** The height under the bar where the visible text begins. */
+const lineOf = (page: Element) =>
+  page.getBoundingClientRect().top + (parseFloat(getComputedStyle(page).scrollPaddingTop) || 0);
+
+const isHead = ({ dataset }: HTMLElement) => "fold" in dataset;
+const idOf = ({ dataset }: HTMLElement) => dataset["item"] ?? "";
+
+/** Follows the end, or holds the first visible item while the page around it changes. */
+export class Keeper {
+  readonly isFollowing = ref(true);
+  private readonly options: Options;
+  /** The layout of the last known place. A scroll in another one is not from a person. */
+  private size = "";
+  private isFolding = false;
+
+  constructor(options: Options) {
+    this.options = options;
+    this.isFollowing.value = options.chat.place.isFollowing;
+    this.settle();
+  }
+
+  scrolled() {
+    if (this.isSettled()) {
+      this.note();
+    } else {
+      this.settle();
+    }
+  }
+
+  beforeUpdate() {
+    if (this.isSettled() && !this.isFolding) {
+      this.note();
+    }
+  }
+
+  updated() {
+    this.settle();
+
+    if (this.isFolding) {
+      this.isFolding = false;
+      this.note();
+    }
+  }
+
+  /** Call before a run of steps opens or closes: its line stays under the finger. */
+  holdForFold() {
+    this.hold();
+    this.isFolding = true;
+  }
+
+  goToNow() {
+    this.options.chat.goToNow();
+    this.isFollowing.value = true;
+    this.settle();
+  }
+
+  settle() {
+    const { page, chat } = this.options;
+
+    if (chat.place.isFollowing) {
+      page.scrollTop = page.scrollHeight;
+    } else if (chat.place.held) {
+      const way = this.wayTo(chat.place.held);
+      page.scrollTop += Math.abs(way) >= 1 ? way : 0;
+    }
+
+    this.size = sizeOf(page);
+  }
+
+  private isSettled() {
+    return sizeOf(this.options.page) === this.size;
+  }
+
+  private note() {
+    const { page, chat } = this.options;
+    const left = page.scrollHeight - page.clientHeight - page.scrollTop;
+
+    if (left < END_PX && !chat.talk.value?.behind) {
+      this.save({ isFollowing: true });
+    } else {
+      this.hold();
+    }
+  }
+
+  private hold() {
+    const { page } = this.options;
+    const line = lineOf(page);
+    const part = this.items().find((item) => item.getBoundingClientRect().bottom > line);
+
+    if (!part) {
+      this.save({ isFollowing: false });
+      return;
+    }
+
+    const { top, height } = part.getBoundingClientRect();
+    const share = (line - top) / Math.max(1, height);
+    const held = { id: idOf(part), isFold: isHead(part), top: top - line, share };
+    this.save({ isFollowing: false, held: { ...held, width: page.clientWidth } });
+  }
+
+  private save(place: Place) {
+    this.options.chat.place = place;
+    this.isFollowing.value = place.isFollowing;
+  }
+
+  /** How far the held item is from its place. Turned text keeps the share that was read. */
+  private wayTo(held: Held) {
+    const { page } = this.options;
+    const box = this.partOf(held)?.getBoundingClientRect();
+
+    if (!box) {
+      return 0;
+    }
+
+    const isTurned = held.width !== page.clientWidth && held.share > 0;
+
+    return box.top - lineOf(page) - (isTurned ? -held.share * box.height : held.top);
+  }
+
+  private partOf({ id, isFold }: Held) {
+    const parts = this.items();
+    const head = this.options.headOf(id);
+
+    return (
+      parts.find((part) => idOf(part) === id && isHead(part) === isFold) ??
+      parts.find((part) => isHead(part) && idOf(part) === head)
+    );
+  }
+
+  private items() {
+    return [...this.options.root.querySelectorAll<HTMLElement>("[data-item]")];
+  }
+}

@@ -1,4 +1,4 @@
-import { type DataMode, serve } from "#browser/server.ts";
+import { type DataMode, type Mac, serve } from "#browser/server.ts";
 import { type Browser, chromium, type Locator, type Page, webkit } from "playwright-core";
 
 export const LOOKS = {
@@ -26,7 +26,7 @@ const viewportOf = ({ width, height = width < 700 ? 844 : 1180 }: Setting) => ({
 export async function onPhone(
   browser: Browser,
   setting: Setting,
-  visit: (page: Page) => Promise<void>,
+  visit: (page: Page, mac: Mac) => Promise<void>,
 ): Promise<string[]> {
   const { look, colorScheme, signedIn, mode = "full", address = "/" } = setting;
   const server = await serve(signedIn, mode);
@@ -42,7 +42,7 @@ export async function onPhone(
     const page = await context.newPage();
     const faults = await faultsOf(page);
     await page.goto(server.url + address);
-    await visit(page);
+    await visit(page, server);
 
     return faults;
   } finally {

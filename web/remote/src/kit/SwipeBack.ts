@@ -33,6 +33,13 @@ export function keepEdge(event: TouchEvent) {
   }
 }
 
+/** Code and diffs that are wider than the page move by themselves. */
+function isSideways({ target }: PointerEvent) {
+  const part = target instanceof Element ? target.closest(".kit-sideways") : null;
+
+  return part !== null && part.scrollWidth > part.clientWidth;
+}
+
 /** The page follows a finger to the right, from anywhere on it. */
 export class SwipeBack {
   private finger: Finger | undefined;
@@ -40,7 +47,7 @@ export class SwipeBack {
   constructor(private readonly page: Page) {}
 
   down(event: PointerEvent) {
-    if (this.page.opened() && event.isPrimary) {
+    if (this.page.opened() && event.isPrimary && !isSideways(event)) {
       const { pointerId: id, clientX: startX, clientY: startY } = event;
       this.finger = { id, startX, startY, track: new Track() };
       this.finger.track.add(startX, event.timeStamp);

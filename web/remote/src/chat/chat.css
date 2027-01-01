@@ -1,0 +1,152 @@
+/* The swipe back of the page leaves these parts to the finger. */
+.kit-push .kit-sideways {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+@layer components {
+  .chat {
+    @apply relative px-safe-4 text-[1.0625rem] leading-[1.44];
+  }
+
+  .chat-text {
+    @apply mb-3.5 wrap-anywhere whitespace-pre-wrap;
+  }
+
+  .chat-heading {
+    @apply mb-1.5 font-semibold;
+  }
+
+  .chat-list {
+    @apply mb-3.5 grid gap-1.5 pl-6 wrap-anywhere;
+  }
+
+  .chat-mine {
+    @apply mt-5 ml-auto w-fit max-w-[91%] rounded-[1.45rem] px-4 py-3;
+    background: var(--chat-mine);
+  }
+
+  .chat-question,
+  .chat-unknown {
+    @apply mb-3.5 border-l-[0.19rem] border-(--kit-line) pl-3;
+  }
+
+  .chat-question {
+    @apply border-(--kit-warn-mark);
+  }
+
+  .chat-label {
+    @apply text-[0.86rem] font-semibold text-(--kit-soft);
+  }
+
+  .chat-between {
+    @apply my-4 text-[0.89rem] wrap-anywhere text-(--kit-soft);
+
+    & strong {
+      @apply mr-1.5 font-semibold;
+    }
+  }
+
+  .chat-link {
+    @apply wrap-anywhere text-(--kit-tint) underline underline-offset-2;
+    unicode-bidi: isolate;
+  }
+
+  .chat-code {
+    @apply rounded-[0.35rem] bg-(--kit-fill) px-1 font-mono text-[0.88em];
+  }
+
+  .chat-fold,
+  .chat-earlier {
+    @apply flex min-h-11 min-w-11 cursor-pointer items-center gap-2 text-start text-[0.89rem] text-(--kit-soft);
+  }
+
+  .chat-steps {
+    @apply mb-2;
+  }
+
+  .chat-fold::after {
+    content: "";
+    @apply ml-0.5 size-[0.44rem] flex-none -rotate-45 border-r-[1.6px] border-b-[1.6px];
+  }
+
+  .chat-fold[aria-expanded="true"]::after {
+    @apply rotate-45;
+  }
+
+  .chat-pre {
+    @apply mb-2.5 overflow-x-auto rounded-[0.95rem] bg-(--kit-card) px-3.5 py-3 font-mono text-[0.8rem] leading-[1.6] whitespace-pre;
+    overscroll-behavior-x: contain;
+  }
+
+  .chat-command::before {
+    content: "$ ";
+    color: var(--kit-soft);
+  }
+
+  .chat-line {
+    @apply block min-h-lh w-max min-w-full;
+  }
+
+  .chat-head {
+    color: var(--kit-soft);
+  }
+
+  .chat-add {
+    color: var(--chat-add);
+  }
+
+  .chat-cut {
+    color: var(--chat-cut);
+  }
+
+  .chat-now {
+    @apply flex flex-wrap items-center gap-x-3;
+  }
+
+  .chat-now-line {
+    @apply flex min-h-11 min-w-0 items-center gap-2 text-[0.89rem] wrap-anywhere text-(--kit-soft);
+  }
+
+  .chat-now-text {
+    @apply min-w-0 font-medium text-(--kit-ink);
+  }
+
+  .chat-jump {
+    @apply pointer-events-none sticky z-10 h-0;
+    bottom: calc(var(--foot, 0rem) + 1.5rem);
+
+    & button {
+      @apply pointer-events-auto absolute bottom-0 left-1/2 grid size-11 min-h-[44px] min-w-[44px] -translate-x-1/2 cursor-pointer place-items-center rounded-full text-(--kit-ink);
+    }
+
+    .k-material & button {
+      background: var(--kit-card);
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+    }
+  }
+
+  .chat-more {
+    @apply pointer-events-auto grid size-[44px] flex-none cursor-pointer place-items-center rounded-full text-(--kit-ink) low:col-start-3 low:justify-self-end;
+  }
+
+  /* Large text leaves the name its room between two smaller buttons. */
+  .kit-bar-in:has(> .chat-more) {
+    @container kit-pane (width < 18rem) {
+      @apply gap-2;
+
+      & .kit-push-back {
+        @apply size-[44px] min-h-[44px] min-w-[44px];
+      }
+    }
+  }
+
+  .kit-bar-state:has(+ .chat-more) {
+    @apply low:mr-14;
+  }
+}
+
+:root {
+  --chat-mine: light-dark(#e0ebfb, #1b3657);
+  --chat-add: light-dark(#11734f, #7ce3b6);
+  --chat-cut: light-dark(#b0403f, #ff9e9e);
+}
