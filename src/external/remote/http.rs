@@ -48,6 +48,8 @@ pub(super) fn router(app: App) -> Router {
         .route("/api/session", get(visits::api::session))
         .route("/api/activity", post(visits::api::activity))
         .route("/api/safety", get(visits::api::safety))
+        .route("/api/chat", post(visits::chat::select))
+        .route("/api/chat/earlier", post(visits::chat::earlier))
         .route("/api/stream", get(stream::open))
         .route("/auth", post(authenticate))
         .route("/signout", post(sign_out))

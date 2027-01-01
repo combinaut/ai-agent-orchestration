@@ -3,6 +3,7 @@ use super::DeviceId;
 /// What the log can hold. No variant carries free text.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Event {
+    Watch(DeviceId, u64, u64, super::chat::Action),
     Started,
     Stopped,
     CodeMade,
@@ -18,6 +19,12 @@ pub(crate) enum Event {
 impl Event {
     pub(crate) fn name(self) -> &'static str {
         match self {
+            Self::Watch(_, _, _, action) => match action {
+                super::chat::Action::Open => "watch",
+                super::chat::Action::End => "watch ended",
+                super::chat::Action::Handover => "watch handover",
+                super::chat::Action::Denied => "watch denied",
+            },
             Self::Started => "started",
             Self::Stopped => "stopped",
             Self::CodeMade => "code made",
@@ -34,6 +41,7 @@ impl Event {
     pub(crate) fn device(self) -> Option<DeviceId> {
         match self {
             Self::Started | Self::Stopped | Self::CodeMade | Self::PairingFailed => None,
+            Self::Watch(id, ..) => Some(id),
             Self::Paired(id) | Self::SignedIn(id) | Self::SignedOut(id) | Self::LockedOut(id) => {
                 Some(id)
             }

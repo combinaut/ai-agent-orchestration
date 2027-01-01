@@ -1,3 +1,4 @@
+mod chat;
 mod guards;
 mod live;
 
@@ -108,6 +109,15 @@ fn open_stream(addr: SocketAddr, cookie: &str) -> Client {
         format!("GET /api/stream HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\n\r\n");
     stream.write_all(req.as_bytes()).unwrap();
     stream
+}
+
+fn read_frame(stream: &mut Client, event: &str) -> String {
+    let prefix = format!("event: {event}\ndata: ");
+    read_while(stream, |data| {
+        !data
+            .split_once(&prefix)
+            .is_some_and(|(_, body)| body.contains("\n\n"))
+    })
 }
 
 fn read_until(stream: &mut Client, needle: &str) -> String {

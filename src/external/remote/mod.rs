@@ -1,5 +1,6 @@
 pub(crate) mod agents;
 mod auth;
+mod chat;
 mod clock;
 mod commands;
 mod devices;

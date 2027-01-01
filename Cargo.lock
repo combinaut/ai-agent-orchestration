@@ -2144,6 +2144,7 @@ dependencies = [
  "unicode-width",
  "uuid",
  "vt100",
+ "vte",
  "walkdir",
  "webauthn-rs",
  "webauthn-rs-proto",

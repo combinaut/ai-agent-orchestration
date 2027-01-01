@@ -155,7 +155,7 @@ impl Auth {
     }
 
     /// Returns 503 when the event cannot be recorded.
-    fn write(&self, event: Event) -> Result<(), StatusCode> {
+    pub(super) fn write(&self, event: Event) -> Result<(), StatusCode> {
         let written = self.log.write(event);
         written.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
     }

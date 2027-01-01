@@ -25,6 +25,7 @@ pub(crate) struct Collector<'a> {
     paths: &'a Paths,
     socket: PathBuf,
     questions: questions::remote::Context,
+    pub(super) chat: Option<super::chat::Hub>,
 }
 
 impl<'a> Collector<'a> {
@@ -35,6 +36,7 @@ impl<'a> Collector<'a> {
             paths,
             socket,
             questions,
+            chat: None,
         }
     }
 
@@ -44,6 +46,7 @@ impl<'a> Collector<'a> {
             paths,
             socket,
             questions: questions::remote::Context::default(),
+            chat: None,
         }
     }
 
@@ -70,6 +73,9 @@ impl<'a> Collector<'a> {
         let asking = signals::asking(&signals_dir);
         let (snap, names) = project(&data, &groups, &models, &asking, now_utc, degraded);
         live.resolve(names);
+        if let Some(hub) = &self.chat {
+            hub.update(self.paths, &data, &snap);
+        }
         Ok((snap, live))
     }
 }
