@@ -1,4 +1,5 @@
-use crate::external::remote::{clock, devices::Error, folder::Folder, http::App};
+use super::{App, Error, Folder, clock};
+use crate::external::remote::devices::Listed;
 use crate::{
     domain::remote::{Code, DeviceName},
     tui::remote::{Problem, Ui, pair},
@@ -115,10 +116,12 @@ pub(super) fn run(ui: &mut Ui, app: &App, folder: &Folder) -> io::Result<()> {
     let mut current: Option<Pair> = None;
     let mut paired = None;
     loop {
-        let count = device_count(app, folder)?;
         if current.is_some() && app.progress().signed() {
             paired = current.take().map(|p| p.name);
         }
+        let devices = devices(app, folder)?;
+        let count = devices.len();
+        paired = still_paired(paired, devices.iter().map(|d| &d.name));
         if count == 0 && current.is_none() {
             current = issue(ui, app, false)?;
         }
@@ -161,8 +164,25 @@ fn action(
     Ok(())
 }
 
-fn device_count(app: &App, folder: &Folder) -> io::Result<usize> {
-    app.auth.devices().map(|d| d.len()).map_err(|_| {
+fn still_paired<'a>(
+    paired: Option<DeviceName>,
+    mut names: impl Iterator<Item = &'a DeviceName>,
+) -> Option<DeviceName> {
+    paired.filter(|phone| names.any(|name| phone.same(name)))
+}
+
+#[test]
+fn locking_out_the_last_paired_phone_clears_its_confirmation() {
+    let first = "Phone 1".parse().unwrap();
+    let last: DeviceName = "Phone 2".parse().unwrap();
+    let paired = still_paired(Some(last.clone()), [&first, &last].into_iter());
+    assert!(paired.is_some());
+    let paired = still_paired(paired, std::iter::once(&first));
+    assert!(paired.is_none());
+}
+
+fn devices(app: &App, folder: &Folder) -> io::Result<Vec<Listed>> {
+    app.auth.devices().map_err(|_| {
         io::Error::other(Problem::Damaged(&folder.path("devices.json").to_string_lossy()).text())
     })
 }

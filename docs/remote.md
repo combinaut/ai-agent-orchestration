@@ -30,5 +30,6 @@ If the phone never appears, open Tailscale on it and switch it on.
 Use **n** for a new code. Each code lasts five minutes.
 Changing codes keeps the five-try limit until its own five-minute window ends.
 To remove a lost phone, check its name with `orch remote devices` and run
-`orch remote lock-out iPhone` with that name. This blocks sign-in with every synced copy.
+`orch remote lock-out "Phone 1"`, replacing `Phone 1` with that name.
+This blocks sign-in with every synced copy.
 The passkey stays on the devices.

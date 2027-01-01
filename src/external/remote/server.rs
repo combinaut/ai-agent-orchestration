@@ -37,8 +37,6 @@ pub(super) async fn bind(port: u16) -> io::Result<TcpListener> {
 
 pub(crate) struct Options {
     pub(crate) port: u16,
-    /// Host name and login of Tailscale Serve. Without them the server is for localhost.
-    pub(crate) serve: Option<(String, String)>,
     /// The device to make a pairing code for.
     pub(crate) add: Option<DeviceName>,
     pub(crate) state: PathBuf,
@@ -66,7 +64,7 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     };
     let mut stop = stop::requests()?;
     let listener = bind(options.port).await?;
-    let site = Site::new(listener.local_addr()?.port(), options.serve)?;
+    let site = Site::new(listener.local_addr()?.port(), None)?;
     let (webauthn, host) = webauthn(&site.origin)?;
     let devices = DeviceFile::new(folder.clone(), host);
     let log = Arc::new(Log::new(folder.clone(), MAX_PAGES));

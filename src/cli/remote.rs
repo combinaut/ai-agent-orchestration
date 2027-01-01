@@ -68,7 +68,6 @@ impl Options {
         }
         let options = remote::Options {
             port: self.port,
-            serve: None,
             add: self.add,
             state,
         };
