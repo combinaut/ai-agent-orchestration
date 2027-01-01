@@ -1,11 +1,11 @@
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
 enum Stage {
     #[default]
     Waiting,
     Registered,
     Signed,
 }
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
 pub(in crate::external::remote) struct Progress {
     pub(in crate::external::remote) page: bool,
     pub(in crate::external::remote) wrong: bool,

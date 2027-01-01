@@ -189,3 +189,6 @@ fn guide_names_the_mac_for_https() {
     g.key(b'q');
     assert_eq!(g.end(), Some(0));
 }
+
+#[path = "background.rs"]
+mod background;

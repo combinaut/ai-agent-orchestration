@@ -5,7 +5,7 @@ use crate::external::remote::tailscale::control::{
 };
 use std::time::{Duration, Instant};
 
-pub(super) fn identity(site: &Site) -> io::Result<()> {
+pub(in crate::external::remote) fn identity(site: &Site) -> io::Result<()> {
     let Status::Ready(id) = status()? else {
         return Err(io::Error::other(
             "Sign in to Tailscale on this Mac and run orch remote again.",

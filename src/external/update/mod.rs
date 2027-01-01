@@ -172,6 +172,8 @@ fn complete(
     progress: impl Fn(&str),
 ) -> io::Result<Option<(Release, PathBuf)>> {
     finish_refresh(&binary, &release.tag_name, progress)?;
+    #[cfg(feature = "remote")]
+    progress::restart_remote(&binary)?;
     if pending.exists() {
         fs::remove_file(pending)?;
     }

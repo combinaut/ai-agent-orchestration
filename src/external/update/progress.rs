@@ -181,3 +181,19 @@ fn popup_shows_latest_download_once() {
         "Getting release...\nDownloading orch  42%\nRefreshing..."
     );
 }
+#[cfg(feature = "remote")]
+pub(super) fn restart_remote(binary: &Path) -> io::Result<()> {
+    let state = super::Paths::from_env()
+        .map_err(io::Error::other)?
+        .orch
+        .state("remote");
+    if state.join("background.json").try_exists()? {
+        let command = Exec::cmd(binary).args(["remote", "restart-background"]);
+        super::run(
+            command,
+            90,
+            "Restarting the phone app (requires a remote build)",
+        )?;
+    }
+    Ok(())
+}

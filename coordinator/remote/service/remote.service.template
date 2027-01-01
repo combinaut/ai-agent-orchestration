@@ -1,0 +1,15 @@
+# Managed by orch remote
+[Unit]
+Description=Orch private phone app
+
+[Service]
+ExecStart="@EXE@" remote background
+Environment="PATH=@PATH@" "ORCH_HOME=@ROOT@"
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=20
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=default.target

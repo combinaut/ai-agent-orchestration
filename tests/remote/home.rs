@@ -52,6 +52,8 @@ impl Home {
             .args(args)
             .env_clear()
             .env("HOME", self.0.path())
+            .env("ORCH_WATCHERS_SERVICE", "0")
+            .env("HERDR_SOCKET_PATH", self.state("fake.sock"))
             .env("PATH", self.state(""))
     }
 
