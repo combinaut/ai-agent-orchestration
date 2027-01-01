@@ -151,7 +151,9 @@ export const underInset = (page: Page, inset: number) =>
         const text = document.createRange();
         text.selectNodeContents(part);
 
-        return part.checkVisibility() && text.getBoundingClientRect().left < edge;
+        const isShown = part.checkVisibility() && !part.closest("[inert]");
+
+        return isShown && text.getBoundingClientRect().left < edge;
       })
       .map((part) => part.textContent.trim());
   }, inset);

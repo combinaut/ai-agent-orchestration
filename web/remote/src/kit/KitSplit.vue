@@ -6,9 +6,9 @@ const wide = useWide();
 </script>
 
 <template>
-  <div class="kit-split grid h-full min-[700px]:grid-cols-[minmax(280px,390px)_minmax(0,1fr)]">
+  <div class="kit-split grid h-full wide:grid-cols-[minmax(280px,390px)_minmax(0,1fr)]">
     <div
-      class="kit-split-left relative flex min-h-0 min-w-0 flex-col overflow-hidden min-[700px]:no-safe-areas-right"
+      class="kit-split-left relative flex min-h-0 min-w-0 flex-col overflow-hidden wide:no-safe-areas-right"
     >
       <main
         tabindex="-1"

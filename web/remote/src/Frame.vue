@@ -23,6 +23,7 @@ import type { Places } from "#app/kit/places.ts";
 import { isStale as isAgentsStale } from "#app/kit/source.ts";
 import { useLeaving } from "#app/kit/useLeaving.ts";
 import { useSelection } from "#app/kit/useSelection.ts";
+import { useTurn } from "#app/kit/useTurn.ts";
 import { useWide } from "#app/kit/useWide.ts";
 import type { Live } from "#app/live/Live.ts";
 import LivePause from "#app/live/LivePause.vue";
@@ -87,6 +88,7 @@ const LABELS: Record<View, string> = {
 
 const active = ref<View>(tabHere());
 const wide = useWide();
+useTurn();
 const screen = useTemplateRef<InstanceType<typeof KitScreen>>("screen");
 const push = useTemplateRef<InstanceType<typeof KitPush>>("push");
 const places: Places = new Map();
@@ -216,6 +218,7 @@ const sheetTitle = computed(() => {
 
 /** The To do item in the sheet, or beside the list. */
 const openTodo = computed(() => (wide.value ? todoPick.pickedOrFirst.value : shownTodo.value));
+const isReading = computed(() => active.value === "todo" && Boolean(openTodo.value?.text));
 const openTodoBand = computed(() => openTodo.value && bandFor(openTodo.value, agents.value));
 const openTodoPr = computed(
   () => openTodo.value && prFor(openTodo.value, prs.value, live.shown.prs.value !== undefined),
@@ -318,7 +321,7 @@ async function pickTab(next: View) {
 
 <template>
   <div class="relative h-full overflow-clip" @click.capture="tap">
-    <kit-sheet :opened="sheetOpened" :title="sheetTitle" @close="closeDetail">
+    <kit-sheet :opened="sheetOpened" :title="sheetTitle" :reading="isReading" @close="closeDetail">
       <template v-if="active === 'todo' && shownTodo" #above>
         <todo-from :item="shownTodo" :band="openTodoBand" :stale="todoStale" />
       </template>
@@ -484,6 +487,7 @@ async function pickTab(next: View) {
                 todoEmptyTitle(todo, pause !== undefined) ??
                 'Select an item'
               "
+              :reading="isReading"
             >
               <template v-if="openTodo" #above>
                 <todo-from :item="openTodo" :band="openTodoBand" :stale="todoStale" />

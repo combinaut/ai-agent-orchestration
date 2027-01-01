@@ -13,6 +13,8 @@ const button = (page: Page, name: string | RegExp) => page.getByRole("button", {
 const scripted = (page: Page, name: string | RegExp) =>
   button(page, name).evaluate((part: HTMLElement) => part.click());
 
+const listOf = (tab: string) => (MORE_SCREENS.has(tab) ? ".kit-push" : ".kit-screen");
+
 async function openTab(page: Page, tab: string) {
   if (MORE_SCREENS.has(tab) && (await page.locator("nav button").count()) === 4) {
     await page.locator("nav button").last().click();
@@ -116,9 +118,7 @@ async function readToTheEnd(page: Page, { width, height, size }: (typeof READERS
   const card = page.locator(".todo-card");
   await card.locator("button").tap();
   assert.ok(!(await card.innerText()).includes(LONG_TEXT), "the list keeps the short title");
-  const text = page
-    .locator(width < 700 ? "[role=dialog]:not([inert])" : ".kit-detail")
-    .getByText(LONG_TEXT, { exact: true });
+  const text = page.locator("[role=dialog]:not([inert])").getByText(LONG_TEXT, { exact: true });
   await text.waitFor();
   await settled(page);
   const isReached = await text.evaluate((part) => {
@@ -153,8 +153,10 @@ async function readLongDetails(page: Page) {
 
 async function findsNoCut(page: Page, tab: string) {
   await openTab(page, tab);
-  const list = MORE_SCREENS.has(tab) ? ".kit-push" : ".kit-screen";
-  await page.locator(`${list} .kit-row button`).last().click();
+  await page
+    .locator(`${listOf(tab)} .kit-row button`)
+    .last()
+    .click();
 
   if (PUSH_SCREENS.has(tab)) {
     const push = page.locator(".kit-push");
@@ -209,7 +211,6 @@ async function openWithoutMotion(page: Page) {
 async function visitWithNotch(page: Page) {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.getByText("snoozed on Mac").waitFor();
-  await page.locator(".kit-push").waitFor({ state: "detached" });
   await page.locator(".safe-areas").evaluateAll((parts) => {
     for (const part of parts) {
       if (part instanceof HTMLElement) {
@@ -223,7 +224,10 @@ async function visitWithNotch(page: Page) {
     // oxlint-disable-next-line no-await-in-loop
     await openTab(page, tab);
     // oxlint-disable-next-line no-await-in-loop
-    await page.locator(".kit-row").first().waitFor();
+    await page
+      .locator(`${listOf(tab)} .kit-row`)
+      .first()
+      .waitFor();
     // oxlint-disable-next-line no-await-in-loop
     assert.deepEqual(await underInset(page, 44), [], tab);
   }

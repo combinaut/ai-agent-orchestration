@@ -40,7 +40,7 @@
   }
 
   .todo-title {
-    @apply mt-[0.55rem] block text-[1.3rem] leading-[1.24] font-[650] tracking-[-0.016em] text-pretty;
+    @apply mt-[0.55rem] block text-[1.3rem] leading-[1.24] font-[650] tracking-[-0.016em] text-pretty low:line-clamp-3;
   }
 
   .todo-choices {
@@ -48,7 +48,7 @@
   }
 
   .todo-gates {
-    @apply mt-[0.7rem] grid gap-[0.35rem] text-[0.95rem];
+    @apply mt-[0.7rem] grid gap-[0.35rem] text-[0.95rem] low:flex low:flex-wrap low:gap-x-4;
 
     li {
       @apply flex items-center gap-[0.55rem];
