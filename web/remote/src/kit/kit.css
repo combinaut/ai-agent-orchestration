@@ -918,6 +918,10 @@ button:not(.kit-tab-on) .kit-tab-full {
     --foot: calc(var(--tabs-bottom) + min(2.8rem, 56px));
   }
 
+  .k-material .kit-screen-tab .k-list {
+    margin-block: 0.75rem 1.25rem;
+  }
+
   .k-material .kit-tabs button {
     padding-top: 0.5em;
   }

@@ -208,6 +208,11 @@ interface Check {
 const CHECKS: Check[] = [
   { name: "sideways all parts are centred and clear of the camera", visit: visitColumn },
   { name: "sideways the first entry and the start of the next are visible", visit: seeTwoEntries },
+  {
+    name: "sideways the start of the next entry is visible below a long title",
+    mode: "long",
+    visit: seeTwoEntries,
+  },
   { name: "sideways a card shows three lines of a long title", mode: "long", visit: countLines },
   {
     name: "a turned phone keeps the tab and the place in its list",
