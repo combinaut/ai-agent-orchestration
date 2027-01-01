@@ -119,6 +119,11 @@
       @apply pointer-events-auto absolute bottom-0 left-1/2 grid size-11 min-h-[44px] min-w-[44px] -translate-x-1/2 cursor-pointer place-items-center rounded-full text-(--kit-ink);
     }
 
+    & .chat-old {
+      @apply absolute bottom-0 left-1/2 ml-8 flex h-11 items-center rounded-full px-3 text-[0.89rem] whitespace-nowrap text-(--kit-soft);
+      background: var(--kit-card);
+    }
+
     .k-material & button {
       background: var(--kit-card);
       box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);

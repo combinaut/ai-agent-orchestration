@@ -64,7 +64,7 @@ test("only an event of this lease, epoch and agent counts", () => {
   assert.equal(chat.talk.value, undefined);
 });
 
-test("another agent starts empty, a return to the same one keeps its words", () => {
+test("another agent starts empty, a return to the same one keeps its words", async () => {
   const { chat, sent, send } = open();
   chat.lease("lease-1");
   chat.watch("work-1");
@@ -77,7 +77,8 @@ test("another agent starts empty, a return to the same one keeps its words", () 
   assert.equal(ids(chat), "a");
   chat.watch("work-2");
   assert.equal(ids(chat), undefined);
-  assert.deepEqual(sent.at(-1)?.[1], { lease: "lease-1", epoch: 4, agent: "work-2" });
+  await wait(1_100);
+  assert.deepEqual(sent.at(-1)?.[1], { lease: "lease-1", epoch: 3, agent: "work-2" });
 });
 
 test("a refused agent is asked for again and then offers a try", async () => {
@@ -106,7 +107,7 @@ test("a session that is over locks the page", async () => {
 test("earlier steps come once per call and a refusal leaves the button", async () => {
   const { chat, sent, send } = open([
     204,
-    429,
+    503,
     eventOf(pageOf([item("x"), item("a")], { before: null })),
   ]);
   chat.lease("lease-1");
@@ -150,4 +151,165 @@ test("clearing leaves nothing and asks for nothing", () => {
   assert.equal(chat.talk.value, undefined);
   assert.equal(chat.status.value, "");
   assert.equal(sent.length, 1);
+});
+
+const isOver = (chat: Chat) => chat.trouble.value?.isOver;
+
+const watching = (answers?: (number | ChatEvent)[]) => {
+  const all = open(answers);
+  all.chat.lease("lease-1");
+  all.chat.watch("work-1");
+
+  return all;
+};
+
+test("two fast taps ask for the second agent one second later, once", async () => {
+  const { chat, sent, send } = watching();
+  chat.watch("work-2");
+  chat.watch("work-3");
+  send(eventOf(page("a")));
+  assert.equal(chat.talk.value, undefined);
+  assert.equal(sent.length, 1);
+
+  await wait(1_100);
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[1]?.[1], { lease: "lease-1", epoch: 2, agent: "work-3" });
+  send(eventOf(page("b"), { epoch: 2, agent: "work-3" }));
+  assert.equal(ids(chat), "b");
+});
+
+test("a new lease is asked at once from epoch 1", () => {
+  const { chat, sent } = watching();
+  chat.unlease();
+  chat.lease("lease-2");
+  assert.deepEqual(sent.at(-1)?.[1], { lease: "lease-2", epoch: 1, agent: "work-1" });
+});
+
+test("a short change of streams keeps the live words, a longer one marks them as old", async () => {
+  const { chat, send } = watching();
+  send(eventOf(page("a")));
+  chat.unlease();
+  assert.equal(chat.isNow.value, true);
+  chat.lease("lease-2");
+  send(eventOf(page("a", "b"), { lease: "lease-2" }));
+  await wait(2_000);
+  assert.equal(chat.isNow.value, true);
+
+  chat.unlease();
+  await wait(1_000);
+  assert.equal(chat.isNow.value, false);
+  assert.equal(chat.isOld.value, true);
+  assert.equal(ids(chat), "a b");
+
+  chat.lease("lease-3");
+  assert.equal(chat.isOld.value, true);
+  send(eventOf(page("b"), { lease: "lease-3" }));
+  assert.equal(chat.isNow.value, true);
+  assert.equal(chat.isOld.value, false);
+});
+
+test("nothing is now after a return from the background until a new page is there", async () => {
+  const { chat, send } = watching();
+  send(eventOf(page("a")));
+  chat.leave();
+  assert.equal(chat.isNow.value, false);
+  await wait(60_000);
+  assert.equal(chat.isOld.value, false);
+
+  chat.lease("lease-2");
+  assert.equal(chat.isNow.value, false);
+  await wait(1_000);
+  assert.equal(chat.isOld.value, true);
+  send(eventOf(page("b"), { lease: "lease-2" }));
+  assert.equal(chat.isNow.value, true);
+});
+
+test("a page that never comes is asked for again and then offers a try", async () => {
+  const { chat, sent } = watching();
+  await wait(7_900);
+  assert.equal(isOver(chat), undefined);
+  await wait(200);
+  assert.equal(isOver(chat), false);
+  await wait(60_000);
+  assert.equal(sent.length, 4);
+  assert.equal(isOver(chat), true);
+});
+
+test("a damaged event marks the words as old and asks again, three times at most", async () => {
+  const { chat, sent, send } = watching();
+  send(eventOf(page("a")));
+  chat.receive("{");
+  chat.receive("{");
+  assert.equal(chat.isNow.value, false);
+  assert.equal(chat.isOld.value, true);
+  assert.equal(ids(chat), "a");
+  assert.match(chat.trouble.value?.text ?? "", /cannot be read/);
+  assert.equal(sent.length, 1);
+
+  for (const ms of [1_500, 3_000, 6_000]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await wait(ms);
+    chat.receive("{");
+  }
+
+  assert.equal(sent.length, 4);
+  assert.equal(chat.trouble.value?.isOver, true);
+  await wait(60_000);
+  chat.receive("{");
+  assert.equal(sent.length, 4);
+});
+
+test("a good page after a damaged one is live again", async () => {
+  const { chat, send } = watching();
+  chat.receive("{");
+  await wait(1_500);
+  send(eventOf(page("a"), { epoch: 2 }));
+  assert.equal(chat.trouble.value, undefined);
+  assert.equal(chat.isNow.value, true);
+  await wait(60_000);
+  assert.equal(chat.isNow.value, true);
+});
+
+test("a damaged event of a closed conversation changes nothing", () => {
+  const { chat, sent } = watching();
+  chat.rest();
+  chat.receive("{");
+  assert.equal(chat.trouble.value, undefined);
+  assert.equal(sent.length, 2);
+});
+
+test("earlier steps wait for a busy Mac, two times at most", async () => {
+  const older = eventOf(pageOf([item("x")], { before: "p9" }));
+  const { chat, sent, send } = watching([204, 429, older, 429, 429, 429]);
+  send(eventOf(page("a")));
+  void chat.loadEarlier();
+  await wait(0);
+  assert.equal(chat.earlier.value, "loading");
+  await wait(1_100);
+  assert.equal(ids(chat), "x a");
+
+  void chat.loadEarlier();
+  await wait(10_000);
+  assert.equal(sent.length, 6);
+  assert.equal(chat.earlier.value, "failed");
+});
+
+test("earlier steps that a new stream overtook are dropped", async () => {
+  const { chat, sent, send } = watching([204, 429]);
+  send(eventOf(page("a")));
+  void chat.loadEarlier();
+  await wait(0);
+  chat.lease("lease-2");
+  await wait(5_000);
+  assert.equal(sent.length, 3);
+  assert.equal(ids(chat), "a");
+  assert.equal(chat.earlier.value, "idle");
+});
+
+test("a page that is here outlives a lost answer", async () => {
+  const { chat, send } = watching([503]);
+  send(eventOf(page("a")));
+  await wait(60_000);
+  assert.equal(chat.trouble.value, undefined);
+  assert.equal(chat.isNow.value, true);
 });

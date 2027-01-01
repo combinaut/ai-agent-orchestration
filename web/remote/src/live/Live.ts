@@ -95,6 +95,7 @@ export class Live {
   /** The page is out of view. */
   pause() {
     this.close();
+    this.chat.leave();
     this.say(CONNECTING);
 
     for (const screen of SCREENS) {

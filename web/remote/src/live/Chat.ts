@@ -1,10 +1,17 @@
 import { type Talk, withEarlier, withLatest } from "#app/chat/talk.ts";
+import { Late } from "#app/live/Late.ts";
+import { UNREADABLE } from "#app/live/pause.ts";
 import { readChat } from "#app/live/readChat.ts";
+import type { ChatEarlier } from "#app/types/ChatEarlier.ts";
 import type { ChatEvent } from "#app/types/ChatEvent.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
-import { ref, shallowRef } from "vue";
+import { computed, ref, shallowRef } from "vue";
 
 const RETRY_AFTER_MS = [1_500, 3_000, 6_000];
+/** The Mac takes one choice and one earlier page per second. */
+const PACE_MS = 1_050;
+const PAGE_LIMIT_MS = 8_000;
+const EARLIER_RETRIES = 2;
 const BUSY = "The Mac is busy.";
 const UNAVAILABLE = "The Mac cannot show this conversation.";
 
@@ -33,15 +40,30 @@ export class Chat {
   readonly isLive = ref(false);
   readonly trouble = ref<Trouble>();
   readonly earlier = ref<"idle" | "loading" | "failed">("idle");
-  readonly updatedUtc = ref<number>();
+  /** The words of the newest page hold for a moment while the stream changes. */
+  readonly isNow = computed(
+    () => this.isLive.value || (this.wasLive.value && !this.late.isOn.value),
+  );
+  /** The kept words wait for a new page long enough to be worth a word. */
+  readonly isOld = computed(
+    () =>
+      this.talk.value !== undefined &&
+      !this.isLive.value &&
+      (this.late.isOn.value || this.trouble.value !== undefined),
+  );
   place: Place = { isFollowing: true };
   private readonly hooks: Hooks;
+  private readonly wasLive = ref(false);
+  private readonly late = new Late();
   private newest?: ChatPage;
   /** The agent of the kept conversation. */
   private agent?: string;
   private isWatching = false;
   private leaseId?: string;
   private epoch = 0;
+  private askedAt = -Infinity;
+  /** A choice is on its way, and its first page is not here yet. */
+  private isAsking = false;
   private retries = 0;
   private timer?: ReturnType<typeof setTimeout>;
 
@@ -64,6 +86,7 @@ export class Chat {
     if (this.isWatching) {
       this.isWatching = false;
       this.stop();
+      this.endNow();
       void this.ask();
     }
   }
@@ -73,6 +96,7 @@ export class Chat {
     this.stop();
     this.leaseId = id;
     this.epoch = 0;
+    this.askedAt = -Infinity;
 
     if (this.isWatching) {
       this.again();
@@ -85,8 +109,14 @@ export class Chat {
     this.stop();
   }
 
-  clear() {
+  /** The page is out of view. */
+  leave() {
     this.unlease();
+    this.endNow();
+  }
+
+  clear() {
+    this.leave();
     this.isWatching = false;
     this.forget();
   }
@@ -100,18 +130,31 @@ export class Chat {
   receive(text: string) {
     const event = readChat(text);
 
-    if (!event || !this.isOurs(event)) {
-      return;
+    if (!event) {
+      this.damaged();
+    } else if (this.isOurs(event)) {
+      this.show(event);
     }
+  }
 
+  private show(event: ChatEvent) {
     clearTimeout(this.timer);
+    this.isAsking = false;
     this.retries = 0;
     this.trouble.value = undefined;
     this.newest = event.page;
     this.talk.value = withLatest(this.talk.value, event.page, !this.place.isFollowing);
     this.status.value = event.page.status;
-    this.updatedUtc.value = Math.floor(Date.now() / 1_000);
     this.isLive.value = true;
+    this.wasLive.value = true;
+    this.late.end();
+  }
+
+  /** Further damage while a retry waits changes nothing. */
+  private damaged() {
+    if (this.isWatching && (this.isLive.value || this.isAsking)) {
+      this.fail(UNREADABLE);
+    }
   }
 
   goToNow() {
@@ -131,12 +174,27 @@ export class Chat {
     }
 
     this.earlier.value = "loading";
-    const response = await this.post("/api/chat/earlier", { lease, epoch, before: talk.before });
+    const response = await this.askEarlier({ lease, epoch, before: talk.before });
     const event = response?.ok ? readChat(await response.text()) : undefined;
 
     if (this.isAsked(lease, epoch)) {
       this.addEarlier(talk.before, event);
     }
+  }
+
+  private async askEarlier(
+    body: ChatEarlier,
+    retries = EARLIER_RETRIES,
+  ): Promise<Response | undefined> {
+    const response = await this.post("/api/chat/earlier", body);
+
+    if (response?.status !== 429 || retries === 0) {
+      return response;
+    }
+
+    await new Promise((done) => setTimeout(done, PACE_MS));
+
+    return this.isAsked(body.lease, body.epoch) ? this.askEarlier(body, retries - 1) : undefined;
   }
 
   private addEarlier(before: string, event?: ChatEvent) {
@@ -160,6 +218,7 @@ export class Chat {
     return this.isWatching && this.isAsked(lease, epoch) && agent === this.agent;
   }
 
+  /** Tells the Mac which agent the phone watches now, or that it watches none. */
   private async ask() {
     this.stop();
 
@@ -167,24 +226,44 @@ export class Chat {
       return;
     }
 
-    this.epoch += 1;
-    const { leaseId: lease, epoch } = this;
-    const agent = (this.isWatching && this.agent) || null;
-    const response = await this.post("/api/chat", { lease, epoch, agent });
-
-    if (agent && this.isAsked(lease, epoch)) {
-      this.answered(response?.status);
-    }
-  }
-
-  private answered(status?: number) {
-    if (status === 204) {
+    if (!this.isWatching || !this.agent) {
+      await this.choose(this.leaseId, null);
       return;
     }
 
+    const early = this.askedAt + PACE_MS - performance.now();
+
+    if (early > 0) {
+      this.timer = setTimeout(() => void this.ask(), early);
+    } else {
+      this.awaitPage();
+      await this.choose(this.leaseId, this.agent);
+    }
+  }
+
+  private async choose(lease: string, agent: string | null) {
+    this.epoch += 1;
+    const { epoch } = this;
+    const response = await this.post("/api/chat", { lease, epoch, agent });
+
+    // A page that is here proves the choice.
+    if (this.isAsking && response?.status !== 204 && this.isAsked(lease, epoch)) {
+      this.fail(response?.status === 429 ? BUSY : UNAVAILABLE);
+    }
+  }
+
+  private awaitPage() {
+    this.askedAt = performance.now();
+    this.isAsking = true;
+    this.timer = setTimeout(() => this.fail(UNAVAILABLE), PAGE_LIMIT_MS);
+  }
+
+  /** Names the trouble and asks again, until the last retry. */
+  private fail(text: string) {
+    this.stop();
     const after = RETRY_AFTER_MS[this.retries];
-    const text = status === 429 ? BUSY : UNAVAILABLE;
     this.trouble.value = { text, isOver: after === undefined };
+    this.wasLive.value = false;
 
     if (after !== undefined) {
       this.retries += 1;
@@ -204,17 +283,27 @@ export class Chat {
 
   private stop() {
     clearTimeout(this.timer);
+    this.isAsking = false;
     this.isLive.value = false;
     this.earlier.value = "idle";
+
+    if (this.isWatching) {
+      this.late.wait();
+    }
+  }
+
+  private endNow() {
+    this.wasLive.value = false;
+    this.late.end();
   }
 
   private forget() {
+    this.endNow();
     this.agent = undefined;
     this.newest = undefined;
     this.talk.value = undefined;
     this.status.value = "";
     this.trouble.value = undefined;
-    this.updatedUtc.value = undefined;
     this.place = { isFollowing: true };
   }
 }

@@ -8,13 +8,20 @@ import type { AgentRow } from "#app/types/AgentRow.ts";
 import { computed } from "vue";
 
 /** What the agent does now, or why the page cannot tell. */
-const { chat, row, pause } = defineProps<{ chat: Chat; row: AgentRow; pause?: Pause }>();
+const { chat, row, gone, pause } = defineProps<{
+  chat: Chat;
+  row: AgentRow;
+  gone?: string;
+  pause?: Pause;
+}>();
 
-const isNow = computed(() => chat.isLive.value && !pause);
+const isNow = computed(() => chat.isNow.value && !pause && !gone);
 const state = computed(() => stateOf(row.state));
 const why = computed(() => {
-  if (pause) {
-    return pause.text;
+  const known = gone ?? pause?.text;
+
+  if (known) {
+    return known;
   }
 
   return chat.trouble.value?.text ?? (chat.talk.value ? "Connecting…" : "Opening…");
@@ -32,7 +39,7 @@ const why = computed(() => {
       <span v-else>{{ why }}</span>
     </p>
     <button
-      v-if="chat.trouble.value?.isOver && !pause"
+      v-if="chat.trouble.value?.isOver && !pause && !gone"
       type="button"
       class="kit-link min-h-11 min-w-11"
       @click="chat.again()"

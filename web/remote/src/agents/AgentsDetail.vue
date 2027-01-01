@@ -10,14 +10,16 @@ import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import { computed } from "vue";
 
-const { list, item, paused } = defineProps<{
+const { list, item, gone, paused } = defineProps<{
   list: AgentsSnapshot;
   item?: AgentRow;
+  /** Why the item is no longer in the list. */
+  gone?: string;
   paused?: boolean;
 }>();
 
-const stale = computed(() => paused || isStale(list));
-const updated = computed(() => updatedOf(list));
+const stale = computed(() => paused || gone !== undefined || isStale(list));
+const updated = computed(() => (gone ? undefined : updatedOf(list)));
 const state = computed(() => (item ? stateOf(item.state) : undefined));
 const task = computed(() => (item ? taskOf(item) : undefined));
 </script>
@@ -27,6 +29,7 @@ const task = computed(() => (item ? taskOf(item) : undefined));
   <p v-if="list.order_degraded" class="kit-note" role="status">
     Sidebar order unavailable; showing default colours.
   </p>
+  <p v-if="gone" class="kit-note" role="status">{{ gone }}</p>
   <div class="px-safe-4 pb-4">
     <p v-if="item" class="mt-1 flex items-center gap-2 wrap-anywhere">
       <span class="kit-dot" :class="`band-${bandOf(item)}`" aria-hidden="true" />

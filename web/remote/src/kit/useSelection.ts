@@ -1,20 +1,29 @@
-import { computed, ref, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 
-/** Keeps the picked item by its id and forgets it when the item is gone. */
-export function useSelection<Item extends { id: string }>(items: () => readonly Item[]) {
+/** Keeps the picked item by its id. An item that is gone is forgotten, or stays as it was last. */
+export function useSelection<Item extends { id: string }>(
+  items: () => readonly Item[],
+  { keepsGone = false } = {},
+) {
   const id = ref<string>();
-  const picked = computed(() => items().find((item) => item.id === id.value));
+  const last = shallowRef<Item>();
+  const found = computed(() => items().find((item) => item.id === id.value));
+  const picked = computed(() => found.value ?? last.value);
   const pickedOrFirst = computed(() => picked.value ?? items()[0]);
+  const isGone = computed(() => !found.value && last.value !== undefined);
 
-  watch(picked, (item) => {
-    if (!item) {
+  watch(found, (item) => {
+    if (item && keepsGone) {
+      last.value = item;
+    } else if (!item && !last.value) {
       id.value = undefined;
     }
   });
 
   function pick(next?: string) {
     id.value = next;
+    last.value = undefined;
   }
 
-  return { picked, pickedOrFirst, pick };
+  return { picked, pickedOrFirst, isGone, pick };
 }

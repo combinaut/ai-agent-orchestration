@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 const open = (wide: boolean, sendInitial = true) =>
   openFeed("agents", wide, sendInitial ? full : undefined);
 
-test("a wide page shows the first agent, keeps the picked one and falls back when it is gone", async () => {
+test("a wide page shows the first agent, keeps the picked one, also when it is gone", async () => {
   const page = await open(true);
   assert.equal(page.detail(), "Coordinator");
 
@@ -30,10 +30,14 @@ test("a wide page shows the first agent, keeps the picked one and falls back whe
     coordinator: null,
     groups: [{ band: 0, architect: meadow, workers: [] }],
   });
+  assert.equal(page.detail(), tide.name);
+  assert.equal(page.marked().length, 0);
+
+  await page.pick(0);
   assert.equal(page.detail(), meadow.name);
 });
 
-test("a narrow page pushes the picked agent as a full page and closes it when the agent is gone", async () => {
+test("a narrow page pushes the picked agent as a full page and keeps it when the agent is gone", async () => {
   const page = await open(false);
   assert.notEqual(page.push().attributes("inert"), undefined);
   assert.equal(page.marked().length, 0);
@@ -44,8 +48,9 @@ test("a narrow page pushes the picked agent as a full page and closes it when th
   assert.match(page.push().text(), /Agents.*tide.*Worker of Harbor.*gpt-5\.4/s);
 
   await page.send({ ...full, groups: [{ band: 3, architect: harbor, workers: [] }] });
-  assert.notEqual(page.push().attributes("inert"), undefined);
+  assert.equal(page.push().attributes("inert"), undefined);
 
+  await page.app.find(".kit-push-back").trigger("click");
   await page.send(full);
   assert.notEqual(page.push().attributes("inert"), undefined);
 });

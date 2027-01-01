@@ -14,11 +14,13 @@ import type { ChatKind } from "#app/types/ChatKind.ts";
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 
 /** The conversation of one agent, to watch only. */
-const { chat, row, opened, pause } = defineProps<{
+const { chat, row, opened, gone, pause } = defineProps<{
   chat: Chat;
   row: AgentRow;
   /** False while the page slides out. */
   opened: boolean;
+  /** Why the agent is no longer in the list. */
+  gone?: string;
   pause?: Pause;
   dataFrom?: number;
 }>();
@@ -44,6 +46,7 @@ const root = useTemplateRef<HTMLElement>("root");
 const openSteps = ref(new Set<string>());
 const talk = computed(() => chat.talk.value);
 const blocks = computed(() => blocksOf(talk.value?.items ?? []));
+const isOld = computed(() => gone !== undefined || chat.isOld.value);
 const isOpen = ({ steps }: Block) => steps?.some(({ id }) => openSteps.value.has(id)) ?? false;
 const { isFollowing, holdForFold, goToNow } = usePlace({
   chat,
@@ -53,6 +56,8 @@ const { isFollowing, holdForFold, goToNow } = usePlace({
 
 function fold(block: Block) {
   const wasOpen = isOpen(block);
+  const kept = talk.value?.items.filter(({ id }) => openSteps.value.has(id)) ?? [];
+  openSteps.value = new Set(kept.map(({ id }) => id));
   holdForFold();
 
   for (const { id } of block.steps ?? []) {
@@ -65,15 +70,19 @@ function fold(block: Block) {
 }
 
 function follow() {
-  if (opened) {
+  if (opened && !gone) {
     chat.watch(row.id);
-  } else {
-    chat.rest();
+    return;
+  }
+
+  chat.rest();
+
+  if (!opened) {
     chat.place = { isFollowing: true };
   }
 }
 
-watch(() => [row.id, opened], follow, { immediate: true });
+watch(() => [row.id, opened, gone], follow, { immediate: true });
 onBeforeUnmount(() => chat.rest());
 </script>
 
@@ -81,11 +90,11 @@ onBeforeUnmount(() => chat.rest());
   <section
     ref="root"
     class="chat"
-    :class="{ 'kit-stale': pause }"
+    :class="{ 'kit-stale': pause || isOld }"
     :aria-label="`Conversation of ${row.name}`"
   >
     <button
-      v-if="talk?.before"
+      v-if="talk?.before && !gone"
       type="button"
       class="chat-earlier"
       :aria-disabled="chat.earlier.value === 'loading'"
@@ -128,8 +137,9 @@ onBeforeUnmount(() => chat.rest());
       <span>Jump to now to see what came after.</span>
     </p>
     <live-pause v-if="pause && needsNotice(pause)" :pause="pause" :data-from="dataFrom" />
-    <chat-now v-else :chat="chat" :row="row" :pause="pause" />
+    <chat-now v-else :chat="chat" :row="row" :gone="gone" :pause="pause" />
     <div class="chat-jump">
+      <span v-if="!isFollowing && isOld && !pause" class="chat-old">Not live</span>
       <button
         v-if="!isFollowing"
         type="button"

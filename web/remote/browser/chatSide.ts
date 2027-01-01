@@ -10,6 +10,11 @@ export class ChatSide {
   page = fixture.page as ChatPage;
   /** What the phone gets when it asks for earlier steps. */
   older: ChatPage = { ...this.page, items: [], before: null };
+  /** Each choice of an agent that the Mac took. */
+  readonly choices: string[] = [];
+  /** A slow Mac takes a choice and sends no page. */
+  isSlow = false;
+  private chosenAt = -Infinity;
   private leases = 0;
   private stream?: ServerResponse;
   private chosen?: ChatSelection;
@@ -18,6 +23,7 @@ export class ChatSide {
     this.stream = stream;
     this.leases += 1;
     this.chosen = undefined;
+    this.chosenAt = -Infinity;
     stream.write(`event: chat-lease\ndata: lease-${this.leases}\n\n`);
   }
 
@@ -29,9 +35,22 @@ export class ChatSide {
       return;
     }
 
+    if (body.agent && performance.now() - this.chosenAt < 1_000) {
+      response.writeHead(429).end();
+      return;
+    }
+
     this.chosen = body;
     response.writeHead(204).end();
-    this.send();
+
+    if (body.agent) {
+      this.chosenAt = performance.now();
+      this.choices.push(body.agent);
+    }
+
+    if (!this.isSlow) {
+      this.send();
+    }
   }
 
   send(more: Partial<ChatPage> = {}) {
@@ -40,6 +59,16 @@ export class ChatSide {
     if (this.chosen?.agent) {
       this.stream?.write(`event: chat\ndata: ${JSON.stringify(this.eventOf(this.page))}\n\n`);
     }
+  }
+
+  /** Sends any event on the open stream. */
+  tell(event: string, data: string) {
+    this.stream?.write(`event: ${event}\ndata: ${data}\n\n`);
+  }
+
+  /** The Mac ends the stream; the browser opens the next one. */
+  drop() {
+    this.stream?.end();
   }
 
   private eventOf(page: ChatPage): ChatEvent {

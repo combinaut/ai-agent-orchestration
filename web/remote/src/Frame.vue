@@ -181,7 +181,9 @@ watch(wide, (isWide) => {
 });
 
 const todoPick = useSelection(() => (todo.value ? orderedOf(todo.value) : []));
-const agentPick = useSelection(() => (agents.value ? agentRowsOf(agents.value) : []));
+const agentPick = useSelection(() => (agents.value ? agentRowsOf(agents.value) : []), {
+  keepsGone: true,
+});
 const prPick = useSelection(() => (prs.value ? prsOrderedOf(prs.value) : []));
 const machinePick = useSelection(() => (machine.value ? machineItemsOf(machine.value) : []));
 const safetyPick = useSelection(() => safetyItemsOf(safety.state.value));
@@ -259,6 +261,15 @@ const agentsStale = computed(
     live.shown.agents.value !== undefined ||
     (agents.value !== undefined && isAgentsStale(agents.value)),
 );
+const agentGone = computed(() => {
+  if (!agentPick.isGone.value) {
+    return undefined;
+  }
+
+  return agents.value && isAgentsStale(agents.value)
+    ? "The Mac cannot see its agents now."
+    : "This agent is no longer in the list.";
+});
 const pushedAgent = computed(() => (active.value === "agents" ? leavingAgent.value : undefined));
 const pushedPr = computed(() => (active.value === "prs" ? leavingPr.value : undefined));
 const pushTitle = computed(() => {
@@ -492,6 +503,7 @@ async function pickTab(next: View) {
                 v-else-if="pushedAgent"
                 :key="pushedAgent.id"
                 :chat="live.chat"
+                :gone="agentGone"
                 :row="pushedAgent"
                 :opened="pushOpened"
                 :pause="pause"
@@ -563,6 +575,7 @@ async function pickTab(next: View) {
                 v-if="agentPick.picked.value"
                 :key="agentPick.picked.value.id"
                 :chat="live.chat"
+                :gone="agentGone"
                 :row="agentPick.picked.value"
                 opened
                 :pause="pause"
@@ -630,6 +643,7 @@ async function pickTab(next: View) {
         v-else-if="active === 'agents' && agents && shownFacts"
         :list="agents"
         :item="shownFacts"
+        :gone="agentGone"
         :paused="pause !== undefined"
       />
       <machine-detail

@@ -36,7 +36,7 @@ async function openChat(wide = false) {
     await flushPromises();
   }
 
-  return { app, mac, show, chat: () => app.find(".chat") };
+  return { app, mac, newest, show, chat: () => app.find(".chat") };
 }
 
 test.for([false, true])("a tap on an agent opens its conversation, wide: %s", async (wide) => {
@@ -170,4 +170,74 @@ test("going back stops watching", async () => {
   await flushPromises();
 
   assert.deepEqual(mac.sent("/api/chat").at(-1)?.body, { lease: "lease-1", epoch: 2, agent: null });
+});
+
+const lastAgent = (mac: Awaited<ReturnType<typeof openChat>>["mac"]) =>
+  Reflect.get(Object(mac.sent("/api/chat").at(-1)?.body), "agent");
+const without = { ...full, groups: [], others: [] };
+const line = (chat: ReturnType<Awaited<ReturnType<typeof openChat>>["chat"]>) =>
+  chat.find(".chat-now").text();
+
+test.for([false, true])("an agent that is gone leaves its words, wide: %s", async (wide) => {
+  const { app, mac, newest, show, chat } = await openChat(wide);
+  await show([item("a", "Agent", "My last words")], { before: "p0" });
+  newest().send("agents", without);
+  await flushPromises();
+
+  assert.match(chat().text(), /My last words/);
+  assert.equal(line(chat()), "This agent is no longer in the list.");
+  assert.equal(chat().find(".chat-earlier").exists(), false);
+  assert.ok(chat().classes("kit-stale"));
+  assert.equal(lastAgent(mac), null);
+
+  await app.find(".chat-more").trigger("click");
+  const facts = app.find("[role=dialog]");
+  assert.match(facts.text(), /tide.*no longer in the list/s);
+  assert.doesNotMatch(facts.text(), /Updated/);
+});
+
+test("an agent that comes back is watched again", async () => {
+  const { mac, newest, show, chat } = await openChat();
+  await show([item("a")]);
+  newest().send("agents", without);
+  await flushPromises();
+  newest().send("agents", full);
+  await vi.waitFor(() => assert.equal(mac.sent("/api/chat").length, 3), 3_000);
+  assert.equal(lastAgent(mac), "work-1");
+  assert.doesNotMatch(chat().text(), /no longer/);
+});
+
+test("a list that the Mac cannot read does not call the agent gone", async () => {
+  const { newest, show, chat } = await openChat();
+  await show([item("a")]);
+  newest().send("agents", { ...without, status: { kind: "Unavailable", data: { since_utc: 1 } } });
+  await flushPromises();
+  assert.equal(line(chat()), "The Mac cannot see its agents now.");
+});
+
+test("a damaged event is named and the words stay", async () => {
+  const { newest, show, chat } = await openChat();
+  await show([item("a", "Agent", "Good words")]);
+  newest().sendText("chat", "{");
+  await flushPromises();
+  assert.match(chat().text(), /Good words/);
+  assert.equal(line(chat()), "The Mac sent data that cannot be read.");
+  assert.ok(chat().classes("kit-stale"));
+});
+
+test("a sign-out takes the words away", async () => {
+  const { app, newest, show } = await openChat();
+  await show([item("a", "Agent", "Secret words")]);
+  newest().send("locked");
+  await flushPromises();
+  assert.equal(app.find(".chat").exists(), false);
+  assert.doesNotMatch(app.html(), /Secret words/);
+});
+
+test("a new session under the same name says so", async () => {
+  const { show, chat } = await openChat();
+  await show([item("a", "Agent", "First session")]);
+  await show([item("h", "Handover", "Another session."), item("b")], { generation: "g2" });
+  assert.match(chat().text(), /Handover\s*Another session\./);
+  assert.doesNotMatch(chat().text(), /First session/);
 });
