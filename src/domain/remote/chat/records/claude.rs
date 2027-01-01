@@ -108,7 +108,7 @@ impl Record {
             if item.is_picture(kind) && skip > 0 {
                 skip -= 1;
             } else if item.is_words(kind) && !pictures.is_empty() {
-                self.split_words(item, marker, &mut pictures);
+                self.split_words(&item, marker, &mut pictures);
             } else {
                 self.items.push(item);
             }
@@ -118,7 +118,7 @@ impl Record {
         }
     }
 
-    fn split_words(&mut self, item: ChatItem, marker: &Regex, pictures: &mut VecDeque<ChatItem>) {
+    fn split_words(&mut self, item: &ChatItem, marker: &Regex, pictures: &mut VecDeque<ChatItem>) {
         let mut start = 0;
         for hit in marker.find_iter(&item.text) {
             let Some(photo) = pictures.pop_front() else {
