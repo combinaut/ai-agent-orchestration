@@ -697,6 +697,11 @@
   outline: none;
 }
 
+/* The page fills its pane edge to edge. */
+.kit-page:focus-visible {
+  outline-offset: -3px;
+}
+
 /* A row fills its card edge to edge and centres its trailing chevron. */
 .kit-row > button {
   width: 100%;

@@ -88,7 +88,11 @@ export class Keeper {
       page.scrollTop = page.scrollHeight;
     } else if (chat.place.held) {
       const way = this.wayTo(chat.place.held);
-      page.scrollTop += Math.abs(way) >= 1 ? way : 0;
+
+      // WebKit ends a scroll by key at each write, also of the same place.
+      if (Math.abs(way) >= 1) {
+        page.scrollTop += way;
+      }
     }
 
     this.size = sizeOf(page);

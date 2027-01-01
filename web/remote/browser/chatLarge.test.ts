@@ -35,7 +35,6 @@ interface Line {
   text: string;
   /** The element around the words, by its number in the document. */
   owner: number;
-  isInPage: boolean;
   top: number;
   bottom: number;
   left: number;
@@ -52,8 +51,7 @@ const linesOn = (page: Page): Promise<Line[]> =>
     const owners = [...document.querySelectorAll(".kit-push-open *, .kit-tabs *")];
 
     return owners.flatMap((element, owner) => {
-      const isInPage = box.contains(element);
-      const [from, to] = isInPage ? [view.top, view.bottom] : [0, innerHeight];
+      const [from, to] = box.contains(element) ? [view.top, view.bottom] : [0, innerHeight];
       const isCut = getComputedStyle(element).overflowX === "hidden";
       const end = element.getBoundingClientRect().right;
       const words = element.closest(".sr-only") ? [] : [...element.childNodes];
@@ -73,7 +71,7 @@ const linesOn = (page: Page): Promise<Line[]> =>
               const top = Math.max(rect.top, from);
               const bottom = Math.min(rect.bottom, to);
 
-              return { text, owner, isInPage, top, bottom, left, right };
+              return { text, owner, top, bottom, left, right };
             });
         });
     });
@@ -195,6 +193,66 @@ const showsEveryWord = (size: string, last: ChatItem[]) => async (page: Page, ma
   assert.deepEqual(faults, []);
 };
 
+const REST_MS = 200;
+
+/** Presses a key and returns the place where the page comes to rest. */
+async function placeAfter(page: Page, key: string) {
+  await page.keyboard.press(key);
+
+  return page.locator(PAGE).evaluate(async (box, rest) => {
+    const pause = () => new Promise((done) => setTimeout(done, rest));
+    let place = NaN;
+
+    /* oxlint-disable no-await-in-loop */
+    while (place !== box.scrollTop) {
+      place = box.scrollTop;
+      await pause();
+    }
+    /* oxlint-enable no-await-in-loop */
+
+    return { top: place, left: box.scrollHeight - box.clientHeight - place };
+  }, REST_MS);
+}
+
+const ringOf = (page: Page) =>
+  page.locator(PAGE).evaluate((box) => getComputedStyle(box).outlineStyle);
+
+const scrollsByKey = (size: string) => async (page: Page, mac: Mac) => {
+  await page.evaluate((fontSize) => {
+    document.documentElement.style.fontSize = fontSize;
+  }, size);
+  await openEmpty(page, mac);
+  const items = Array.from({ length: 40 }, (_, at) => said(`n${at}`, `number ${at}`));
+  mac.chat.send({ items, status: SHORT });
+  await page.locator("[data-item=n39]").waitFor({ state: "attached" });
+  await settled(page);
+
+  const heading = page.locator(".kit-push-open h2");
+  assert.equal(await heading.evaluate((one) => one === document.activeElement), true);
+  const box = page.getByRole("group", { name: await heading.innerText(), exact: true });
+  const hasFocus = () => box.evaluateAll(([one]) => one === document.activeElement);
+
+  /* oxlint-disable no-await-in-loop */
+  for (let tabs = 0; tabs < 4 && !(await hasFocus()); tabs += 1) {
+    await page.keyboard.press("Tab");
+  }
+  /* oxlint-enable no-await-in-loop */
+
+  assert.equal(await hasFocus(), true, "Tab does not reach the page");
+  assert.equal(await ringOf(page), "solid");
+  assert.ok((await placeAfter(page, "Home")).top <= 1, "Home does not reach the start");
+  assert.ok((await placeAfter(page, "End")).left <= 1, "End does not reach the end");
+  assert.ok((await placeAfter(page, "ArrowUp")).left > 1, "ArrowUp does not scroll");
+};
+
+async function tapsWithoutARing(page: Page) {
+  await page.getByRole("button", { name: "Agents", exact: true }).tap();
+  await page.locator(".kit-row button").first().tap();
+  await settled(page);
+  await page.locator(".chat-mine").last().tap();
+  assert.equal(await ringOf(page), "none");
+}
+
 for (const look of ["ios", "android"] as const) {
   describe(look, { concurrency: 3 }, () => {
     let browser: Browser;
@@ -216,5 +274,26 @@ for (const look of ["ios", "android"] as const) {
         });
       }
     }
+  });
+}
+
+for (const look of ["ios", "android"] as const) {
+  describe(`${look} by key`, () => {
+    let browser: Browser;
+    const phone = { look, width: 375, height: 667, colorScheme: "light", signedIn: true } as const;
+    before(async () => {
+      browser = await LOOKS[look].engine.launch();
+    });
+    after(() => browser.close());
+
+    for (const size of ["100%", "200%", "310%"]) {
+      test(`Tab reaches the page and the keys scroll it, ${size}`, async () => {
+        assert.deepEqual(await onPhone(browser, phone, scrollsByKey(size)), []);
+      });
+    }
+
+    test("a tap on the page shows no focus ring", async () => {
+      assert.deepEqual(await onPhone(browser, phone, tapsWithoutARing), []);
+    });
   });
 }

@@ -118,7 +118,14 @@ defineExpose({ comeIn: () => comeIn(pageOf()) });
       </div>
       <slot name="state" />
     </kit-bar>
-    <k-page class="kit-page" :class="{ 'kit-page-docked': $slots.dock }" @scroll.passive="follow">
+    <k-page
+      role="group"
+      :aria-labelledby="id"
+      tabindex="0"
+      class="kit-page"
+      :class="{ 'kit-page-docked': $slots.dock }"
+      @scroll.passive="follow"
+    >
       <slot />
     </k-page>
     <div v-if="$slots.dock" class="kit-dock"><slot name="dock" /></div>
