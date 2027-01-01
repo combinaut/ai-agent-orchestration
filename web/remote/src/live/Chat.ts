@@ -1,4 +1,4 @@
-import { type Talk, withEarlier, withLatest } from "#app/chat/talk.ts";
+import { hasRoom, type Talk, withEarlier, withLatest } from "#app/chat/talk.ts";
 import { Late } from "#app/live/Late.ts";
 import { UNREADABLE } from "#app/live/pause.ts";
 import { readChat } from "#app/live/readChat.ts";
@@ -7,8 +7,12 @@ import type { ChatEvent } from "#app/types/ChatEvent.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
 import { computed, ref, shallowRef } from "vue";
 
+/** A page with the cursor it was asked for leads nowhere. */
+const isNext = (talk: Talk, page: ChatPage) =>
+  talk.generation === page.generation && talk.before !== page.before;
+
 const RETRY_AFTER_MS = [1_500, 3_000, 6_000];
-/** The Mac takes one choice and one earlier page per second. */
+/** The Mac takes one choice per second, and one earlier page after a burst. */
 const PACE_MS = 1_050;
 const PAGE_LIMIT_MS = 8_000;
 const EARLIER_RETRIES = 2;
@@ -32,6 +36,14 @@ export interface Place {
   held?: { id: string; isFold: boolean; top: number; share: number; width: number };
 }
 
+/** What the page knows of its reader. */
+export interface Reader {
+  /** The last item that the reader is near. None stands for the end. */
+  near: () => string | undefined;
+  /** Ends when no finger and no swing moves the page. */
+  still: () => Promise<void>;
+}
+
 /** Holds the one conversation that the phone watches. It lives in memory only. */
 export class Chat {
   readonly talk = shallowRef<Talk>();
@@ -41,7 +53,7 @@ export class Chat {
   /** The newest page belongs to the open stream and to this agent. */
   readonly isLive = ref(false);
   readonly trouble = ref<Trouble>();
-  readonly earlier = ref<"idle" | "loading" | "failed">("idle");
+  readonly earlier = ref<"idle" | "loading" | "failed" | "full">("idle");
   /** The words of the newest page hold for a moment while the stream changes. */
   readonly isNow = computed(
     () => this.isLive.value || (this.wasLive.value && !this.late.isOn.value),
@@ -210,21 +222,50 @@ export class Chat {
     }
   }
 
-  async loadEarlier() {
-    const talk = this.talk.value;
-    const { leaseId: lease, epoch } = this;
+  retryEarlier() {
+    this.earlier.value = "idle";
+  }
 
-    if (!talk?.before || !lease || this.earlier.value === "loading") {
+  /** Loads one page before the kept words, if the Mac has one and there is room. */
+  async loadEarlier(reader: Reader) {
+    const body = this.nextEarlier();
+
+    if (!body) {
+      return;
+    }
+
+    if (this.talk.value && !hasRoom(this.talk.value, reader.near())) {
+      this.earlier.value = "full";
       return;
     }
 
     this.earlier.value = "loading";
-    const response = await this.askEarlier({ lease, epoch, before: talk.before });
+    const response = await this.askEarlier(body);
     const event = response?.ok ? readChat(await response.text()) : undefined;
 
-    if (this.isAsked(lease, epoch)) {
-      this.addEarlier(talk.before, event);
+    if (this.isAsked(body.lease, body.epoch)) {
+      await reader.still();
     }
+
+    if (this.isAsked(body.lease, body.epoch)) {
+      this.addEarlier({ before: body.before, near: reader.near(), event });
+    }
+  }
+
+  private nextEarlier(): ChatEarlier | undefined {
+    const { leaseId: lease, epoch } = this;
+    const before = this.talk.value?.before;
+
+    return before && lease && this.canLoad() ? { lease, epoch, before } : undefined;
+  }
+
+  private canLoad() {
+    return (
+      this.isProven.value &&
+      this.isLive.value &&
+      this.row.value !== null &&
+      (this.earlier.value === "idle" || this.earlier.value === "full")
+    );
   }
 
   private async askEarlier(
@@ -242,12 +283,14 @@ export class Chat {
     return this.isAsked(body.lease, body.epoch) ? this.askEarlier(body, retries - 1) : undefined;
   }
 
-  private addEarlier(before: string, event?: ChatEvent) {
+  private addEarlier(asked: { before: string; near?: string; event?: ChatEvent }) {
+    const { before, near, event } = asked;
     const talk = this.talk.value;
-    const isNext = talk?.before === before && talk.generation === event?.page.generation;
 
-    if (event && talk && isNext && this.isOurs(event)) {
-      this.talk.value = withEarlier(talk, event.page);
+    if (talk?.before !== before) {
+      this.earlier.value = "idle";
+    } else if (event && this.isOurs(event) && isNext(talk, event.page)) {
+      this.talk.value = withEarlier(talk, event.page, near);
       this.earlier.value = "idle";
     } else {
       this.earlier.value = "failed";

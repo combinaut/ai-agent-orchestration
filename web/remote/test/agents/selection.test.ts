@@ -54,7 +54,7 @@ test("a narrow page pushes the picked agent as a full page and keeps it when the
   await page.pick(2);
   assert.equal(page.push().attributes("inert"), undefined);
   assert.notEqual(page.sheet().attributes("inert"), undefined);
-  assert.match(page.push().text(), /Agents.*tide.*Worker of Harbor.*gpt-5\.4/s);
+  assert.match(page.push().text(), /Agents.*tide.*Codex · gpt-5\.4/s);
 
   await page.send({ ...full, groups: [{ band: 3, architect: harbor, workers: [] }] });
   assert.equal(page.push().attributes("inert"), undefined);

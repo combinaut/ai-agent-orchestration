@@ -13,7 +13,6 @@ const props = defineProps<{
   opened: boolean;
   backLabel: string;
   title: string;
-  subtitle?: string;
   band?: number;
   /** The page inside, by which its scroll place is kept. */
   name?: string;
@@ -117,9 +116,7 @@ defineExpose({ comeIn: () => comeIn(pageOf()) });
         <h2 :id="id" ref="heading" tabindex="-1" class="kit-focus-target kit-bar-title">
           {{ title }}
         </h2>
-        <div v-if="subtitle || $slots.sub" class="kit-bar-sub">
-          <span v-if="subtitle" class="truncate">{{ subtitle }}</span>
-          <span v-if="$slots.sub && subtitle" aria-hidden="true">·</span>
+        <div v-if="$slots.sub" class="kit-bar-sub">
           <slot name="sub" />
         </div>
       </div>

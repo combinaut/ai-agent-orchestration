@@ -5,7 +5,7 @@ import { full, harbor, scout, tide } from "#test/agents/sample.ts";
 import { eventOf, item, pageOf } from "#test/chat/sample.ts";
 import { json, signedIn } from "#test/fakeMac.ts";
 import { openApp } from "#test/openApp.ts";
-import { enableAutoUnmount, flushPromises } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
@@ -14,6 +14,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 const WORKER_ROW = 2;
 const accepted = () => new Response(null, { status: 204 });
+
+/** Gives the page a height, as on a real screen. */
+async function fill(app: VueWrapper) {
+  const page = app.find(".kit-push .k-page");
+  Object.defineProperty(page.element, "clientHeight", { value: 800 });
+  await page.trigger("scroll");
+  await vi.waitFor(() => assert.notEqual(app.find(".chat-top").text(), "Loading…"));
+}
 
 /** Opens the worker tide on a phone or beside the list. */
 async function openChat(wide = false) {
@@ -87,18 +95,53 @@ test("steps wait behind one line that opens to each of them", async () => {
 });
 
 test("an open run stays open when earlier steps join it", async () => {
-  const { show, chat } = await openChat();
+  const { app, show, chat } = await openChat();
   await show([item("a", "Command")], { before: "p0" });
   await chat().find(".chat-fold").trigger("click");
-  await chat().find(".chat-earlier").trigger("click");
-  await flushPromises();
+  await fill(app);
 
   assert.equal(chat().find(".chat-fold").text(), "Ran 2 commands");
   assert.equal(chat().findAll("pre").length, 2);
-  assert.equal(chat().find(".chat-earlier").exists(), false);
+  assert.equal(chat().find(".chat-top").text(), "The conversation starts here.");
 });
 
-test("gaps, handovers, questions and unknown senders carry their name", async () => {
+test("an event is one closed line that opens to its plain text", async () => {
+  const { show, chat } = await openChat();
+  await show([item("a", "Event", "Monitor event: feed\n**MERGED** https://example.org/1")]);
+  const line = chat().find(".chat-fold");
+  assert.equal(line.text(), "Monitor event: feed");
+  assert.equal(line.attributes("aria-expanded"), "false");
+  assert.doesNotMatch(chat().text(), /MERGED/);
+
+  await line.trigger("click");
+  assert.equal(line.attributes("aria-expanded"), "true");
+  assert.equal(line.text(), "1 message");
+  assert.equal(chat().find(".chat-event-title").text(), "Monitor event: feed");
+  assert.equal(chat().find(".chat-event-body").text(), "**MERGED** https://example.org/1");
+  assert.equal(chat().findAll(".chat-event a, .chat-event strong").length, 0);
+
+  await line.trigger("click");
+  assert.equal(line.text(), "Monitor event: feed");
+});
+
+test("an open run of events stays open when a new one comes", async () => {
+  const { show, chat } = await openChat();
+  const first = item("a", "Event", "First\none");
+  await show([first]);
+  await chat().find(".chat-fold").trigger("click");
+  await show([first, item("b", "Event", "Second\ntwo")]);
+
+  assert.equal(chat().findAll(".chat-fold").length, 1);
+  assert.equal(chat().find(".chat-fold").text(), "2 messages");
+  assert.deepEqual(
+    chat()
+      .findAll(".chat-event")
+      .map((event) => event.text()),
+    ["Firstone", "Secondtwo"],
+  );
+});
+
+test("gaps, handovers, questions and messages of unknown origin carry their name", async () => {
   const { show, chat } = await openChat();
   await show([
     item("a", "Gap", "No picture."),
@@ -112,7 +155,7 @@ test("gaps, handovers, questions and unknown senders carry their name", async ()
     /Gap\s*No picture\./,
     /Handover\s*Session two\./,
     /Question\s*Which one\?/,
-    /Unknown sender\s*Hello/,
+    /Message\s*Hello/,
   ]) {
     assert.match(text, words);
   }
@@ -122,9 +165,9 @@ test("markup of the Mac stays text in every kind of item", async () => {
   const { show, chat } = await openChat();
   const evil = '<img src=x onerror="alert(1)"> [a](javascript:alert(1)) http://a.example';
   await show(
-    (["Owner", "Agent", "Gap", "Command", "Agent", "Output", "Agent", "Diff"] as const).map(
-      (kind, at) => item(`${at}`, kind, evil),
-    ),
+    (
+      ["Owner", "Agent", "Gap", "Command", "Agent", "Output", "Agent", "Diff", "Event"] as const
+    ).map((kind, at) => item(`${at}`, kind, evil)),
     { status: evil },
   );
 
@@ -134,7 +177,7 @@ test("markup of the Mac stays text in every kind of item", async () => {
   }
 
   assert.equal(chat().findAll("img, a").length, 0);
-  assert.equal(chat().text().split("<img").length - 1, 9);
+  assert.equal(chat().text().split("<img").length - 1, 10);
 });
 
 test("an https address is a link with its whole address", async () => {
@@ -147,14 +190,14 @@ test("an https address is a link with its whole address", async () => {
   assert.equal(link.attributes("rel"), "noopener noreferrer");
 });
 
-test("a name that is its role stands once in the bar", async () => {
+test("the bar names the AI and leaves the role to the facts", async () => {
   const { app } = await openChat();
-  assert.match(app.find(".kit-push .kit-bar-sub").text(), /^Worker of Harbor/);
+  assert.equal(app.find(".kit-push .kit-bar-sub").text(), "Codex · gpt-5.4");
   await app.find(".kit-push-back").trigger("click");
   await app.findAll(".kit-row button")[0]?.trigger("click");
   await flushPromises();
   assert.equal(app.find(".kit-push h2").text(), "Coordinator");
-  assert.match(app.find(".kit-push .kit-bar-sub").text(), /^Claude/);
+  assert.equal(app.find(".kit-push .kit-bar-sub").text(), "Claude · opus-4-6");
 });
 
 test("the page has nothing to write with", async () => {

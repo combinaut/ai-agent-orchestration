@@ -5,6 +5,7 @@ import type { ChatKind } from "#app/types/ChatKind.ts";
 const KINDS: Record<ChatKind, true> = {
   Owner: true,
   Agent: true,
+  Event: true,
   Unknown: true,
   Command: true,
   Output: true,

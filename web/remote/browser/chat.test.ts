@@ -90,20 +90,6 @@ async function holds(page: Page, mac: Mac) {
   assert.ok((await fromEnd(page)) <= 1);
 }
 
-async function holdsForEarlier(page: Page, mac: Mac) {
-  mac.chat.older = {
-    ...mac.chat.older,
-    items: Array.from({ length: 9 }, (_, at) => said(`o${at}`)),
-  };
-  const button = page.getByRole("button", { name: "Load earlier" });
-  await button.scrollIntoViewIfNeeded();
-  await jump(page).waitFor();
-  await assertStays(page, "When I scroll up", async () => {
-    await button.tap();
-    await wordsOf(page, "o0 o0").waitFor({ state: "attached" });
-  });
-}
-
 async function holdsForFolds(page: Page) {
   const last = page.locator(".chat-fold").last();
   const top = await topOf(last);
@@ -121,6 +107,35 @@ async function holdsForFolds(page: Page) {
   await fold.tap();
   await page.waitForTimeout(100);
   assert.ok(Math.abs((await topOf(fold)) - place) <= 1.5);
+}
+
+const event = (id: string): ChatItem => ({
+  ...said(id, `Title of ${id} ${"long ".repeat(30)}\n${`${id} says\n`.repeat(30)}`),
+  kind: "Event",
+});
+
+/** New events join the open run below the reader. */
+async function holdsForEvents(page: Page, mac: Mac) {
+  const { items } = mac.chat.page;
+  mac.chat.send({ items: [...items, event("e1")] });
+  const fold = page.locator(".chat-fold").last();
+  await fold.getByText("Title of e1").waitFor();
+  const closed = await fold.boundingBox();
+  assert.ok(closed && closed.height < 50, "a closed event is one line");
+
+  await page.touchscreen.tap(closed.x + 20, closed.y + closed.height / 2);
+  const body = page.locator(".chat-event-body").first();
+  await body.waitFor();
+  assert.ok(Math.abs((await topOf(fold)) - closed.y) <= 1.5, "opening moved the line");
+
+  await scrollBy(page, 200);
+  await nextFrames(page);
+  const top = await topOf(body);
+  mac.chat.send({ items: [...items, event("e1"), event("e2")] });
+  await page.getByText("2 messages").waitFor({ state: "attached" });
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator(".chat-event").count(), 2);
+  assert.ok(Math.abs((await topOf(body)) - top) <= 1.5, "a new event moved the words");
 }
 
 const firstWords = (page: Page) =>
@@ -167,6 +182,7 @@ async function scrollsCodeOnly(page: Page, mac: Mac) {
       said("long", `${long} https://example.org/${long}`),
       { ...said("mine", long), kind: "Owner" },
       { ...said("gap", long), kind: "Gap" },
+      { ...said("event", `${long}\n${long}`), kind: "Event" },
       { ...said("code", WIDE_CODE), kind: "Command" },
       { ...said("diff", `@@ -1 +1 @@\n-${WIDE_CODE}\n+${WIDE_CODE}`), kind: "Diff" },
     ],
@@ -190,7 +206,7 @@ async function scrollsCodeOnly(page: Page, mac: Mac) {
 
 async function looksRight(page: Page) {
   const small = await page
-    .locator(".kit-push-open :is(.chat-fold, .chat-more, .chat-earlier, .kit-push-back)")
+    .locator(".kit-push-open :is(.chat-fold, .chat-more, .kit-push-back)")
     .evaluateAll((parts) =>
       parts
         .map((part) => part.getBoundingClientRect())
@@ -204,6 +220,13 @@ async function looksRight(page: Page) {
   const tabs = await page.locator(".kit-tabs-in").boundingBox();
   assert.ok(button && tabs && button.height >= 44 && button.width >= 44);
   assert.ok(button.y + button.height <= tabs.y, "the arrow covers the tabs");
+}
+
+async function namesTheAi(page: Page) {
+  await page.setViewportSize({ width: 402, height: 874 });
+  const line = page.locator(".kit-push-open .kit-bar-sub");
+  assert.equal((await line.innerText()).trim(), "Claude · opus-4-6");
+  assert.equal(await line.locator("span").evaluate((one) => one.scrollWidth - one.clientWidth), 0);
 }
 
 async function staysCalm(page: Page) {
@@ -249,8 +272,9 @@ async function holdsForReturns(page: Page, mac: Mac) {
 const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[] = [
   { name: "it opens at the end and follows it", visit: follows },
   { name: "a reader holds the place until Jump to now", visit: holds },
-  { name: "earlier steps come in above the reader", visit: holdsForEarlier },
+  { name: "the bar names the AI in full", visit: namesTheAi },
   { name: "a run opens and closes under the finger", visit: holdsForFolds },
+  { name: "an event opens under the finger and stays", visit: holdsForEvents },
   { name: "a turn keeps the end and the place", visit: holdsForTurns },
   { name: "a return keeps the place", visit: holdsForReturns },
   { name: "another tab keeps the place", visit: keepsPlaceOverTabs },

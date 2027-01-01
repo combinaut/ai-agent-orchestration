@@ -1,10 +1,14 @@
+import { visible } from "#app/chat/prose.ts";
 import type { ChatItem } from "#app/types/ChatItem.ts";
 import type { ChatKind } from "#app/types/ChatKind.ts";
 
-/** One thing said, or a run of work steps. */
+type Run = "work" | "events";
+
+/** One thing said, or a run of work steps or events. */
 export interface Block {
   id: string;
   item: ChatItem;
+  run?: Run;
   steps?: ChatItem[];
 }
 
@@ -13,20 +17,26 @@ export interface DiffLine {
   tone: "head" | "add" | "cut" | "same";
 }
 
-const STEPS: ReadonlySet<ChatKind> = new Set(["Command", "Output", "Diff"]);
+const RUNS: Partial<Record<ChatKind, Run>> = {
+  Command: "work",
+  Output: "work",
+  Diff: "work",
+  Event: "events",
+};
 
 export function blocksOf(items: readonly ChatItem[]): Block[] {
   const blocks: Block[] = [];
 
   for (const item of items) {
     const last = blocks.at(-1);
+    const run = RUNS[item.kind];
 
-    if (!STEPS.has(item.kind)) {
+    if (!run) {
       blocks.push({ id: item.id, item });
-    } else if (last?.steps) {
+    } else if (last?.steps && last.run === run) {
       last.steps.push(item);
     } else {
-      blocks.push({ id: item.id, item, steps: [item] });
+      blocks.push({ id: item.id, item, run, steps: [item] });
     }
   }
 
@@ -58,7 +68,29 @@ export function stepsText(steps: readonly ChatItem[]): string {
   return parts.length > 0 ? parts.join(", ") : counted(count("Output"), "output");
 }
 
-/** Lines before the first hunk of a file name it. */
+/** The first line of an event is its title. */
+export function messageOf({ text }: ChatItem) {
+  const [title = "", ...body] = visible(text).split("\n");
+
+  return {
+    title: title.trim() || "Message",
+    body: body
+      .join("\n")
+      .replace(/^\s*\n/, "")
+      .trimEnd(),
+  };
+}
+
+/** An open run shows its titles inside. */
+export function eventsText(events: readonly ChatItem[], isOpen: boolean): string {
+  const [first] = events;
+
+  return first && events.length === 1 && !isOpen
+    ? messageOf(first).title
+    : counted(events.length, "message");
+}
+
+/** Only --- and +++ lines outside a hunk name files. */
 export function diffLines(diff: string): DiffLine[] {
   let isInHunk = false;
 

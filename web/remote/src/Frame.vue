@@ -5,7 +5,7 @@ import AgentsList from "#app/agents/AgentsList.vue";
 import AiIcon from "#app/agents/AiIcon.vue";
 import {
   agentNamed,
-  aiText,
+  barText,
   bandOf as agentBandOf,
   emptyTitle as agentsEmptyTitle,
   roleText,
@@ -296,11 +296,6 @@ const pushTitle = computed(() => {
 const pushName = computed(
   () => `${active.value}/${(pushedAgent.value ? agentKey.value : pushedPr.value?.id) ?? ""}`,
 );
-const pushSubtitle = computed(() => {
-  const role = pushedAgent.value && roleText(pushedAgent.value);
-
-  return role === pushedAgent.value?.name ? undefined : role;
-});
 const pushBand = computed(() => (pushedAgent.value ? agentBandOf(pushedAgent.value) : undefined));
 
 /** Safari leaves the focus where it is when a button is tapped. A click by key has no detail. */
@@ -468,13 +463,12 @@ async function pickTab(next: View) {
               :opened="pushOpened"
               :back-label="label"
               :title="pushTitle"
-              :subtitle="pushSubtitle"
               :band="pushBand"
               @close="closePush"
             >
               <template v-if="pushedAgent" #sub>
                 <ai-icon :family="pushedAgent.family" />
-                <span class="truncate">{{ aiText(pushedAgent) }}</span>
+                <span class="truncate">{{ barText(pushedAgent) }}</span>
               </template>
               <template #state>
                 <live-state v-if="pushTitle" :pause="pause" :data-from="dataFrom" />

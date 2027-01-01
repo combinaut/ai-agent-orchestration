@@ -60,6 +60,10 @@
     @apply flex min-h-11 min-w-11 cursor-pointer items-center gap-2 text-start text-[0.89rem] text-(--kit-soft);
   }
 
+  .chat-top {
+    @apply flex min-h-11 items-center text-[0.89rem] text-(--kit-soft);
+  }
+
   .chat-steps {
     @apply mb-2;
   }
@@ -71,6 +75,22 @@
 
   .chat-fold[aria-expanded="true"]::after {
     @apply rotate-45;
+  }
+
+  .chat-fold {
+    @apply max-w-full;
+  }
+
+  .chat-fold-text {
+    @apply min-w-0 truncate;
+  }
+
+  .chat-event {
+    @apply mb-3.5 text-[0.89rem] wrap-anywhere whitespace-pre-wrap text-(--kit-soft);
+  }
+
+  .chat-event-title {
+    @apply font-semibold;
   }
 
   .chat-pre {

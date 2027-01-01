@@ -2,21 +2,50 @@ import type { ChatItem } from "#app/types/ChatItem.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
 
 /** What the phone keeps of one conversation. An earlier page may go over it by its own size. */
-export const LIMITS = { items: 256, letters: 256 * 1024 };
+export const LIMITS = { items: 1_024, letters: 1_024 * 1_024 };
+/** The room that one earlier page needs. */
+const EARLIER = { items: 256, letters: 128 * 1_024 };
 
 export interface Talk {
   generation: string;
   items: ChatItem[];
   before: string | null;
+  /** The cursor before each item that began a page. */
+  starts: ReadonlyMap<string, string | null>;
   /** Newer steps, or a whole new session, wait until the reader goes to now. */
   behind?: "steps" | "session";
 }
 
-const fresh = ({ generation, items, before }: ChatPage): Talk => ({ generation, items, before });
+const fresh = ({ generation, items, before }: ChatPage): Talk => ({
+  generation,
+  items,
+  before,
+  starts: new Map(items.slice(0, 1).map(({ id }) => [id, before])),
+});
 
-const isOver = (items: ChatItem[]) =>
-  items.length > LIMITS.items ||
-  items.reduce((sum, { text }) => sum + text.length, 0) > LIMITS.letters;
+/** How many of the items fit, counted from the first. */
+function fitting(items: readonly ChatItem[]) {
+  let letters = 0;
+  const end = items.findIndex(({ text }, at) => {
+    letters += text.length;
+
+    return at >= LIMITS.items || letters > LIMITS.letters;
+  });
+
+  return end === -1 ? items.length : end;
+}
+
+/** One more earlier page fits above this item, or above all of them. */
+export function hasRoom({ items }: Talk, near?: string): boolean {
+  const kept = items.slice(0, endAt(items, near));
+  const letters = kept.reduce((sum, { text }) => sum + text.length, 0);
+
+  return kept.length + EARLIER.items <= LIMITS.items && letters + EARLIER.letters <= LIMITS.letters;
+}
+
+/** The place behind this item, or behind all of them. */
+const endAt = (items: readonly ChatItem[], id?: string) =>
+  items.findIndex((item) => item.id === id) + 1 || items.length;
 
 /** Takes the newest window. What a reader looks at stays. */
 export function withLatest(talk: Talk | undefined, page: ChatPage, isReading: boolean): Talk {
@@ -46,34 +75,57 @@ function joined(talk: Talk, page: ChatPage, isReading: boolean): Talk {
   const older = talk.items.slice(0, Math.max(0, start)).filter(({ id }) => !isInPage.has(id));
   const items = [...older, ...page.items];
 
-  if (start === -1 || isOver(items)) {
+  const isFull = fitting(items) < items.length;
+
+  if (start === -1 || (isFull && isReading)) {
     return isReading
       ? { ...talk, items: updated(talk.items, page.items), behind: "steps" }
       : fresh(page);
   }
 
-  return { ...talk, items, before: older.length === 0 ? page.before : talk.before };
+  const before = older.length === 0 ? page.before : talk.before;
+  const next = { ...talk, items, before, starts: startsOf(items, talk, page) };
+
+  return isFull ? withoutOldest(next) : next;
 }
 
-/** Puts older items first. Newer ones leave when the memory is full. */
-export function withEarlier(talk: Talk, page: ChatPage): Talk {
+/** Cuts where a page began: only there the cursor is known. */
+function withoutOldest(talk: Talk): Talk {
+  const least = talk.items.length - fitting(talk.items.toReversed());
+  const start = talk.items.findIndex(({ id }, at) => at >= least && talk.starts.has(id));
+  const items = talk.items.slice(start);
+
+  return {
+    ...talk,
+    items,
+    before: talk.starts.get(items[0]?.id ?? "") ?? null,
+    starts: startsOf(items, talk),
+  };
+}
+
+function startsOf(items: readonly ChatItem[], talk: Talk, page?: ChatPage): Talk["starts"] {
+  const isKept = idsOf(items);
+  const first = page?.items[0]?.id;
+
+  return new Map([
+    ...[...talk.starts].filter(([id]) => isKept.has(id)),
+    ...(page && first !== undefined ? [[first, page.before] as const] : []),
+  ]);
+}
+
+/** Puts older items first. When the memory is full, newer ones below `near` leave. */
+export function withEarlier(talk: Talk, page: ChatPage, near?: string): Talk {
   const known = idsOf(talk.items);
   const older = page.items.filter(({ id }) => !known.has(id));
-  const items = [...older, ...talk.items];
-  const least = older.length + 1;
-  let isCut = false;
+  const all = [...older, ...talk.items];
+  const items = all.slice(0, Math.max(fitting(all), endAt(all, near)));
+  const behind = talk.behind ?? (items.length < all.length ? "steps" : undefined);
+  const starts = startsOf(items, talk, page);
 
-  while (items.length > least && isOver(items)) {
-    items.pop();
-    isCut = true;
-  }
-
-  const behind = talk.behind ?? (isCut ? "steps" : undefined);
-
-  return { ...talk, items, before: page.before, ...(behind && { behind }) };
+  return { ...talk, items, before: page.before, starts, ...(behind && { behind }) };
 }
 
-const idsOf = (items: ChatItem[]) => new Set(items.map(({ id }) => id));
+const idsOf = (items: readonly ChatItem[]) => new Set(items.map(({ id }) => id));
 
 function updated(items: ChatItem[], newer: ChatItem[]) {
   const byId = new Map(newer.map((item) => [item.id, item]));

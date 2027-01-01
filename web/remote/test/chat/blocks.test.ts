@@ -1,4 +1,4 @@
-import { blocksOf, diffLines, stepsText } from "#app/chat/blocks.ts";
+import { blocksOf, diffLines, eventsText, messageOf, stepsText } from "#app/chat/blocks.ts";
 import { item } from "#test/chat/sample.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
@@ -23,6 +23,44 @@ test("consecutive steps share one block and other items stand alone", () => {
       ["f", undefined],
     ],
   );
+});
+
+test("events fold together and never with commands", () => {
+  const blocks = blocksOf([
+    item("a", "Command"),
+    item("b", "Event"),
+    item("c", "Event"),
+    item("d", "Command"),
+    item("e", "Event"),
+  ]);
+
+  assert.deepEqual(
+    blocks.map(({ run, steps }) => [run, steps?.map((step) => step.id)]),
+    [
+      ["work", ["a"]],
+      ["events", ["b", "c"]],
+      ["work", ["d"]],
+      ["events", ["e"]],
+    ],
+  );
+});
+
+test.for([
+  ["Title\n\nOne\n  two", { title: "Title", body: "One\n  two" }],
+  ["Title", { title: "Title", body: "" }],
+  ["\nOnly a body", { title: "Message", body: "Only a body" }],
+] as const)("the first line of an event is its title: %#", ([text, event]) => {
+  assert.deepEqual(messageOf(item("a", "Event", text)), event);
+});
+
+test("one closed event shows its title, an open or longer run its number", () => {
+  const one = [item("a", "Event", "Monitor event\nbody")];
+  const two = [...one, item("b", "Event", "Other")];
+
+  assert.equal(eventsText(one, false), "Monitor event");
+  assert.equal(eventsText(one, true), "1 message");
+  assert.equal(eventsText(two, false), "2 messages");
+  assert.equal(eventsText(two, true), "2 messages");
 });
 
 test("each output follows the command of its call", () => {

@@ -78,6 +78,10 @@ export const modelText = (model: string | null) => model ?? "Model unknown";
 
 export const aiText = (row: AgentRow) => `${familyOf(row.family).label} · ${modelText(row.model)}`;
 
+/** The mark of the family stands beside it. */
+export const barText = (row: AgentRow) =>
+  aiText({ ...row, model: row.model?.replace(/^claude-/, "") ?? null });
+
 export function roleText({ role, owner_name }: AgentRow): string {
   if (role.kind === "Worker") {
     return owner_name ? `Worker of ${owner_name}` : "Worker";

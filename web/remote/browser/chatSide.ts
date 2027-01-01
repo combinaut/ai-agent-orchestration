@@ -1,4 +1,5 @@
 import type { ChatEvent } from "#app/types/ChatEvent.ts";
+import type { ChatItem } from "#app/types/ChatItem.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
 import type { ChatSelection } from "#app/types/ChatSelection.ts";
 import type { ServerResponse } from "node:http";
@@ -8,8 +9,16 @@ import fixture from "#app/agents/chat.fixture.json" with { type: "json" };
 /** The conversation side of the fake Mac. A test changes `page` and sends it. */
 export class ChatSide {
   page = fixture.page as ChatPage;
-  /** What the phone gets when it asks for earlier steps. */
-  older: ChatPage = { ...this.page, items: [], before: null };
+  /** The whole conversation, if it is longer than `page`. */
+  log: ChatItem[] = [];
+  /** How many items one earlier page has. */
+  pageSize = 40;
+  /** The time of each question for earlier steps. */
+  readonly asked: number[] = [];
+  /** Questions that came while another one was open. */
+  overlaps = 0;
+  isBroken = false;
+  private isAnswering = false;
   /** The row that is shown for the chosen agent, if it is another one. */
   row?: string | null;
   /** Each choice of an agent that the Mac took. */
@@ -33,7 +42,7 @@ export class ChatSide {
     const body = JSON.parse(await text(response.req));
 
     if (response.req.url === "/api/chat/earlier") {
-      response.end(JSON.stringify(this.eventOf(this.older)));
+      await this.answerEarlier(response, body.before);
       return;
     }
 
@@ -54,6 +63,42 @@ export class ChatSide {
       this.sendUnread();
       this.send();
     }
+  }
+
+  /** Shows the last items of a long conversation. */
+  startLog(log: ChatItem[], shown: number) {
+    this.log = log;
+    const from = log.length - shown;
+    this.page = { ...this.page, generation: "log", items: log.slice(from), before: `${from}` };
+  }
+
+  /** Four questions at once, then one per second. */
+  private isBusy() {
+    return performance.now() - (this.asked.at(-4) ?? -Infinity) < 1_000;
+  }
+
+  private async answerEarlier(response: ServerResponse, before: string) {
+    if (this.isBusy()) {
+      response.writeHead(429).end();
+      return;
+    }
+
+    this.asked.push(performance.now());
+    this.overlaps += this.isAnswering ? 1 : 0;
+    this.isAnswering = true;
+    await new Promise((done) => setTimeout(done, 30));
+    this.isAnswering = false;
+
+    if (this.isBroken) {
+      response.writeHead(503).end();
+      return;
+    }
+
+    const end = this.log.length > 0 ? Number(before) : 0;
+    const from = Math.max(0, end - this.pageSize);
+    const items = this.log.slice(from, end);
+    const page = { ...this.page, items, before: from === 0 ? null : `${from}` };
+    response.end(JSON.stringify(this.eventOf(page)));
   }
 
   send(more: Partial<ChatPage> = {}) {

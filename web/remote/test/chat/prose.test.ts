@@ -21,7 +21,7 @@ test("code without an end keeps every line", () => {
   assert.deepEqual(proseOf("```\none\n# two"), [{ kind: "code", text: "one\n# two" }]);
 });
 
-test("bold, code and links are parts of a line and markup stays text", () => {
+test("bold and code are parts of a line and markup stays text", () => {
   assert.deepEqual(inlineOf("**Done** in `a <b>` <img src=x>"), [
     { kind: "bold", text: "Done" },
     { kind: "text", text: " in " },

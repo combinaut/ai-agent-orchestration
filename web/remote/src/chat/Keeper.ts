@@ -27,7 +27,7 @@ const idOf = ({ dataset }: HTMLElement) => dataset["item"] ?? "";
 export class Keeper {
   readonly isFollowing = ref(true);
   private readonly options: Options;
-  /** The layout of the last known place. A scroll in another one is not from a person. */
+  /** The layout of the last known place. In another layout the place is restored. */
   private size = "";
   private isFolding = false;
 
@@ -70,6 +70,15 @@ export class Keeper {
     this.options.chat.goToNow();
     this.isFollowing.value = true;
     this.settle();
+  }
+
+  /** The last item within one screen below the view. Who follows the end is near all. */
+  near(): string | undefined {
+    const { page, chat } = this.options;
+    const line = page.getBoundingClientRect().bottom + page.clientHeight;
+    const last = this.items().findLast((item) => item.getBoundingClientRect().top < line);
+
+    return chat.place.isFollowing || !last ? undefined : idOf(last);
   }
 
   settle() {

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, test, vi } from "vitest";
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
+const reader = { near: () => undefined, still: () => Promise.resolve() };
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 function open(answers: (number | ChatEvent)[] = []) {
@@ -104,7 +105,7 @@ test("a session that is over locks the page", async () => {
   assert.equal(lock.mock.calls.length, 1);
 });
 
-test("earlier steps come once per call and a refusal leaves the button", async () => {
+test("earlier steps come once per call and a refusal waits for a tap", async () => {
   const { chat, sent, send } = open([
     204,
     503,
@@ -114,14 +115,17 @@ test("earlier steps come once per call and a refusal leaves the button", async (
   chat.watch("work-1");
   send(eventOf(page("a")));
 
-  const first = chat.loadEarlier();
-  void chat.loadEarlier();
+  const first = chat.loadEarlier(reader);
+  void chat.loadEarlier(reader);
   await first;
   assert.equal(sent.length, 2);
   assert.deepEqual(sent[1], ["/api/chat/earlier", { lease: "lease-1", epoch: 1, before: "p0" }]);
   assert.equal(chat.earlier.value, "failed");
 
-  await chat.loadEarlier();
+  await chat.loadEarlier(reader);
+  assert.equal(sent.length, 2);
+  chat.retryEarlier();
+  await chat.loadEarlier(reader);
   assert.equal(ids(chat), "x a");
   assert.equal(chat.talk.value?.before, null);
   assert.equal(chat.earlier.value, "idle");
@@ -282,13 +286,13 @@ test("earlier steps wait for a busy Mac, two times at most", async () => {
   const older = eventOf(pageOf([item("x")], { before: "p9" }));
   const { chat, sent, send } = watching([204, 429, older, 429, 429, 429]);
   send(eventOf(page("a")));
-  void chat.loadEarlier();
+  void chat.loadEarlier(reader);
   await wait(0);
   assert.equal(chat.earlier.value, "loading");
   await wait(1_100);
   assert.equal(ids(chat), "x a");
 
-  void chat.loadEarlier();
+  void chat.loadEarlier(reader);
   await wait(10_000);
   assert.equal(sent.length, 6);
   assert.equal(chat.earlier.value, "failed");
@@ -297,7 +301,7 @@ test("earlier steps wait for a busy Mac, two times at most", async () => {
 test("earlier steps that a new stream overtook are dropped", async () => {
   const { chat, sent, send } = watching([204, 429]);
   send(eventOf(page("a")));
-  void chat.loadEarlier();
+  void chat.loadEarlier(reader);
   await wait(0);
   chat.lease("lease-2");
   await wait(5_000);
@@ -491,4 +495,65 @@ test("an agent without a row does not load", () => {
   const { chat, send } = watching();
   send(eventOf(unread, { row: null }));
   assert.equal(chat.isLoading.value, false);
+});
+
+const olderPage = (before: string | null, ...names: string[]) =>
+  eventOf({ ...page(...names), before });
+
+test("earlier steps wait until the page stands still", async () => {
+  const { chat, send } = watching([204, olderPage("p1", "x")]);
+  send(eventOf(page("a")));
+  const still = Promise.withResolvers<void>();
+  const loaded = chat.loadEarlier({ ...reader, still: () => still.promise });
+  await wait(1_000);
+  assert.equal(ids(chat), "a");
+  assert.equal(chat.earlier.value, "loading");
+
+  still.resolve();
+  await loaded;
+  assert.equal(ids(chat), "x a");
+});
+
+test("nothing earlier is asked for without a proven page or after leaving", async () => {
+  const { chat, sent, send } = watching([]);
+  await chat.loadEarlier(reader);
+  send(eventOf(page("a")));
+  chat.lease("lease-2");
+  send(eventOf({ ...page(), generation: "unread" }, { lease: "lease-2" }));
+  await chat.loadEarlier(reader);
+  send(eventOf(page("a"), { lease: "lease-2" }));
+  chat.leave();
+  await chat.loadEarlier(reader);
+
+  assert.equal(sent.filter(([path]) => path === "/api/chat/earlier").length, 0);
+});
+
+test("an earlier page that leads nowhere is a failure", async () => {
+  const { chat, send } = watching([204, olderPage("p0", "x")]);
+  send(eventOf(page("a")));
+  await chat.loadEarlier(reader);
+  assert.equal(chat.earlier.value, "failed");
+});
+
+test("an earlier page for words that went on is dropped without a word", async () => {
+  const { chat, send } = watching([204, olderPage("p1", "x")]);
+  send(eventOf(page("a")));
+  const loaded = chat.loadEarlier(reader);
+  send(eventOf({ ...page("z"), before: "p7" }));
+  await loaded;
+  assert.equal(ids(chat), "z");
+  assert.equal(chat.earlier.value, "idle");
+});
+
+test("a full memory asks for nothing until there is room above the reader", async () => {
+  const { chat, sent, send } = watching([204, olderPage("p1", "x")]);
+  const names = Array.from({ length: 800 }, (_, at) => `n${at}`);
+  send(eventOf(page(...names)));
+  await chat.loadEarlier(reader);
+  assert.equal(chat.earlier.value, "full");
+  assert.equal(sent.length, 1);
+
+  await chat.loadEarlier({ ...reader, near: () => "n300" });
+  assert.equal(chat.earlier.value, "idle");
+  assert.equal(ids(chat)?.startsWith("x n0 "), true);
 });

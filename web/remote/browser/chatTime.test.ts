@@ -7,8 +7,8 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 
 const PAGE = ".kit-push-open .k-page";
-const MOST_ITEMS = 256;
-const WINDOW = 20;
+const MOST_ITEMS = 1_024;
+const WINDOW = 100;
 
 const said = (at: number): ChatItem => ({
   id: `n${at}`,
@@ -57,19 +57,20 @@ async function goOn(page: Page, mac: Mac, { from, to }: { from: number; to: numb
 }
 
 async function forgetsAtTheEnd(page: Page, mac: Mac) {
-  await goOn(page, mac, { from: 1_000, to: 1_200 });
-  assert.equal(await count(page), 220);
+  await goOn(page, mac, { from: 1_000, to: 1_900 });
+  assert.equal(await count(page), 1_000);
 
-  for (let at = 1_210; at <= 1_500; at += 10) {
+  for (let at = 1_950; at <= 2_200; at += WINDOW / 2) {
     // oxlint-disable-next-line no-await-in-loop
     await goOn(page, mac, { from: at, to: at });
     // oxlint-disable-next-line no-await-in-loop
-    assert.ok((await count(page)) <= MOST_ITEMS);
+    const kept = await count(page);
+    assert.ok(kept <= MOST_ITEMS && kept > MOST_ITEMS - WINDOW, `${kept} items`);
     // oxlint-disable-next-line no-await-in-loop
     assert.ok((await fromEnd(page)) <= 1, `not at the end after ${at}`);
   }
 
-  await words(page, /^number 1519 /).waitFor();
+  await words(page, /^number 2299 /).waitFor();
 }
 
 async function holdOn(page: Page, text: RegExp) {
@@ -84,44 +85,16 @@ async function forgetsUnderAReader(page: Page, mac: Mac) {
   await goOn(page, mac, { from: 1_000, to: 1_100 });
   const held = /^number 1050 /;
   const top = await holdOn(page, held);
-  await goOn(page, mac, { from: 1_110, to: 1_500 });
+  await goOn(page, mac, { from: 1_150, to: 2_200 });
   assert.ok((await count(page)) <= MOST_ITEMS);
   assert.ok(Math.abs((await topOf(words(page, held))) - top) <= 1.5);
   assert.equal(await words(page, "Newer steps are not shown here.").count(), 1);
 
   await jump(page).tap();
-  await words(page, /^number 1519 /).waitFor();
+  await words(page, /^number 2299 /).waitFor();
   await jump(page).waitFor({ state: "detached" });
   assert.ok((await fromEnd(page)) <= 1);
   assert.equal(await count(page), WINDOW);
-}
-
-async function forgetsBelowEarlierSteps(page: Page, mac: Mac) {
-  await goOn(page, mac, { from: 1_000, to: 1_200 });
-  const button = page.locator(".chat-earlier");
-
-  for (let from = 980; from >= 900; from -= WINDOW) {
-    mac.chat.older = { ...mac.chat.page, items: windowFrom(from), before: `b${from}` };
-    const first = new RegExp(`^number ${from + WINDOW} `);
-    // oxlint-disable-next-line no-await-in-loop
-    await button.evaluate((part) => part.scrollIntoView({ block: "center" }));
-    // oxlint-disable-next-line no-await-in-loop
-    await nextFrames(page);
-    // oxlint-disable-next-line no-await-in-loop
-    const top = await topOf(words(page, first));
-    // oxlint-disable-next-line no-await-in-loop
-    await button.tap();
-    // oxlint-disable-next-line no-await-in-loop
-    await words(page, new RegExp(`^number ${from} `)).waitFor({ state: "attached" });
-    // oxlint-disable-next-line no-await-in-loop
-    await nextFrames(page);
-    // oxlint-disable-next-line no-await-in-loop
-    assert.ok(Math.abs((await topOf(words(page, first))) - top) <= 1.5, `moved at ${from}`);
-    // oxlint-disable-next-line no-await-in-loop
-    assert.ok((await count(page)) <= MOST_ITEMS);
-  }
-
-  assert.equal(await words(page, "Newer steps are not shown here.").count(), 1);
 }
 
 async function outlivesAStream(page: Page, mac: Mac) {
@@ -231,10 +204,6 @@ async function healsAfterDamage(page: Page, mac: Mac) {
 const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[] = [
   { name: "old items leave at the end without a jump", visit: forgetsAtTheEnd },
   { name: "a reader keeps the place while the memory is full", visit: forgetsUnderAReader },
-  {
-    name: "earlier steps push out the newest ones without a jump",
-    visit: forgetsBelowEarlierSteps,
-  },
   { name: "a new stream brings the conversation back", visit: outlivesAStream },
   { name: "a return marks the words until a new page comes", visit: asksAgainAfterAReturn },
   { name: "a choice that the Mac took is no failure", visit: waitsForASlowMac },

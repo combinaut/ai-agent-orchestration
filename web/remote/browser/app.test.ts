@@ -127,7 +127,7 @@ const SCREENS: ScreenCheck[] = [
     push: true,
     ready: "Other agents",
     row: /tide/,
-    detail: "Worker of Harbor",
+    detail: "Codex · gpt-5.4",
   },
   {
     tab: "PRs",

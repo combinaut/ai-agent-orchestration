@@ -1,3 +1,4 @@
+import { Filler } from "#app/chat/Filler.ts";
 import { Keeper } from "#app/chat/Keeper.ts";
 import type { Chat } from "#app/live/Chat.ts";
 import {
@@ -8,6 +9,7 @@ import {
   onUpdated,
   shallowRef,
   type ShallowRef,
+  watch,
 } from "vue";
 
 interface Options {
@@ -16,34 +18,47 @@ interface Options {
   headOf: (id: string) => string | undefined;
 }
 
-/** Keeps the place in the page around `root`. */
-export function usePlace({ chat, root, headOf }: Options) {
-  const keeper = shallowRef<Keeper>();
+/** Keeps the place in the page around `root`, and enough words above it. */
+export function usePlace(options: Options) {
+  const { chat } = options;
+  const place = shallowRef<ReturnType<typeof attach>>();
   const stop = new AbortController();
-  const resized = new ResizeObserver(() => keeper.value?.settle());
 
   onMounted(() => {
-    const page = root.value?.closest(".k-page");
-
-    if (root.value && page) {
-      const now = new Keeper({ chat, root: root.value, page, headOf });
-      keeper.value = now;
-      const options = { passive: true, signal: stop.signal };
-      page.addEventListener("scroll", () => now.scrolled(), options);
-      resized.observe(page);
-      resized.observe(root.value);
-    }
+    place.value = attach(options, stop.signal);
   });
-  onBeforeUpdate(() => keeper.value?.beforeUpdate());
-  onUpdated(() => keeper.value?.updated());
-  onBeforeUnmount(() => {
-    stop.abort();
-    resized.disconnect();
-  });
+  watch([chat.talk, chat.earlier, chat.isLive], () => place.value?.settle(), { flush: "post" });
+  onBeforeUpdate(() => place.value?.keeper.beforeUpdate());
+  onUpdated(() => place.value?.keeper.updated());
+  onBeforeUnmount(() => stop.abort());
 
   return {
-    isFollowing: computed(() => keeper.value?.isFollowing.value ?? true),
-    holdForFold: () => keeper.value?.holdForFold(),
-    goToNow: () => keeper.value?.goToNow(),
+    isFollowing: computed(() => place.value?.keeper.isFollowing.value ?? true),
+    holdForFold: () => place.value?.keeper.holdForFold(),
+    goToNow: () => place.value?.keeper.goToNow(),
   };
+}
+
+function attach({ chat, root: { value: root }, headOf }: Options, signal: AbortSignal) {
+  const page = root?.closest(".k-page");
+
+  if (!root || !page) {
+    return undefined;
+  }
+
+  const keeper = new Keeper({ chat, root, page, headOf });
+  page.addEventListener("scroll", () => keeper.scrolled(), { passive: true, signal });
+  const filler = new Filler({ chat, page, signal, near: () => keeper.near() });
+
+  function settle() {
+    keeper.settle();
+    filler.check();
+  }
+
+  const resized = new ResizeObserver(settle);
+  resized.observe(page);
+  resized.observe(root);
+  signal.addEventListener("abort", () => resized.disconnect());
+
+  return { keeper, settle };
 }

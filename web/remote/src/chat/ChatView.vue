@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { type Block, blocksOf } from "#app/chat/blocks.ts";
+import ChatEvents from "#app/chat/ChatEvents.vue";
 import ChatInline from "#app/chat/ChatInline.vue";
 import ChatNow from "#app/chat/ChatNow.vue";
 import ChatProse from "#app/chat/ChatProse.vue";
@@ -26,7 +27,7 @@ const { chat, row, opened, gone, pause } = defineProps<{
 }>();
 
 const LABELS: Partial<Record<ChatKind, string>> = {
-  Unknown: "Unknown sender",
+  Unknown: "Message",
   Question: "Question",
   Gap: "Gap",
   Handover: "Handover",
@@ -35,10 +36,11 @@ const BEHIND = {
   steps: "Newer steps are not shown here.",
   session: "A new session took over.",
 };
-const EARLIER = {
-  idle: "Load earlier",
-  loading: "Loading earlier…",
-  failed: "Could not load. Try again",
+const TOPS = {
+  idle: "Loading…",
+  loading: "Loading…",
+  full: "Earlier steps do not fit here.",
+  failed: "",
 };
 
 const root = useTemplateRef<HTMLElement>("root");
@@ -47,6 +49,21 @@ const openSteps = ref(new Set<string>());
 const talk = computed(() => chat.talk.value);
 const blocks = computed(() => blocksOf(talk.value?.items ?? []));
 const isOld = computed(() => gone !== undefined || chat.isOld.value);
+const hasFailed = computed(() => chat.earlier.value === "failed" && gone === undefined);
+/** What stands above the first item. It keeps its height while the words are old. */
+const top = computed(() => {
+  const { before, behind, items = [] } = talk.value ?? {};
+
+  if (items.length === 0 || gone !== undefined || behind === "session") {
+    return undefined;
+  }
+
+  if (before === null) {
+    return "The conversation starts here.";
+  }
+
+  return isOld.value ? "" : TOPS[chat.earlier.value];
+});
 const isOpen = ({ steps }: Block) => steps?.some(({ id }) => openSteps.value.has(id)) ?? false;
 const { isFollowing, holdForFold, goToNow } = usePlace({
   chat,
@@ -88,18 +105,19 @@ onBeforeUnmount(() => chat.rest());
     :class="{ 'kit-stale': pause || isOld }"
     :aria-label="`Conversation of ${row.name}`"
   >
-    <button
-      v-if="talk?.before && !gone"
-      type="button"
-      class="chat-earlier"
-      :aria-disabled="chat.earlier.value === 'loading'"
-      @click="chat.loadEarlier()"
-    >
-      {{ EARLIER[chat.earlier.value] }}
+    <button v-if="hasFailed" type="button" class="chat-earlier" @click="chat.retryEarlier()">
+      Could not load. Try again
     </button>
+    <p v-else-if="top !== undefined" class="chat-top">{{ top }}</p>
     <template v-for="block in blocks" :key="block.id">
+      <chat-events
+        v-if="block.steps && block.run === 'events'"
+        :events="block.steps"
+        :open="isOpen(block)"
+        @fold="fold(block)"
+      />
       <chat-steps
-        v-if="block.steps"
+        v-else-if="block.steps"
         :steps="block.steps"
         :open="isOpen(block)"
         @fold="fold(block)"

@@ -1,10 +1,11 @@
-import { LIMITS, withEarlier, withLatest } from "#app/chat/talk.ts";
+import { hasRoom, LIMITS, withEarlier, withLatest } from "#app/chat/talk.ts";
 import { item, pageOf } from "#test/chat/sample.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
 const ids = (talk: { items: { id: string }[] }) => talk.items.map(({ id }) => id).join(" ");
 const items = (...names: string[]) => names.map((name) => item(name));
+const big = (id: string) => item(id, "Agent", "x".repeat(300 * 1_024));
 const many = (from: number, count: number) =>
   Array.from({ length: count }, (_, at) => item(`n${from + at}`));
 
@@ -52,16 +53,51 @@ test("a new session replaces the conversation, and waits for a reader", () => {
   assert.equal(held.before, null);
 });
 
-test("the memory stays bounded at both ends", () => {
-  let talk = withLatest(undefined, pageOf(many(1_000, 200), { before: "p0" }), false);
-  const next = pageOf(many(1_150, 200), { before: "p1" });
-  const trimmed = withLatest(talk, next, false);
-  assert.equal(trimmed.items.length, 200);
-  assert.equal(trimmed.before, "p1");
-  assert.equal(withLatest(talk, next, true).behind, "steps");
+test("at the end the oldest items leave, up to where a page began", () => {
+  let talk = withLatest(undefined, pageOf(many(2_000, 20), { before: "p2000" }), false);
 
-  talk = withEarlier(talk, pageOf(many(800, 200), { before: "p2" }));
-  assert.equal(talk.items.length, LIMITS.items);
-  assert.equal(talk.items[0]?.id, "n800");
-  assert.equal(talk.behind, "steps");
+  for (let from = 1_800; from >= 1_200; from -= 200) {
+    talk = withEarlier(talk, pageOf(many(from, 200), { before: `p${from}` }));
+  }
+
+  const near = withLatest(talk, pageOf(many(2_010, 200), { before: "p2010" }), false);
+  assert.equal(near.items.length, 1_010);
+  const next = withLatest(near, pageOf(many(2_200, 20), { before: "p2200" }), false);
+  assert.equal(next.items.length, 1_020);
+  const cut = withLatest(next, pageOf(many(2_210, 20), { before: "p2210" }), false);
+  assert.equal(cut.items[0]?.id, "n1400");
+  assert.equal(cut.before, "p1400");
+  assert.equal(cut.items.at(-1)?.id, "n2229");
+  assert.equal(cut.behind, undefined);
+});
+
+test("a reader of a full memory keeps every item", () => {
+  const talk = withLatest(undefined, pageOf(many(1_000, 1_000), { before: "p0" }), false);
+  const held = withLatest(talk, pageOf(many(1_990, 100), { before: "p1" }), true);
+  assert.equal(ids(held), ids(talk));
+  assert.equal(held.behind, "steps");
+});
+
+test("earlier items push out the newest, but none that the reader is near", () => {
+  const talk = withLatest(undefined, pageOf(many(1_000, 1_000), { before: "p0" }), false);
+  const older = pageOf(many(800, 200), { before: "p1" });
+  const next = withEarlier(talk, older, "n1100");
+  assert.equal(next.items.length, LIMITS.items);
+  assert.equal(next.items[0]?.id, "n800");
+  assert.equal(next.behind, "steps");
+
+  assert.equal(withEarlier(talk, older, "n1950").items.at(-1)?.id, "n1950");
+  assert.equal(withEarlier(talk, older).items.length, 1_200);
+});
+
+test("letters count as well as items", () => {
+  const talk = withLatest(
+    undefined,
+    pageOf([big("a"), big("b"), big("c")], { before: "p" }),
+    false,
+  );
+
+  assert.equal(hasRoom(talk, "b"), true);
+  assert.equal(hasRoom(talk), false);
+  assert.equal(ids(withEarlier(talk, pageOf([big("z")], { before: "o" }), "a")), "z a b");
 });
