@@ -294,14 +294,17 @@ test("a sign-out in one tab leaves no words in the other", () => {
 });
 
 test("a closed storage leaves the words in the page", async () => {
-  const closed = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-    throw new Error("closed");
+  vi.stubGlobal("localStorage", {
+    getItem: () => null,
+    setItem: () => {
+      throw new Error("closed");
+    },
   });
   const { box, first } = open();
   say(box);
   box.write("a", "Draft");
   await wait();
-  closed.mockRestore();
+  vi.unstubAllGlobals();
   assert.equal(first()?.state, "sent");
   assert.equal(box.draftOf("a"), "Draft");
 });

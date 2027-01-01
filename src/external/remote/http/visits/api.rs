@@ -66,10 +66,10 @@ pub(in crate::external::remote::http) async fn safety(
 
 #[test]
 fn export_remote_types() {
+    use crate::domain::remote::message::{ChatIds, ChatSend, ChatSent};
     use crate::domain::remote::{
         agents::AgentsSnapshot, machine::MachineSnapshot, prs::PrsSnapshot, todo::TodoSnapshot,
     };
-    use crate::domain::remote::message::{ChatIds, ChatSend, ChatSent};
     use ts_rs::{Config, TS};
 
     let dir = std::env::var_os("TS_RS_EXPORT_DIR").unwrap_or_else(|| "web/remote/src/types".into());
