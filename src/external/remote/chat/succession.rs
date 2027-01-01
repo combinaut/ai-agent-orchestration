@@ -75,15 +75,6 @@ impl State {
             next,
         })
     }
-
-    pub(super) fn missing(&self, t: &Target) -> String {
-        if self.destination(t).err() == Some(STALE) {
-            "Agent is gone"
-        } else {
-            "Waiting for verified history"
-        }
-        .into()
-    }
 }
 
 impl Move {
