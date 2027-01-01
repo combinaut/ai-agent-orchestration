@@ -1,24 +1,18 @@
-import MarkdownIt, { type Token } from "markdown-it";
+import { blockParser, type Table } from "#app/chat/markdown.ts";
+import type { Token } from "markdown-it";
 
 export type Prose =
   | { kind: "heading" | "text" | "code"; text: string }
   | { kind: "bullets"; lines: string[]; depth?: number }
-  | { kind: "numbers"; lines: string[]; start: number; depth?: number };
+  | { kind: "numbers"; lines: string[]; start: number; depth?: number }
+  | ({ kind: "table" } & Table)
+  | { kind: "quote"; parts: Prose[] }
+  | { kind: "line" };
 
 type Reader = (parts: Prose[], tokens: Token[], at: number) => void;
 
-/** The parser drops what is nested deeper. */
 const DEEPEST = 100;
-
-/** The forms that are off stay text, as they are written. */
-const markdown = new MarkdownIt({ maxNesting: DEEPEST }).disable([
-  "blockquote",
-  "code",
-  "inline",
-  "lheading",
-  "reference",
-  "table",
-]);
+const markdown = blockParser(DEEPEST);
 
 const readers = new Map<string, Reader>([
   ["list_item_open", addEntry],
@@ -28,13 +22,16 @@ const readers = new Map<string, Reader>([
     (parts, tokens, at) =>
       parts.push({ kind: "code", text: tokens[at]?.content.replace(/\n$/, "") ?? "" }),
   ],
-  ["hr", (parts, tokens, at) => parts.push({ kind: "text", text: tokens[at]?.markup ?? "" })],
+  ["hr", (parts) => parts.push({ kind: "line" })],
+  [
+    "table",
+    (parts, tokens, at) => parts.push({ kind: "table", ...(tokens[at]?.meta?.["table"] as Table) }),
+  ],
 ]);
 
 /** Reads the few forms that agents write. Everything else stays text. */
 export function proseOf(text: string): Prose[] {
   const tokens = markdown.parse(text, {});
-  const parts: Prose[] = [];
   const lines = text.split(/\r\n?|\n/);
 
   if (tokens.some(({ level }) => level >= DEEPEST - 1)) {
@@ -49,34 +46,63 @@ export function proseOf(text: string): Prose[] {
         .join("\n")
         .trimEnd();
     }
-
-    readers.get(token.type)?.(parts, tokens, at);
   }
 
-  return /(?:^|\s)\*$/.test(text) ? withStar(parts) : parts;
+  const parts = partsOf(tokens);
+  const mark = /(?:^|[\s>])([-*+])$/.exec(text)?.[1];
+
+  return mark ? withMark(parts, mark) : parts;
 }
 
-/** A star at the end may become bold text, so it is no empty entry. */
-function withStar(parts: Prose[]) {
-  const list = parts.at(-1);
+function partsOf(tokens: Token[]): Prose[] {
+  const parts: Prose[] = [];
 
-  if (list?.kind === "bullets" && list.lines.at(-1) === "") {
-    list.lines.pop();
+  for (let at = 0; at < tokens.length; at += 1) {
+    const token = tokens[at];
 
-    if (list.lines.length === 0) {
-      parts.pop();
-    }
-
-    const before = parts.at(-1);
-
-    if (before && "lines" in before && before.lines.at(-1) === "") {
-      before.lines[before.lines.length - 1] = "*";
-    } else {
-      parts.push({ kind: "text", text: "*" });
+    if (token?.type === "blockquote_open") {
+      const end = tokens.findIndex(
+        ({ type, level }, index) =>
+          index > at && type === "blockquote_close" && level === token.level,
+      );
+      parts.push({ kind: "quote", parts: partsOf(tokens.slice(at + 1, end)) });
+      at = end;
+    } else if (token) {
+      readers.get(token.type)?.(parts, tokens, at);
     }
   }
 
   return parts;
+}
+
+/** A mark at the end may become bold text or a line, so it is no empty entry. */
+function withMark(parts: Prose[], mark: string) {
+  const last = parts.at(-1);
+
+  if (last?.kind === "quote") {
+    withMark(last.parts, mark);
+  } else if (last?.kind === "bullets" && last.lines.at(-1) === "") {
+    last.lines.pop();
+
+    if (last.lines.length === 0) {
+      parts.pop();
+    }
+
+    addMark(parts, mark);
+  }
+
+  return parts;
+}
+
+/** It stands in the empty entry around it, or alone. */
+function addMark(parts: Prose[], mark: string) {
+  const before = parts.at(-1);
+
+  if (before && "lines" in before && before.lines.at(-1) === "") {
+    before.lines[before.lines.length - 1] = mark;
+  } else {
+    parts.push({ kind: "text", text: mark });
+  }
 }
 
 const typeAt = (tokens: Token[], at: number) => tokens[at]?.type;
@@ -93,8 +119,9 @@ function addText(parts: Prose[], tokens: Token[], at: number) {
   }
 }
 
-/** How deep the list of an entry is nested. Each list and each entry is one level. */
-const depthOf = ({ level }: Token) => (level > 1 ? (level - 1) / 2 : undefined);
+/** How deep the list of an entry is nested in its quote. Each list and each entry is one level. */
+const depthOf = ({ level }: Token, [first]: Token[]) =>
+  (level - 1 - (first?.level ?? 0)) / 2 || undefined;
 
 /** The list before this entry, if the entry belongs to it. */
 function listBefore(parts: Prose[], tokens: Token[], at: number) {
@@ -107,7 +134,7 @@ function listBefore(parts: Prose[], tokens: Token[], at: number) {
 
   const isSame = token.info
     ? last.kind === "numbers" && goesOn(last.start + last.lines.length, tokens, at)
-    : last.kind === "bullets" && last.depth === depthOf(token);
+    : last.kind === "bullets" && last.depth === depthOf(token, tokens);
 
   return isSame ? last : undefined;
 }
@@ -120,7 +147,7 @@ function addEntry(parts: Prose[], tokens: Token[], at: number) {
   if (before) {
     before.lines.push("");
   } else if (token) {
-    const depth = depthOf(token);
+    const depth = depthOf(token, tokens);
     const list = { lines: [""], ...(depth && { depth }) };
     parts.push(
       token.info

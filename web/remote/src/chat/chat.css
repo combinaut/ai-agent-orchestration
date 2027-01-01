@@ -29,6 +29,61 @@
     @apply mb-1.5;
   }
 
+  .chat-table {
+    @apply mb-3.5 overflow-x-auto;
+    overscroll-behavior-x: contain;
+
+    & table {
+      @apply min-w-full border-collapse;
+    }
+
+    & tr {
+      @apply border-b border-(--kit-line);
+    }
+
+    & tbody > tr:last-child {
+      @apply border-b-0;
+    }
+
+    & :is(th, td) {
+      @apply px-2.5 py-2 text-start align-top first:pl-0 last:pr-0;
+    }
+
+    & th {
+      @apply font-semibold;
+    }
+
+    /* Words decide the least width of a column, and only a word wider than this breaks. */
+    & :is(th, td) > div {
+      @apply max-w-[min(18rem,75cqw)] wrap-break-word;
+    }
+
+    & .chat-long > div {
+      @apply min-w-[min(9rem,60cqw)];
+    }
+
+    & .chat-link {
+      @apply wrap-break-word;
+    }
+  }
+
+  .chat-quote {
+    @apply mb-3.5 min-h-lh border-l-[0.19rem] border-(--kit-line) pl-[min(0.75rem,4%)];
+
+    & > :last-child {
+      @apply mb-0;
+    }
+
+    /* Quotes that are nested deeper stand at one indent. */
+    & & & & {
+      @apply border-l-0 pl-0;
+    }
+  }
+
+  .chat-rule {
+    @apply my-4 border-(--kit-line);
+  }
+
   .chat-mine {
     @apply mt-5 ml-auto w-fit max-w-[91%] rounded-[1.45rem] px-4 py-3;
     background: var(--chat-mine);

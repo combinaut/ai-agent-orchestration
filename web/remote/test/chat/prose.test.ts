@@ -1,5 +1,5 @@
 import { inlineOf } from "#app/chat/inline.ts";
-import { proseOf } from "#app/chat/prose.ts";
+import { type Prose, proseOf } from "#app/chat/prose.ts";
 import { LINKS, WHOLE } from "#test/chat/links.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
@@ -97,6 +97,39 @@ const PIECES = [
   "http://four.example/e",
 ];
 
+const BLOCK_PIECES = [
+  ...PIECES.filter((piece) => piece !== "`"),
+  "|",
+  "|",
+  "\\|",
+  "\n> ",
+  ">",
+  "\n- ",
+  "-",
+  "\n---",
+  "***",
+  "\n\n",
+  "\n| a | b |\n|---|---|\n",
+  "\n|---|---|\n|",
+];
+
+/** Each text of the parts, one per line. */
+const shownIn = (parts: readonly Prose[]): string =>
+  parts
+    .map((part) => {
+      switch (part.kind) {
+        case "quote":
+          return shownIn(part.parts);
+        case "table":
+          return [part.head, ...part.rows].flat().map(wordsOf).join("\n");
+        case "line":
+          return "";
+        default:
+          return wordsOf("lines" in part ? part.lines.join("\n") : part.text);
+      }
+    })
+    .join("\n");
+
 /** The same numbers in each run. */
 function* numbers(seed: number) {
   for (let state = seed; ;) {
@@ -131,6 +164,25 @@ test("made-up mixes lose no word and link only to what is written", () => {
   assert.ok(links > 1_000, `${links} links`);
 });
 
+test("made-up mixes with tables, quotes and lines lose no word", () => {
+  const random = numbers(393);
+  const below = (end: number) => Math.floor((random.next().value ?? 0) * end);
+  const seen = new Set<string>();
+
+  for (let run = 0; run < 20_000; run += 1) {
+    const text = Array.from({ length: 2 + below(18) }, (_, at) =>
+      below(3) === 0 ? `w${at}w` : BLOCK_PIECES[below(BLOCK_PIECES.length)],
+    ).join("");
+    const parts = proseOf(text);
+    const shown = shownIn(parts);
+    const lost = (text.match(/w\d+w|\w+\.example/g) ?? []).filter((word) => !shown.includes(word));
+    assert.deepEqual(lost, [], text);
+    parts.forEach(({ kind }) => seen.add(kind));
+  }
+
+  assert.ok(["table", "quote", "line"].every((kind) => seen.has(kind)));
+});
+
 test.for([
   ["an address that is no link", "[here](http://example.org/a)", "here (http://example.org/a)"],
   ["a file", "[src/a.rs](src/a.rs)", "src/a.rs"],
@@ -155,6 +207,8 @@ test.for([
     ],
   ],
   ["- a\n- *", [{ kind: "bullets", lines: ["a", "*"] }]],
+  ["- a\n- -", [{ kind: "bullets", lines: ["a", "-"] }]],
+  ["> -", [{ kind: "quote", parts: [{ kind: "text", text: "-" }] }]],
   ["1. *", [{ kind: "numbers", lines: ["*"], start: 1 }]],
   [
     "* a\n*",
@@ -163,7 +217,7 @@ test.for([
       { kind: "text", text: "*" },
     ],
   ],
-] as const)("a star at the end of %j is no empty entry", ([text, parts]) => {
+] as const)("a mark at the end of %j is no empty entry", ([text, parts]) => {
   assert.deepEqual(proseOf(text), parts);
 });
 
@@ -194,6 +248,10 @@ const HOSTILE = [
   "|",
   "- ",
   "> ",
+  ">",
+  "> a\n",
+  "---\n",
+  "| a | b |\n|---|---|\n",
   "- a\n",
   "1. a\n\n",
   "```\n",
@@ -224,12 +282,95 @@ test("a list in a list keeps the numbers of both", () => {
   ]);
 });
 
-test.for(["| a | b |\n|---|---|\n| 1 | 2 | 3 |", "> a\n> b", "[1]: https://a.example", "---"])(
+test.for(["[1]: https://a.example", "a\n===", "a | b", "| a | b |\n|---|", "a\n--"])(
   "%j stays text",
   (text) => {
     assert.deepEqual(proseOf(text), [{ kind: "text", text }]);
   },
 );
+
+test("a table keeps its sides, its escaped bars and each cell", () => {
+  const text = "| a | b | c |\n|:--|:-:|--:|\n| x \\| y | `z` |\n| 1 | 2 | 3 | four |\n|";
+
+  assert.deepEqual(proseOf(`One:\n${text}`), [
+    { kind: "text", text: "One:" },
+    {
+      kind: "table",
+      head: ["a", "b", "c"],
+      sides: ["left", "center", "right"],
+      rows: [
+        ["x | y", "`z`"],
+        ["1", "2", "3", "four"],
+      ],
+    },
+  ]);
+});
+
+test("a quote holds parts of its own", () => {
+  assert.deepEqual(proseOf("> a\n> - b\n>   - c\n>\n> > d\n>\n> ```\n> e\n> ```\n\nf"), [
+    {
+      kind: "quote",
+      parts: [
+        { kind: "text", text: "a" },
+        { kind: "bullets", lines: ["b"] },
+        { kind: "bullets", lines: ["c"], depth: 1 },
+        { kind: "quote", parts: [{ kind: "text", text: "d" }] },
+        { kind: "code", text: "e" },
+      ],
+    },
+    { kind: "text", text: "f" },
+  ]);
+});
+
+test("a line under text leaves the text as it is", () => {
+  assert.deepEqual(proseOf("a\n---\nb\n\n***\nc"), [
+    { kind: "text", text: "a" },
+    { kind: "line" },
+    { kind: "text", text: "b" },
+    { kind: "line" },
+    { kind: "text", text: "c" },
+  ]);
+});
+
+/** The kinds on the page, with those in the last quote. */
+function looksOf(parts: readonly Prose[]): string {
+  const last = parts.at(-1);
+  const kinds = parts.map(({ kind }) => kind).join(" ");
+
+  return last?.kind === "quote" && last.parts.length > 0
+    ? `${kinds}(${looksOf(last.parts)})`
+    : kinds;
+}
+
+test.for([
+  "| a | b |\n|---|:-:|\n| 1 | 2 |\n| 3 | 4 |\n---\n",
+  "a | b\n--- | ---\n1 | 2\n\nc",
+  "a\n| b | c |\n| --- | --- |\n| 1 | 2 |",
+  "> a\n> b\n\nc",
+  "> a\n>\n> - b\n> - c",
+  "> | a | b |\n> |---|---|\n> | 1 | 2 |",
+  "a\n\n---\n\nb",
+  "a\n---\nb",
+  "- a\n- b\n\n---\n",
+  "- a\n- b\n---\n",
+  "> a\n---\nb",
+  "- a | b\n---\n",
+  "***a***\n\n***\nb",
+])("%j changes its look at most once in each line while it arrives", (text) => {
+  const changes = new Map<number, string[]>();
+
+  for (let end = 1; end <= text.length; end += 1) {
+    const lines = text.slice(0, end).split("\n");
+    const looks = changes.get(lines.length) ?? [];
+    const look = looksOf(proseOf(lines.join("\n")));
+    const isNew = looks.at(-1) !== look && !/^[> ]*$/.test(lines.at(-1) ?? "");
+    changes.set(lines.length, isNew ? [...looks, look] : looks);
+  }
+
+  for (const [row, looks] of changes) {
+    assert.ok(looks.length <= 2, `line ${row}: ${looks.join(" > ")}`);
+  }
+});
 
 test("a list that is too deep for the parser stays text", () => {
   const text = `${"- ".repeat(60)}end`;

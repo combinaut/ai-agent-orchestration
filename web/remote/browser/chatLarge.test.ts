@@ -23,6 +23,12 @@ const said = (id: string, text = id): ChatItem => ({ id, kind: "Agent", text, ca
 const THREE = ["one", "two", "three"].map((id) => said(id));
 const LASTS: Record<string, ChatItem[]> = {
   typed: [{ ...said("last", "Yes"), kind: "Owner" }],
+  blocks: [
+    said(
+      "last",
+      "> Quoted words\n> > and inner ones\n\n---\n\n| Animal | Sound it makes at night |\n|---|---|\n| Snake | Hiss |\n\nAll done",
+    ),
+  ],
   streamed: [said("last", "The tests"), said("last", "The tests pass in both engines now")],
 };
 
@@ -86,18 +92,19 @@ function crossing(one: Line, two: Line) {
     : [];
 }
 
-/** Brings each line to the middle by a scroll of the page alone, then looks for it on the screen. */
+/** Brings each line to the middle by a scroll of the page, and of the box of a table, then looks for it on the screen. */
 const hiddenOn = (page: Page) =>
   page.locator(PAGE).evaluate((box) => {
     const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     const hidden: string[] = [];
     const place = box.scrollTop;
-
     function shows(element: Element, at: number) {
+      const side = element.closest(".chat-table") ?? element;
       const middle = box.getBoundingClientRect().top + box.clientHeight / 2;
-      const { top = 0, height = 0 } = range.getClientRects()[at] ?? {};
+      const { top = 0, left = 0, height = 0 } = range.getClientRects()[at] ?? {};
       box.scrollTop += top + height / 2 - middle;
+      side.scrollLeft += left - side.getBoundingClientRect().left;
       const line = range.getClientRects()[at] ?? new DOMRect();
       const spots = [line.left + 2, line.right - 2].flatMap((x) =>
         [line.top + 4, line.bottom - 4].map((y) => document.elementFromPoint(x, y)),
@@ -182,7 +189,7 @@ const showsEveryWord = (size: string, last: ChatItem[]) => async (page: Page, ma
     for (const item of last) {
       /* oxlint-disable no-await-in-loop */
       mac.chat.send({ items: [...THREE, item], status });
-      await page.locator("[data-item=last]", { hasText: item.text }).waitFor();
+      await page.locator("[data-item=last]", { hasText: item.text.split("\n").at(-1) }).waitFor();
       await page.locator(".chat-now-text", { hasText: status }).waitFor({ state: "attached" });
       await look(`${name} status`);
       /* oxlint-enable no-await-in-loop */

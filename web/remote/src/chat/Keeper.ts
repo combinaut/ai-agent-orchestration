@@ -30,6 +30,8 @@ export class Keeper {
   /** The layout of the last known place. In another layout the place is restored. */
   private size = "";
   private isFolding = false;
+  /** Where `settle` left the page for a reader. Only another place is a scroll by the reader. */
+  private heldAt?: number;
 
   constructor(options: Options) {
     this.options = options;
@@ -39,7 +41,7 @@ export class Keeper {
 
   scrolled() {
     if (this.isSettled()) {
-      this.note();
+      this.noteMove();
     } else {
       this.settle();
     }
@@ -47,7 +49,7 @@ export class Keeper {
 
   beforeUpdate() {
     if (this.isSettled() && !this.isFolding) {
-      this.note();
+      this.noteMove();
     }
   }
 
@@ -83,6 +85,7 @@ export class Keeper {
 
   settle() {
     const { page, chat } = this.options;
+    this.heldAt = undefined;
 
     if (chat.place.isFollowing) {
       page.scrollTop = page.scrollHeight;
@@ -93,6 +96,8 @@ export class Keeper {
       if (Math.abs(way) >= 1) {
         page.scrollTop += way;
       }
+
+      this.heldAt = page.scrollTop;
     }
 
     this.size = sizeOf(page);
@@ -100,6 +105,12 @@ export class Keeper {
 
   private isSettled() {
     return sizeOf(this.options.page) === this.size;
+  }
+
+  private noteMove() {
+    if (this.options.page.scrollTop !== this.heldAt) {
+      this.note();
+    }
   }
 
   private note() {
