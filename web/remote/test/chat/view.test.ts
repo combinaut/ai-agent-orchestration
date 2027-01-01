@@ -1,3 +1,4 @@
+import { Chat } from "#app/live/Chat.ts";
 import type { ChatEvent } from "#app/types/ChatEvent.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
 import type { ChatItem } from "#app/types/ChatItem.ts";
@@ -10,7 +11,10 @@ import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
 
 enableAutoUnmount(afterEach);
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const WORKER_ROW = 2;
 const accepted = () => new Response(null, { status: 204 });
@@ -59,6 +63,7 @@ test.for([false, true])("a tap on an agent opens its conversation, wide: %s", as
     lease: "lease-1",
     epoch: 1,
     agent: "work-1",
+    seat: "seat-work-1",
   });
   assert.match(chat().text(), /Loading…/);
 
@@ -344,6 +349,43 @@ test("a successor that comes after the agent was gone is followed", async () => 
   assert.doesNotMatch(app.text(), /no longer in the list/);
 });
 
+test.for([false, true])("a successor is asked for after an absence, wide: %s", async (wide) => {
+  const { app, mac, newest, tell, chat } = await openChat(wide);
+  await tell({});
+  newest().sendText("chat-lease", "lease-2");
+  newest().send("agents", replaced);
+  await flushPromises();
+  assert.doesNotMatch(app.text(), /no longer in the list/);
+  await vi.waitFor(() => assert.equal(mac.sent("/api/chat").length, 2), 2_000);
+  assert.deepEqual(mac.sent("/api/chat")[1]?.body, {
+    lease: "lease-2",
+    epoch: 1,
+    agent: "work-1",
+    seat: "seat-work-1",
+  });
+
+  await tell({ lease: "lease-2", row: "work-9" }, handover);
+  assert.match(app.find(wide ? "section h2" : ".kit-push").text(), /tide two/);
+  assert.match(chat().text(), /Handover\s*Another session\./);
+});
+
+test.for([
+  ["two agents in the seat", { ...replaced, others: [{ ...next, id: "work-10" }] }],
+  ["a list that is not whole", { ...replaced, omitted: 1 }],
+  ["another seat", { ...replaced, groups: [{ band: 3, architect: harbor, workers: [scout] }] }],
+] as const)("%s names no successor", async ([, list]) => {
+  const { newest, tell, chat } = await openChat();
+  await tell({});
+  newest().sendText("chat-lease", "lease-2");
+  newest().send("agents", list);
+  await flushPromises();
+  await vi.waitFor(() => assert.equal(line(chat()), "This agent is no longer in the list."), 2_000);
+
+  newest().send("agents", replaced);
+  await flushPromises();
+  assert.notEqual(line(chat()), "This agent is no longer in the list.");
+});
+
 test("a row that left the list is gone when the Mac no longer tells of it", async () => {
   const { newest, tell, chat } = await openChat();
   await tell({});
@@ -359,6 +401,22 @@ test("a list that the Mac cannot read does not call the agent gone", async () =>
   newest().send("agents", { ...without, status: { kind: "Unavailable", data: { since_utc: 1 } } });
   await flushPromises();
   assert.equal(line(chat()), "The Mac cannot see its agents now.");
+});
+
+test("a list that can be read again ends the trouble", async () => {
+  const { mac, newest, tell } = await openChat();
+  await tell({});
+  const again = vi.spyOn(Chat.prototype, "again");
+  const away = { kind: "Unavailable", data: { since_utc: 1 } } as const;
+  vi.spyOn(Chat.prototype, "recover");
+  newest().send("agents", { ...full, status: away });
+  await flushPromises();
+  assert.equal(vi.mocked(Chat.prototype.recover).mock.calls.length, 0);
+  newest().send("agents", replaced);
+  await flushPromises();
+  assert.equal(vi.mocked(Chat.prototype.recover).mock.calls.length, 1);
+  assert.equal(again.mock.calls.length, 0);
+  assert.equal(mac.sent("/api/chat").length, 1);
 });
 
 test("a new list with the same agent asks for nothing again", async () => {

@@ -4,6 +4,7 @@ import AgentsDetail from "#app/agents/AgentsDetail.vue";
 import AgentsList from "#app/agents/AgentsList.vue";
 import AiIcon from "#app/agents/AiIcon.vue";
 import {
+  agentInSeat,
   agentNamed,
   barText,
   emptyTitle as agentsEmptyTitle,
@@ -266,6 +267,29 @@ const agentsStale = computed(
     live.shown.agents.value !== undefined ||
     (agents.value !== undefined && isAgentsStale(agents.value)),
 );
+/** What the Mac says now counts, else the one agent in the seat. */
+const hasSuccessor = computed(() => {
+  const { isNow, row } = live.chat;
+
+  if (isNow.value && row.value !== undefined) {
+    return row.value !== null;
+  }
+
+  const seat = agentPick.picked.value?.seat;
+
+  return Boolean(seat && agents.value && agentInSeat(seat, agents.value));
+});
+/** The open agent or its successor, by a list that the Mac can read. */
+const knownAgent = computed(() => {
+  const agent = agentPick.picked.value;
+
+  if (!agent || !agents.value || isAgentsStale(agents.value)) {
+    return undefined;
+  }
+
+  return agentPick.isGone.value ? agentInSeat(agent.seat, agents.value)?.id : agent.id;
+});
+watch(knownAgent, (known) => known && live.chat.recover());
 const agentGone = computed(() => {
   if (!agentPick.isGone.value) {
     return undefined;
@@ -275,9 +299,7 @@ const agentGone = computed(() => {
     return "The Mac cannot see its agents now.";
   }
 
-  const { isNow, row } = live.chat;
-
-  return isNow.value && row.value ? undefined : "This agent is no longer in the list.";
+  return hasSuccessor.value ? undefined : "This agent is no longer in the list.";
 });
 const pushedAgent = computed(() => (active.value === "agents" ? leavingAgent.value : undefined));
 const pushedPr = computed(() => (active.value === "prs" ? leavingPr.value : undefined));

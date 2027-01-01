@@ -16,9 +16,15 @@ interface Options {
 const sizeOf = ({ scrollHeight, clientHeight, clientWidth }: Element) =>
   `${scrollHeight} ${clientHeight} ${clientWidth}`;
 
-/** The height under the bar where the visible text begins. */
-const lineOf = (page: Element) =>
-  page.getBoundingClientRect().top + (parseFloat(getComputedStyle(page).scrollPaddingTop) || 0);
+/** Where a part is under the bar, in the pixels of the page, also while the page comes in smaller. */
+function placeOf(part: Element, page: Element) {
+  const whole = page.getBoundingClientRect();
+  const { top, height } = part.getBoundingClientRect();
+  const scale = whole.height / page.clientHeight || 1;
+  const bar = parseFloat(getComputedStyle(page).scrollPaddingTop) || 0;
+
+  return { top: (top - whole.top) / scale - bar, height: height / scale };
+}
 
 const isHead = ({ dataset }: HTMLElement) => "fold" in dataset;
 const idOf = ({ dataset }: HTMLElement) => dataset["item"] ?? "";
@@ -94,7 +100,8 @@ export class Keeper {
 
       // WebKit ends a scroll by key at each write, also of the same place.
       if (Math.abs(way) >= 1) {
-        page.scrollTop += way;
+        // WebKit cuts off the part after the point.
+        page.scrollTop = Math.round(page.scrollTop + way);
       }
 
       this.heldAt = page.scrollTop;
@@ -127,17 +134,20 @@ export class Keeper {
 
   private hold() {
     const { page } = this.options;
-    const line = lineOf(page);
-    const part = this.items().find((item) => item.getBoundingClientRect().bottom > line);
+    const part = this.items().find((item) => {
+      const { top, height } = placeOf(item, page);
+
+      return top + height > 0;
+    });
 
     if (!part) {
       this.save({ isFollowing: false });
       return;
     }
 
-    const { top, height } = part.getBoundingClientRect();
-    const share = (line - top) / Math.max(1, height);
-    const held = { id: idOf(part), isFold: isHead(part), top: top - line, share };
+    const { top, height } = placeOf(part, page);
+    const share = -top / Math.max(1, height);
+    const held = { id: idOf(part), isFold: isHead(part), top, share };
     this.save({ isFollowing: false, held: { ...held, width: page.clientWidth } });
   }
 
@@ -149,15 +159,17 @@ export class Keeper {
   /** How far the held item is from its place. Turned text keeps the share that was read. */
   private wayTo(held: Held) {
     const { page } = this.options;
-    const box = this.partOf(held)?.getBoundingClientRect();
+    const part = this.partOf(held);
 
-    if (!box) {
+    if (!part) {
       return 0;
     }
 
+    const { top, height } = placeOf(part, page);
+
     const isTurned = held.width !== page.clientWidth && held.share > 0;
 
-    return box.top - lineOf(page) - (isTurned ? -held.share * box.height : held.top);
+    return top - (isTurned ? -held.share * height : held.top);
   }
 
   private partOf({ id, isFold }: Held) {

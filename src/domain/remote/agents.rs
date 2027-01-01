@@ -34,6 +34,8 @@ pub(crate) enum SourceStatus {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct AgentRow {
     pub id: String,
+    /// The same for each agent that follows another in its role.
+    pub seat: String,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]

@@ -13,22 +13,11 @@ pub(super) struct Move {
 impl State {
     pub(super) fn observe(&mut self, raw: &super::Snapshot, snap: &super::AgentsSnapshot) {
         self.omitted = snap.omitted > 0;
-        let current = self
-            .phones
-            .values()
-            .filter_map(|p| p.target.as_ref())
-            .chain(self.previous.values().map(|v| &v.target));
-        let ids: std::collections::HashSet<_> = current.map(|t| &t.agent).collect();
-        self.present.clear();
-        if ids.is_empty() {
-            return;
-        }
         self.present = raw
             .agents
             .iter()
             .chain(&raw.panes)
             .map(crate::domain::remote::agents::pane_id)
-            .filter(|id| ids.contains(id))
             .collect();
     }
 

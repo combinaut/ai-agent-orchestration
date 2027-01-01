@@ -10,6 +10,8 @@ pub(crate) struct ChatSelection {
     pub lease: String,
     pub epoch: u32,
     pub agent: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    pub seat: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -75,7 +77,7 @@ fn conversation_fixture_fits_one_frame() {
 }
 
 mod binding;
-pub(crate) use binding::{Binding, Runtime, ambiguous, roster};
+pub(crate) use binding::{Binding, Runtime, ambiguous, role_key, roster};
 
 pub(crate) fn opaque(value: &str) -> u64 {
     use sha2::{Digest, Sha256};

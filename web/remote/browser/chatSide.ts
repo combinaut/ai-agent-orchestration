@@ -26,6 +26,8 @@ export class ChatSide {
   row?: string | null;
   /** Each choice of an agent that the Mac took. */
   readonly choices: string[] = [];
+  /** The seat that came with the last choice. */
+  seat?: string;
   /** A slow Mac takes a choice and sends no page. */
   isSlow = false;
   private chosenAt = -Infinity;
@@ -60,6 +62,7 @@ export class ChatSide {
     if (body.agent) {
       this.chosenAt = performance.now();
       this.choices.push(body.agent);
+      this.seat = body.seat;
     }
 
     if (!this.isSlow) {

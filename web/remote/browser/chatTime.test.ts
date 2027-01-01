@@ -203,6 +203,34 @@ async function goesOnWithTheSuccessor(page: Page, mac: Mac) {
   assert.equal(await page.locator(".chat").getByText("Another session.").count(), 1);
 }
 
+async function findsTheSuccessorAfterAnAbsence(page: Page, mac: Mac) {
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (document.body.innerText.includes("no longer in the list")) {
+        console.error("the agent was called gone");
+      }
+    }).observe(document.body, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+  mac.chat.isSlow = true;
+  await leaveAndReturn(page, 120_000);
+  await now(page).getByText("Connecting…").waitFor();
+  const coordinator = { ...full.coordinator, id: "next", name: "Coordinator two" };
+  mac.chat.tell("agents", JSON.stringify({ ...full, rev: 99, coordinator }));
+  await rowOf(page, 0).getByText("Coordinator two").waitFor({ state: "attached" });
+  await nextFrames(page);
+  assert.equal(mac.chat.seat, full.coordinator?.seat);
+
+  mac.chat.row = "next";
+  const handover: ChatItem = { id: "h", kind: "Handover", text: "Another session.", call: null };
+  mac.chat.send({ items: [handover, said(1)], generation: "g2", before: null });
+  await page.locator(".kit-push-open h2", { hasText: "Coordinator two" }).waitFor();
+  await words(page, "Another session.").waitFor();
+}
+
 async function tellsOfANewSession(page: Page, mac: Mac) {
   await page.locator(PAGE).evaluate((box) => box.scrollTo(0, 200));
   await jump(page).waitFor();
@@ -239,6 +267,7 @@ const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[]
   { name: "two fast choices end at the second agent", visit: opensTheSecondAgent },
   { name: "a gone agent leaves its words in place", visit: keepsWordsOfAGoneAgent },
   { name: "the page goes on with the successor", visit: goesOnWithTheSuccessor },
+  { name: "a successor is found after an absence", visit: findsTheSuccessorAfterAnAbsence },
   { name: "a new session waits for a reader", visit: tellsOfANewSession },
   { name: "a sign-out takes every word away", visit: losesAllAtSignOut },
   { name: "a damaged event is named and heals", visit: healsAfterDamage },

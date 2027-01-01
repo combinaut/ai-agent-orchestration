@@ -94,7 +94,7 @@ function keepOpen() {
 
 function follow() {
   if (opened) {
-    chat.watch(row.id);
+    chat.watch(row.id, row.seat);
   } else {
     chat.close();
   }
