@@ -6,7 +6,7 @@ pub(crate) fn pane_id(agent: &serde_json::Value) -> String {
     project::stable_id(agent, &mut HashMap::new())
 }
 mod redact;
-pub(super) use redact::redact_label;
+pub(super) use redact::{mask_tokens, redact_label};
 mod task;
 pub(super) use task::clean_task;
 mod types;

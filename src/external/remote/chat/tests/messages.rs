@@ -51,3 +51,22 @@ fn history_reserves_space_for_the_envelope_at_the_byte_limit() {
         assert!(serde_json::to_vec(&page).unwrap().len() < 128 * 1024);
     }
 }
+
+#[test]
+fn commands_and_output_use_the_running_users_home() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = source(dir.path(), Runtime::Claude);
+    let folder = dir.path().join("projects/a");
+    fs::create_dir_all(&folder).unwrap();
+    let path = format!("{}/.orch/reports/log", dir.path().display());
+    let row = json!({"type":"assistant","sessionId":"sid","message":{"content":[
+        {"type":"tool_use","name":"Bash","input":{"command":format!("cat {path}")}},
+        {"type":"tool_result","content":path}
+    ]}});
+    fs::write(folder.join("sid.jsonl"), format!("{row}\n")).unwrap();
+    let items = src.read(None, None).unwrap().page.items;
+    assert_eq!(items[0].kind, ChatKind::Command);
+    assert_eq!(items[0].text, "cat ~/.orch/reports/log");
+    assert_eq!(items[1].kind, ChatKind::Output);
+    assert_eq!(items[1].text, "~/.orch/reports/log");
+}

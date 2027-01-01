@@ -87,6 +87,7 @@ impl Hub {
         snap: &AgentsSnapshot,
     ) {
         let ambiguous = chat::ambiguous(raw, snap);
+        let home: Arc<str> = paths.claude.home().to_str().unwrap_or_default().into();
         let sources = chat::roster(raw, snap)
             .into_iter()
             .map(|(id, binding)| {
@@ -101,7 +102,12 @@ impl Hub {
                         std::path::PathBuf::from,
                     ),
                 };
-                (id, Source { binding, root })
+                let source = Source {
+                    binding,
+                    root,
+                    home: Arc::clone(&home),
+                };
+                (id, source)
             })
             .collect();
         if let Ok(mut state) = self.lock() {

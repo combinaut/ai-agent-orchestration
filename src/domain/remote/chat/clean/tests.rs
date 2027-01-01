@@ -1,4 +1,6 @@
-use super::clean;
+fn clean(raw: &str) -> String {
+    super::clean(raw, "/Users/fern")
+}
 
 #[test]
 fn masks_after_flattening_and_keeps_readable_lines() {
@@ -123,4 +125,49 @@ fn code_exceptions_are_limited_to_code() {
     assert_eq!(clean("DB_PASS=next_token()"), "DB_PASS=[hidden]");
     assert_eq!(clean("password: String"), "password: [hidden]");
     assert_eq!(clean("export PASS=example"), "export PASS=[hidden]");
+}
+
+#[test]
+fn quoted_search_terms_end_at_the_separator() {
+    for quote in ['\'', '"'] {
+        for command in ["rg", "grep", "sed"] {
+            let text =
+                format!("{command} {quote}password={quote} src\nnext {quote}line{quote}\ndone");
+            assert_eq!(clean(&text), text);
+        }
+    }
+}
+
+#[test]
+fn unfinished_quoted_values_end_at_the_line_break() {
+    for quote in ['\'', '"'] {
+        let text = format!("password={quote}two words\nnext line\ndone");
+        assert_eq!(clean(&text), "password=[hidden]\nnext line\ndone");
+    }
+}
+
+#[test]
+fn a_search_term_can_precede_a_multiline_secret() {
+    for quote in ['\'', '"'] {
+        let text = format!("rg {quote}password={quote} src\npassword={quote}one\ntwo{quote} end");
+        let expected = format!("rg {quote}password={quote} src\npassword=[hidden] end");
+        assert_eq!(clean(&text), expected);
+    }
+}
+
+#[test]
+fn only_the_current_home_becomes_a_tilde() {
+    for (text, expected) in [
+        (
+            "```sh\ncat /Users/fern/.orch/reports/log\n```",
+            "```sh\ncat ~/.orch/reports/log\n```",
+        ),
+        ("read /Users/fern/src here", "read ~/src here"),
+        ("/Users/fern", "~"),
+        ("/Users/fern2/x", "[hidden]/x"),
+        ("/Users/moss/src", "[hidden]/src"),
+        ("/home/fern/src", "[hidden]/src"),
+    ] {
+        assert_eq!(clean(text), expected);
+    }
 }

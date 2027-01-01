@@ -13,6 +13,7 @@ use crate::domain::remote::todo::stable_id;
 use serde_json::Value;
 
 pub(crate) struct Record {
+    pub(crate) home: std::sync::Arc<str>,
     pub offset: u64,
     pub items: Vec<ChatItem>,
     pub(crate) queued: bool,
@@ -22,6 +23,7 @@ pub(crate) struct Record {
 impl Record {
     pub(crate) fn new(offset: u64) -> Self {
         Self {
+            home: std::sync::Arc::default(),
             offset,
             items: vec![],
             queued: false,
@@ -42,7 +44,7 @@ impl Record {
         self.items.push(ChatItem {
             id,
             kind,
-            text: clean(text),
+            text: clean(text, &self.home),
             call,
         });
     }

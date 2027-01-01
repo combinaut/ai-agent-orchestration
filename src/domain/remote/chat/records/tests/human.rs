@@ -86,3 +86,14 @@ fn peer_paragraphs_can_mention_messages() {
     let row = user(&json!({"kind":"peer"}), &json!(text), false);
     assert!(row.items[0].text.ends_with(text));
 }
+
+#[test]
+fn peer_events_keep_inline_artifact_mentions() {
+    let text = "see <artifact-content-authored-by-others/> here";
+    let row = user(&json!({"kind":"peer","body":text}), &json!(""), true);
+    assert_eq!(row.items[0].kind, Event);
+    assert_eq!(
+        row.items[0].text,
+        format!("Message from another session\n{text}")
+    );
+}
