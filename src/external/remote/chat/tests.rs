@@ -191,3 +191,9 @@ fn partial_lines_wait_and_an_oversized_step_has_a_gap() {
     fs::write(&file, line("another")).unwrap();
     assert!(src.read(Some(&before), None).is_none());
 }
+
+impl Hub {
+    pub(in crate::external::remote) fn session_for(&self, id: &str) -> Option<String> {
+        Some(self.lock().ok()?.source(id).ok()?.binding.session.clone())
+    }
+}

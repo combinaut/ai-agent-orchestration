@@ -75,7 +75,12 @@ impl<'a> Collector<'a> {
         let (snap, names) = project(&data, &groups, &models, &asking, now_utc, degraded);
         live.resolve(names);
         if let Some((hub, presence)) = &mut self.chat {
-            presence.enrich(&mut data.agents, self.paths.claude.home(), &session);
+            presence.enrich(
+                &mut data.agents,
+                self.paths.claude.home(),
+                &session,
+                &hub.priority(),
+            );
             hub.update(self.paths, &data, &snap);
         }
         Ok((snap, live))

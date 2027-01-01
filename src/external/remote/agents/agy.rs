@@ -1,13 +1,13 @@
+mod files;
 #[cfg(test)]
 mod tests;
 
 use super::{MAX_AGENTS, Session, missing_session, text};
-use crate::external::remote::tailscale::process;
+use crate::domain::remote::agents::pane_id;
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    process::Command,
     time::{Duration, Instant},
 };
 
@@ -21,60 +21,136 @@ pub(in crate::external::remote) fn root(home: &Path) -> PathBuf {
 
 #[derive(Default)]
 pub(in crate::external::remote) struct Presence {
-    recent: HashMap<String, Probe>,
+    recent: HashMap<String, Slot>,
+    turn: u64,
+    oldest_first: bool,
+}
+
+#[derive(Default)]
+struct Slot {
+    turn: u64,
+    probe: Option<Probe>,
 }
 
 struct Probe {
     pid: u32,
     checked: Instant,
     session: Option<String>,
+    retry: bool,
 }
 
 impl Presence {
-    pub(super) fn enrich(&mut self, agents: &mut [Value], home: &Path, session: &Session) {
+    pub(super) fn enrich(
+        &mut self,
+        agents: &mut [Value],
+        home: &Path,
+        session: &Session,
+        priority: &HashSet<String>,
+    ) {
         let now = Instant::now();
         let end = now + BUDGET;
-        self.resolve(
+        let root = root(home);
+        self.poll(
             agents,
-            &root(home),
+            priority,
             now,
             |pane| session.process_info(pane, end).ok(),
-            |pid| files(pid, end),
+            |pid| files::lookup(pid, &root, end),
         );
     }
 
-    fn resolve(
+    fn candidates<'a>(
         &mut self,
-        agents: &mut [Value],
-        root: &Path,
-        now: Instant,
-        mut info: impl FnMut(&str) -> Option<Value>,
-        mut files: impl FnMut(u32) -> Option<Vec<u8>>,
-    ) {
+        agents: &'a mut [Value],
+        priority: &HashSet<String>,
+    ) -> Vec<(String, Slot, &'a mut Value)> {
         let mut previous = std::mem::take(&mut self.recent);
-        let candidates = agents
+        let mut candidates: Vec<_> = agents
             .iter_mut()
             .take(MAX_AGENTS)
-            .filter(|row| matches!(text(row, "agent"), "agy" | "gemini") && missing_session(row));
-        for row in candidates.take(PANES) {
-            let pane = text(row, "pane_id");
-            let Some(pid) = info(pane).and_then(|v| foreground(&v, pane)) else {
-                continue;
-            };
-            let probe = match previous.remove(pane) {
-                Some(last) if last.pid == pid && now.duration_since(last.checked) < REFRESH => last,
-                _ => Probe {
-                    pid,
-                    checked: now,
-                    session: files(pid).and_then(|bytes| identify(&bytes, pid, root)),
-                },
-            };
-            let name = pane.to_owned();
-            if let Some(sid) = &probe.session {
+            .filter(|row| matches!(text(row, "agent"), "agy" | "gemini") && missing_session(row))
+            .map(|row| {
+                let pane = text(row, "pane_id").to_owned();
+                let slot = previous.remove(&pane).unwrap_or_default();
+                (pane, slot, row)
+            })
+            .collect();
+        candidates.sort_by_key(|(_, slot, _)| slot.turn);
+        prioritize(&mut candidates, priority, self.oldest_first);
+        candidates
+    }
+
+    fn poll(
+        &mut self,
+        agents: &mut [Value],
+        priority: &HashSet<String>,
+        now: Instant,
+        mut info: impl FnMut(&str) -> Option<Value>,
+        mut lookup: impl FnMut(u32) -> Result<Option<String>, ()>,
+    ) {
+        let candidates = self.candidates(agents, priority);
+        let mut exhausted = false;
+        for (index, (pane, mut slot, row)) in candidates.into_iter().enumerate() {
+            if index < PANES && Instant::now() < now + BUDGET {
+                self.turn += 1;
+                slot.turn = self.turn;
+                let pid = info(&pane).and_then(|v| foreground(&v, &pane));
+                slot.probe = pid.and_then(|pid| refresh(slot.probe.take(), pid, now, &mut lookup));
+            } else if index < PANES {
+                exhausted = true;
+            }
+            if let Some(sid) = slot.probe.as_ref().and_then(|p| p.session.as_ref()) {
                 row["agent_session"] = json!({"value":sid});
             }
-            self.recent.insert(name, probe);
+            self.recent.insert(pane, slot);
         }
+        self.oldest_first = exhausted && !self.oldest_first;
+    }
+}
+
+fn prioritize(
+    rows: &mut [(String, Slot, &mut Value)],
+    priority: &HashSet<String>,
+    oldest_first: bool,
+) {
+    let start = usize::from(oldest_first);
+    let mut next = start;
+    let limit = if rows.len() > PANES { PANES - 1 } else { PANES };
+    for i in start..rows.len() {
+        if next >= limit {
+            break;
+        }
+        if priority.contains(&pane_id(rows[i].2)) {
+            rows[next..=i].rotate_right(1);
+            next += 1;
+        }
+    }
+}
+
+fn refresh(
+    last: Option<Probe>,
+    pid: u32,
+    now: Instant,
+    lookup: &mut impl FnMut(u32) -> Result<Option<String>, ()>,
+) -> Option<Probe> {
+    let last = last.filter(|p| p.pid == pid);
+    if last
+        .as_ref()
+        .is_some_and(|p| now.duration_since(p.checked) < REFRESH)
+    {
+        return last;
+    }
+    if let Ok(session) = lookup(pid) {
+        Some(Probe {
+            pid,
+            checked: now,
+            session,
+            retry: false,
+        })
+    } else {
+        let mut probe = last.filter(|p| !p.retry)?;
+        probe.retry = true;
+        Some(probe)
     }
 }
 
@@ -88,39 +164,4 @@ fn foreground(info: &Value, pane: &str) -> Option<u32> {
         .filter(|p| p["name"] == "agy");
     let pid = u32::try_from(processes.next()?["pid"].as_u64()?).ok()?;
     (pid != 0 && processes.next().is_none()).then_some(pid)
-}
-
-fn files(pid: u32, end: Instant) -> Option<Vec<u8>> {
-    let remaining = end.checked_duration_since(Instant::now())?;
-    let mut cmd = Command::new(if cfg!(target_os = "macos") {
-        "/usr/sbin/lsof"
-    } else {
-        "/usr/bin/lsof"
-    });
-    cmd.args(["-nP", "-a", "-p", &pid.to_string(), "-F0pcfn"]);
-    process::capture(cmd, remaining.min(Duration::from_millis(250))).ok()
-}
-
-fn identify(bytes: &[u8], pid: u32, root: &Path) -> Option<String> {
-    let prefix = format!("p{pid}\0cagy\0");
-    let body = bytes.strip_prefix(prefix.as_bytes())?;
-    let folder = root.join("presence");
-    let mut found = None;
-    for field in body.split(|b| *b == 0) {
-        let Some(raw) = field.strip_prefix(b"n") else {
-            continue;
-        };
-        let path = Path::new(std::str::from_utf8(raw).ok()?);
-        if path.parent() != Some(folder.as_path())
-            || path.extension().is_none_or(|ext| ext != "lock")
-        {
-            continue;
-        }
-        let id = path.file_stem()?.to_str()?;
-        if found.is_some() || uuid::Uuid::try_parse(id).ok()?.to_string() != id {
-            return None;
-        }
-        found = Some(id.to_owned());
-    }
-    found
 }

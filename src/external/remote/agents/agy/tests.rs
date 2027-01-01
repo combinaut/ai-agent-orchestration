@@ -131,3 +131,23 @@ fn agy_skips_other_runtimes_and_reported_sessions() {
     );
     assert_eq!(agents[2]["agent_session"]["value"], A);
 }
+
+mod polling;
+use super::files::{identify, lsof, proc_session};
+
+impl Presence {
+    fn resolve(
+        &mut self,
+        agents: &mut [Value],
+        root: &Path,
+        now: Instant,
+        info: impl FnMut(&str) -> Option<Value>,
+        mut files: impl FnMut(u32) -> Option<Vec<u8>>,
+    ) {
+        self.poll(agents, &HashSet::new(), now, info, |pid| {
+            files(pid)
+                .map(|bytes| identify(&bytes, pid, root))
+                .ok_or(())
+        });
+    }
+}
