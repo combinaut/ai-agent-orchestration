@@ -33,9 +33,7 @@ impl Source {
         let mut row = Record::new(start.unwrap_or(end));
         row.home = self.home.clone();
         if let Some(at) = start.filter(|&at| end - at <= MAX_RECORD)
-            && let Some(line) = reader
-                .compact(at, end, usize::try_from(limits.input).ok()?)
-                .ok()?
+            && let Some(line) = reader.compact(at, end, 128 * 1024).ok()?
         {
             self.project(&line, &mut row);
         } else {

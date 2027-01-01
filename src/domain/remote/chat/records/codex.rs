@@ -43,9 +43,9 @@ impl Record {
             } else {
                 kind
             };
-            if super::picture(block) {
-                self.message(kind, "Picture");
-            } else if let Some(s) = block["text"].as_str() {
+            if !self.attach(kind, block, &Value::Null)
+                && let Some(s) = block["text"].as_str()
+            {
                 self.message(kind, s);
             }
         }

@@ -16,11 +16,7 @@ fn large_pictures_keep_clean_words_and_offsets_on_both_pages() {
     let log = format!("{first}{row}\n");
     fs::write(&file, &log).unwrap();
     let live = src.read(None, None).unwrap().page;
-    let words: Vec<_> = live.items.iter().map(|i| i.text.as_str()).collect();
-    let picture = "Picture";
-    let expected = ["~/notes", picture, picture, "password=[hidden]", picture];
-    assert_eq!(words, expected);
-    assert!(live.items.iter().all(|i| i.kind == ChatKind::Owner));
+    assert_owner_message(&live.items);
     assert_eq!(live.items[0].id, format!("{}-0", first.len()));
     fs::write(file, format!("{log}{}", line("after"))).unwrap();
     let last = src.read(None, None).unwrap().page;
@@ -60,7 +56,7 @@ fn check_codex(dir: &std::path::Path, src: &Source, header: &serde_json::Value, 
         .unwrap();
         let page = src.read(None, None).unwrap().page;
         let picture = page.items.last().unwrap();
-        assert_eq!(picture.text, "Picture");
+        assert_picture(picture);
         if payload["type"] == "message" {
             assert_eq!(page.items.len(), 1);
             continue;
@@ -82,7 +78,7 @@ fn claude_picture_output_keeps_the_tool_call() {
         "sid",
     );
     assert_eq!(row.items[0].text, "here");
-    assert_eq!(row.items[1].text, "Picture");
+    assert_picture(&row.items[1]);
     assert_eq!(row.items[1].kind, ChatKind::Output);
     assert_eq!(row.items[1].call, row.items[0].call);
 }
@@ -145,7 +141,7 @@ fn repeated_picture_in_claude_tool_metadata_appears_once() {
     let page = src.read(None, None).unwrap().page;
     assert_eq!(page.items.len(), 2);
     assert_eq!(page.items[0].text, "here");
-    assert_eq!(page.items[1].text, "Picture");
+    assert_picture(&page.items[1]);
     assert_eq!(page.items[1].kind, ChatKind::Output);
     assert_eq!(page.items[1].call, page.items[0].call);
 }
@@ -166,4 +162,18 @@ fn repeated_picture_in_codex_event_is_ignored() {
     .unwrap();
     let page = src.read(None, None).unwrap().page;
     assert_eq!(page.items, []);
+}
+
+fn assert_owner_message(items: &[chat::ChatItem]) {
+    let words: Vec<_> = items.iter().map(|i| i.text.as_str()).collect();
+    assert_eq!(words, ["~/notes", "", "", "password=[hidden]", ""]);
+    assert!(items.iter().all(|i| i.kind == ChatKind::Owner));
+    for index in [1, 2, 4] {
+        assert_picture(&items[index]);
+    }
+}
+
+fn assert_picture(item: &chat::ChatItem) {
+    assert_eq!(item.attachment, Some(chat::Attachment::Picture));
+    assert_eq!(item.text, "");
 }

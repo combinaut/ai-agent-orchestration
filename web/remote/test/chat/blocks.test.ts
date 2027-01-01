@@ -1,4 +1,11 @@
-import { blocksOf, diffLines, eventsText, messageOf, stepsText } from "#app/chat/blocks.ts";
+import {
+  blocksOf,
+  diffLines,
+  eventsText,
+  linesOf,
+  messageOf,
+  stepsText,
+} from "#app/chat/blocks.ts";
 import { item } from "#test/chat/sample.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
@@ -107,5 +114,31 @@ test("the file names of each file in a diff are heads", () => {
   assert.deepEqual(
     diffLines(`${file}\n${file}`).map(({ tone }) => tone),
     [...tones, ...tones],
+  );
+});
+
+const image = (id: string, call: string) => ({
+  ...item(id, "Output", "", call),
+  attachment: "Picture" as const,
+});
+
+test("a picture run ends at words, a new record or another tool call", () => {
+  const lines = linesOf([
+    image("3-0", "a"),
+    image("3-1", "a"),
+    item("3-2", "Output", "Picture", "a"),
+    image("3-3", "a"),
+    image("3-4", "b"),
+    image("4-0", "b"),
+  ]);
+  assert.deepEqual(
+    lines.map(({ item: part, count }) => [part.id, count]),
+    [
+      ["3-0", 2],
+      ["3-2", 1],
+      ["3-3", 1],
+      ["3-4", 1],
+      ["4-0", 1],
+    ],
   );
 });

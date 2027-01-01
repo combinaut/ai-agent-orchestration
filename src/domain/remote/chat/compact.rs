@@ -60,6 +60,7 @@ impl Compact {
         let key = prefix.trim_ascii_end();
         key.ends_with(br#""data""#)
             || key.ends_with(br#""image_url""#)
+            || key.ends_with(br#""file_data""#)
             || key.ends_with(br#""base64""#)
     }
 

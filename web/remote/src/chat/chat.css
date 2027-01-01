@@ -84,6 +84,18 @@
     @apply my-4 border-(--kit-line);
   }
 
+  .chat-attachment {
+    @apply flex flex-wrap items-center gap-2;
+
+    & svg {
+      @apply size-[1.45em] shrink-0 opacity-85;
+    }
+  }
+
+  .chat-mine:has(.chat-attachment) {
+    @apply flex flex-col gap-2;
+  }
+
   .chat-mine {
     @apply mt-5 ml-auto w-fit max-w-[91%] rounded-[1.45rem] px-4 py-3;
     background: var(--chat-mine);

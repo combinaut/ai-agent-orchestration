@@ -70,3 +70,29 @@ fn commands_and_output_use_the_running_users_home() {
     assert_eq!(items[1].kind, ChatKind::Output);
     assert_eq!(items[1].text, "~/.orch/reports/log");
 }
+
+#[test]
+fn documents_keep_their_name_and_literal_picture_stays_text() {
+    let mut row = chat::Record::new(0);
+    let blocks = json!([{"type":"text","text":"Picture"},{"type":"document","title":"Map.pdf","source":{"data":"abc"}},{"type":"file"}]);
+    row.claude(&json!({"sessionId":"sid","type":"user","origin":{"kind":"human"},"message":{"content":blocks}}),"sid");
+    let items = serde_json::to_value(row.items).unwrap();
+    assert_eq!(items[0]["text"], "Picture");
+    assert!(items[0].get("attachment").is_none());
+    assert_eq!(items[1]["attachment"], "File");
+    assert_eq!(items[1]["text"], "Map.pdf");
+    assert_eq!(items[2]["attachment"], "File");
+    assert_eq!(items[2]["text"], "");
+}
+
+#[test]
+fn codex_file_output_keeps_the_call_and_clean_name() {
+    let mut row = chat::Record::new(0);
+    row.home = "/Users/test".into();
+    let output = json!([{"type":"input_file","filename":"/Users/test/Map.pdf","file_data":"abc"}]);
+    row.codex(&json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"id","output":output}}));
+    let items = serde_json::to_value(row.items).unwrap();
+    assert_eq!(items[0]["attachment"], "File");
+    assert_eq!(items[0]["text"], "~/Map.pdf");
+    assert!(items[0]["call"].is_string());
+}
