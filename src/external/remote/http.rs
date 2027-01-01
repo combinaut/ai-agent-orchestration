@@ -49,6 +49,8 @@ pub(super) fn router(app: App) -> Router {
         .route("/api/activity", post(visits::api::activity))
         .route("/api/safety", get(visits::api::safety))
         .route("/api/chat", post(visits::chat::select))
+        .route("/api/chat/send", post(visits::message::send))
+        .route("/api/chat/sent", post(visits::message::sent))
         .route("/api/chat/earlier", post(visits::chat::earlier))
         .route("/api/stream", get(stream::open))
         .route("/auth", post(authenticate))
@@ -160,10 +162,9 @@ async fn sign_out(
     let (jobs, store) = (app.jobs.clone(), app.sessions.clone());
     let end = move || {
         let kept = store.keep();
-        app.auth.note(Event::SignedOut(device));
-        kept
+        app.auth.write(Event::SignedOut(device))?;
+        kept.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
     };
-    let kept = jobs.run_later(end).await?;
-    kept.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    jobs.run_later(end).await??;
     Ok(Json(()))
 }

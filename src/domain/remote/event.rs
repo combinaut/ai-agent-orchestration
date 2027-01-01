@@ -49,3 +49,22 @@ impl Event {
         }
     }
 }
+
+#[derive(Clone, Copy)]
+pub(crate) enum MessageEvent {
+    Sent,
+    Woken,
+    Read,
+    NotSent,
+}
+
+impl MessageEvent {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Sent => "message sent",
+            Self::Woken => "message woken",
+            Self::Read => "message read",
+            Self::NotSent => "message not sent",
+        }
+    }
+}

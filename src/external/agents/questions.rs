@@ -73,6 +73,8 @@ pub(crate) fn hook() -> Result<()> {
     let path = state(&paths, &pane);
     let event = text(&input, "hook_event_name");
     if event == "SessionStart" {
+        #[cfg(feature = "remote")]
+        crate::external::remote::peers::remember(&paths, id);
         match input["source"].as_str() {
             Some("clear") => {
                 watch::bind::renew(&paths, id, true);

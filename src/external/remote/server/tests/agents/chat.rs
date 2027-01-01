@@ -133,3 +133,28 @@ fn audit_failure_refuses_a_watch() {
         drop(stream);
     });
 }
+
+#[test]
+fn mailbox_declines_a_session_without_a_route() {
+    let source: Source = Arc::new(|_| Ok(sample()));
+    run_agents(source, Duration::from_secs(30), |addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        browser.reload();
+        let (_stream, lease) = open_chat(addr, &browser);
+        seed(own, "one", "harbour");
+        let select = json!({"lease":lease,"epoch":1,"agent":sample().coordinator.unwrap().id});
+        assert_eq!(status(&browser.post_to("api/chat", &select)), "204");
+        let mut body = json!({"lease":lease,"epoch":2,"id":"aa887766-1111-4000-8000-111111111111","text":"green","again":false});
+        assert_eq!(status(&browser.post_to("api/chat/send", &body)), "409");
+        body["epoch"] = json!(1);
+        assert_eq!(status(&browser.post_to("api/chat/send", &body)), "424");
+        assert!(
+            own.app
+                .auth
+                .log
+                .waiting(clock::seconds())
+                .unwrap()
+                .is_empty()
+        );
+    });
+}

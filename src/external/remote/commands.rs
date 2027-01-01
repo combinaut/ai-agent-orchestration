@@ -102,8 +102,25 @@ pub(super) fn finish_off(folder: &Folder) -> io::Result<Off> {
     if let Some(_instance) = instance::Instance::take(folder)? {
         super::route::recover(folder, &super::tailscale::control::Serve)?;
     }
+    if folder.identity("log.db")?.is_some() {
+        Log::new(folder.clone(), MAX_PAGES)
+            .cancel_all()
+            .map_err(io::Error::other)?;
+    }
     if disabled? && off == Off::Already {
         return Ok(Off::Stopped);
     }
     Ok(off)
+}
+
+pub(crate) fn take(state: PathBuf, id: &str) -> io::Result<Option<String>> {
+    if !crate::domain::remote::message::valid_id(id) {
+        return Ok(None);
+    }
+    let caller = std::env::var("CLAUDE_CODE_SESSION_ID")
+        .or_else(|_| std::env::var("CODEX_THREAD_ID"))
+        .ok();
+    Log::new(Folder::open(state)?, MAX_PAGES)
+        .take(id, caller.as_deref(), super::clock::seconds())
+        .map_err(io::Error::other)
 }

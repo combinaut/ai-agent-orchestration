@@ -1,3 +1,4 @@
+mod mailbox;
 use super::*;
 use crate::domain::remote::DeviceId;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, sync::mpsc, thread};
@@ -98,7 +99,7 @@ fn damaged_or_unknown_log_is_refused_and_kept() {
     newer.log.write(Event::Started).unwrap();
     let path = newer.path.join(FILE);
     let db = Connection::open(&path).unwrap();
-    db.pragma_update(None, "user_version", 2).unwrap();
+    db.pragma_update(None, "user_version", VERSION + 1).unwrap();
     drop(db);
     for content in [fs::read(&path).unwrap(), b"no database, ".repeat(99)] {
         fs::write(&path, &content).unwrap();
@@ -119,9 +120,9 @@ fn a_look_refuses_what_a_write_refuses() {
     assert!(refused(), "shared");
     share(0o600);
     let db = Connection::open(&path).unwrap();
-    db.pragma_update(None, "user_version", 2).unwrap();
+    db.pragma_update(None, "user_version", VERSION + 1).unwrap();
     assert!(refused(), "newer");
-    db.pragma_update(None, "user_version", 1).unwrap();
+    db.pragma_update(None, "user_version", VERSION).unwrap();
     assert!(home.log.read().is_ok());
     let real = home.path.join("real.db");
     fs::rename(&path, &real).unwrap();

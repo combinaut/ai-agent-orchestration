@@ -1,3 +1,4 @@
+mod mailbox;
 use crate::{
     domain::{agents::name_format::NameFormat, remote::Stay},
     external::{
@@ -19,6 +20,7 @@ pub(in crate::external::remote) struct App {
     pub(in crate::external::remote) site: Arc<Site>,
     pub(in crate::external::remote) auth: Arc<Auth>,
     pub(super) jobs: Jobs,
+    pub(super) rates: Arc<std::sync::Mutex<super::visits::message::Rates>>,
     pub(in crate::external::remote) sessions: Store,
     pub(in crate::external::remote) agents: AgentsHub,
     pub(in crate::external::remote) chat: crate::external::remote::chat::Hub,
@@ -98,6 +100,7 @@ impl App {
             site: Arc::new(site),
             auth: Arc::new(auth),
             jobs: Jobs::default(),
+            rates: Arc::default(),
             sessions: Store::default(),
             agents,
             stream_max,
@@ -106,6 +109,9 @@ impl App {
 
     /// Follows the paired devices and the setting once per second, and keeps the file up to date.
     pub(in crate::external::remote) async fn follow(self, stay: impl Fn() -> Option<Stay>) {
+        let app = self.clone();
+        let mut inbox = mailbox::Mailbox::default();
+        let _stop = crate::watchers::remote::mailbox::start(move || inbox.tick(&app));
         tokio::select! {()=self.chat.follow(self.auth.clone(),self.sessions.clone())=>(),()=self.sessions_loop(stay)=>()}
     }
     async fn sessions_loop(&self, stay: impl Fn() -> Option<Stay>) {

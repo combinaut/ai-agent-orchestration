@@ -66,6 +66,7 @@ pub(in crate::external::remote::http) async fn safety(
 
 #[test]
 fn export_remote_types() {
+    use crate::domain::remote::message::{ChatIds, ChatSend, ChatSent};
     use crate::domain::remote::{
         agents::AgentsSnapshot, machine::MachineSnapshot, prs::PrsSnapshot, todo::TodoSnapshot,
     };
@@ -77,6 +78,9 @@ fn export_remote_types() {
     crate::domain::remote::chat::ChatEvent::export_all(&config).unwrap();
     crate::domain::remote::chat::ChatSelection::export_all(&config).unwrap();
     crate::domain::remote::chat::ChatEarlier::export_all(&config).unwrap();
+    ChatSend::export_all(&config).unwrap();
+    ChatSent::export_all(&config).unwrap();
+    ChatIds::export_all(&config).unwrap();
     Safety::export_all(&config).unwrap();
     AgentsSnapshot::export_all(&config).unwrap();
     PrsSnapshot::export_all(&config).unwrap();

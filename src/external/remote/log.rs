@@ -1,3 +1,4 @@
+mod mailbox;
 use super::{clock, folder::Folder};
 use crate::domain::remote::{DeviceId, Event};
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction, TransactionBehavior};
@@ -10,7 +11,7 @@ use std::{
 use time::OffsetDateTime;
 
 const FILE: &str = "log.db";
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 const PAGE_BYTES: u32 = 4096;
 const WRITER_WAIT: Duration = Duration::from_secs(1);
 /// 32 MiB with room for the journal.
@@ -58,7 +59,11 @@ pub(super) struct Log {
 
 fn prepare(transaction: &Transaction<'_>) -> rusqlite::Result<()> {
     match transaction.pragma_query_value(None, "user_version", |row| row.get(0))? {
-        0 => transaction.execute_batch(SCHEMA),
+        0 => {
+            transaction.execute_batch(SCHEMA)?;
+            mailbox::migrate(transaction)
+        }
+        1 => mailbox::migrate(transaction),
         VERSION => Ok(()),
         _ => Err(rusqlite::Error::InvalidQuery),
     }
@@ -76,6 +81,9 @@ impl Log {
     /// Returns after the event is on the disk.
     pub(super) fn write(&self, event: Event) -> Result<(), Error> {
         self.change(|events| {
+            if let Event::SignedOut(id) | Event::LockedOut(id) = event {
+                mailbox::cancel(&events, Some(id))?;
+            }
             add(&events, event)?;
             events.commit()
         })

@@ -9,7 +9,7 @@ use crate::{
 use axum::{Json, extract::State, http::HeaderMap};
 use tower_sessions::session::Id;
 
-async fn current(app: &App, s: &Session) -> Result<(DeviceId, Id), StatusCode> {
+pub(super) async fn current(app: &App, s: &Session) -> Result<(DeviceId, Id), StatusCode> {
     let visitor = visitor(app, s, Sessions::remaining)
         .await?
         .ok_or(StatusCode::UNAUTHORIZED)?;

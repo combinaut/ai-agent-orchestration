@@ -7,6 +7,8 @@ use std::{
 
 #[derive(clap::Subcommand)]
 enum Action {
+    /// Read one message from the owner’s phone.
+    Take { id: String },
     /// Keep sharing after closing the window and logging back in.
     On,
     /// Show the address, phones and last fault.
@@ -78,6 +80,7 @@ impl Options {
             }
             Some(Action::Background) => remote::background::run(state)?,
             Some(Action::RestartBackground) => remote::background::on(state, true)?,
+            Some(Action::Take { id }) => return take(state, &id),
             Some(Action::Devices) => list(state)?,
             Some(Action::LockOut { name }) => lock_out(state, &name)?,
             Some(Action::WatchRoute) => remote::watch()?,
@@ -143,4 +146,13 @@ fn off(state: PathBuf) -> io::Result<()> {
         }
     );
     Ok(())
+}
+
+fn take(state: PathBuf, id: &str) -> io::Result<ExitCode> {
+    let Some(words) = remote::take(state, id)? else {
+        println!("No new message with this id.");
+        return Ok(ExitCode::FAILURE);
+    };
+    println!("From the owner's phone:\n{words}");
+    Ok(ExitCode::SUCCESS)
 }
