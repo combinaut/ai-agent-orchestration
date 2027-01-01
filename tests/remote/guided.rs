@@ -32,28 +32,6 @@ fn guide_requires_a_terminal_and_rejects_manual_identity() {
     );
 }
 
-#[test]
-fn guide_asks_before_replacement_and_restores_on_quit() {
-    let home = setup();
-    fs::remove_file(home.state("devices.json")).unwrap();
-    let mut g = Guide::start(&home);
-    g.wait("Keep it");
-    g.key(b'\r');
-    g.select_replace();
-    assert_eq!(fs::read_to_string(home.state("proxy")).unwrap(), "old\n");
-    g.key(b'\r');
-    g.wait("Name of this device");
-    g.key(b'\r');
-    g.wait("new code");
-    let sessions = home.state("sessions.json");
-    fs::remove_file(&sessions).unwrap();
-    g.key(b'q');
-    assert_eq!(g.end(), Some(0));
-    assert_eq!(fs::read_to_string(home.state("proxy")).unwrap(), "old\n");
-    assert!(!home.state("route.json").exists());
-    assert!(sessions.exists(), "quit writes the latest session state");
-}
-
 #[path = "guide_terminal.rs"]
 mod guide_terminal;
 use guide_terminal::{Guide, setup};

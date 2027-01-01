@@ -25,7 +25,7 @@ use tower_sessions::Session;
 pub(super) const STREAM_MAX: Duration = Duration::from_secs(60);
 pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Per-connection marker so `server.rs` grants the 60 s stream timeout only to SSE responses.
+/// Marks a connection that carries a stream: `server.rs` gives it 55 s after the first 10 s.
 #[derive(Clone, Default)]
 pub(super) struct StreamFlag(Arc<AtomicBool>);
 

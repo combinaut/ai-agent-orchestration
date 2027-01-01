@@ -151,12 +151,13 @@ impl Ui {
     }
 
     pub(crate) fn input(&mut self, title: &str, initial: &str) -> io::Result<String> {
-        self.entry(title, initial, false)?.ok_or_else(quit)
+        self.entry(title, "", initial, false)?.ok_or_else(quit)
     }
 
     pub(crate) fn entry(
         &mut self,
         title: &str,
+        hint: &str,
         initial: &str,
         back: bool,
     ) -> io::Result<Option<String>> {
@@ -168,7 +169,12 @@ impl Ui {
         let mut value = initial.to_owned();
         let mut fresh = true;
         loop {
-            self.draw(title, &format!("› {value}▏"), keys)?;
+            let mut body = format!("› {value}▏");
+            if !hint.is_empty() {
+                body.push('\n');
+                body.push_str(hint);
+            }
+            self.draw(title, &body, keys)?;
             match self.key()? {
                 Some(Key::Tab) if back => return Ok(None),
                 Some(Key::Enter) => return Ok(Some(value)),

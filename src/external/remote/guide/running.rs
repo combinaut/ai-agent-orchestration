@@ -17,7 +17,8 @@ struct Pair {
 fn issue(ui: &mut Ui, app: &App, back: bool) -> io::Result<Option<Pair>> {
     let mut initial = "iPhone".to_owned();
     loop {
-        let Some(value) = ui.entry("Name of this device", &initial, back)? else {
+        let hint = "This name appears in the Safety list.";
+        let Some(value) = ui.entry("Name of your phone", hint, &initial, back)? else {
             return Ok(None);
         };
         initial = value;
