@@ -9,6 +9,7 @@ import { usePlace } from "#app/chat/usePlace.ts";
 import KitIcon from "#app/kit/KitIcon.vue";
 import type { Chat } from "#app/live/Chat.ts";
 import LivePause from "#app/live/LivePause.vue";
+import LiveState from "#app/live/LiveState.vue";
 import { needsNotice, type Pause } from "#app/live/pause.ts";
 import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { ChatKind } from "#app/types/ChatKind.ts";
@@ -155,6 +156,7 @@ onBeforeUnmount(() => chat.rest());
       <strong>{{ BEHIND[talk.behind] }}</strong>
       <span>Jump to now to see what came after.</span>
     </p>
+    <live-state class="chat-state" :pause="pause" :data-from="dataFrom" />
     <live-pause v-if="pause && needsNotice(pause)" :pause="pause" :data-from="dataFrom" />
     <chat-now v-else :chat="chat" :row="row" :gone="gone" :pause="pause" />
     <div class="chat-jump">

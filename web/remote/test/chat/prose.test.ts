@@ -24,6 +24,16 @@ test("headings, lists, code and paragraphs become typed parts", () => {
   ]);
 });
 
+test("a nested list keeps its depth", () => {
+  assert.deepEqual(proseOf("- Mac\n  - Restart\n- Phone\n  1. Reconnect\n     - Wait"), [
+    { kind: "bullets", lines: ["Mac"] },
+    { kind: "bullets", lines: ["Restart"], depth: 1 },
+    { kind: "bullets", lines: ["Phone"] },
+    { kind: "numbers", lines: ["Reconnect"], start: 1, depth: 1 },
+    { kind: "bullets", lines: ["Wait"], depth: 2 },
+  ]);
+});
+
 test("code without an end keeps every line", () => {
   assert.deepEqual(proseOf("```\none\n# two"), [{ kind: "code", text: "one\n# two" }]);
 });
@@ -207,9 +217,9 @@ test("a number that does not go on after a blank line starts a new list", () => 
 test("a list in a list keeps the numbers of both", () => {
   assert.deepEqual(proseOf("1. a\n    1. b\n    2. c\n2. d\n   - e\n3. f"), [
     { kind: "numbers", lines: ["a"], start: 1 },
-    { kind: "numbers", lines: ["b", "c"], start: 1 },
+    { kind: "numbers", lines: ["b", "c"], start: 1, depth: 1 },
     { kind: "numbers", lines: ["d"], start: 2 },
-    { kind: "bullets", lines: ["e"] },
+    { kind: "bullets", lines: ["e"], depth: 1 },
     { kind: "numbers", lines: ["f"], start: 3 },
   ]);
 });

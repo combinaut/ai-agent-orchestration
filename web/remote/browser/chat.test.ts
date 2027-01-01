@@ -463,6 +463,18 @@ async function showsFirstWords(page: Page, mac: Mac) {
   }
 }
 
+async function showsNesting(page: Page, mac: Mac) {
+  const nested = said("nested", "- Mac\n  - Restart\n- Phone\n  - Reconnect");
+  mac.chat.send({ items: [...mac.chat.page.items, nested] });
+  await page.locator('[data-item="nested"]').waitFor({ state: "attached" });
+  const lefts = await page
+    .locator('[data-item="nested"] li')
+    .evaluateAll((entries) => entries.map((entry) => entry.getBoundingClientRect().left));
+  const [outer = NaN, restart = NaN, phone, reconnect] = lefts;
+  assert.ok(restart - outer >= 12, `${lefts}`);
+  assert.deepEqual([phone, reconnect], [outer, restart]);
+}
+
 const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[] = [
   { name: "it opens at the end and follows it", visit: follows },
   { name: "a reader holds the place until Jump to now", visit: holds },
@@ -475,6 +487,7 @@ const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[]
   { name: "a return keeps the place", visit: holdsForReturns },
   { name: "another tab keeps the place", visit: keepsPlaceOverTabs },
   { name: "code moves sideways, the page does not", visit: scrollsCodeOnly },
+  { name: "a nested list is indented", visit: showsNesting },
   { name: "targets are large and nothing is cut off", visit: looksRight },
   { name: "bars stand still with reduced motion", visit: staysCalm },
   { name: "the bubbles turn dark", visit: turnsDark },

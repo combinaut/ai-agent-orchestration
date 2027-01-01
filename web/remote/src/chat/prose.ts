@@ -2,8 +2,8 @@ import MarkdownIt, { type Token } from "markdown-it";
 
 export type Prose =
   | { kind: "heading" | "text" | "code"; text: string }
-  | { kind: "bullets"; lines: string[] }
-  | { kind: "numbers"; lines: string[]; start: number };
+  | { kind: "bullets"; lines: string[]; depth?: number }
+  | { kind: "numbers"; lines: string[]; start: number; depth?: number };
 
 type Reader = (parts: Prose[], tokens: Token[], at: number) => void;
 
@@ -93,21 +93,40 @@ function addText(parts: Prose[], tokens: Token[], at: number) {
   }
 }
 
+/** How deep the list of an entry is nested. Each list and each entry is one level. */
+const depthOf = ({ level }: Token) => (level > 1 ? (level - 1) / 2 : undefined);
+
+/** The list before this entry, if the entry belongs to it. */
+function listBefore(parts: Prose[], tokens: Token[], at: number) {
+  const last = parts.at(-1);
+  const token = tokens[at];
+
+  if (!token || !last || !("lines" in last)) {
+    return undefined;
+  }
+
+  const isSame = token.info
+    ? last.kind === "numbers" && goesOn(last.start + last.lines.length, tokens, at)
+    : last.kind === "bullets" && last.depth === depthOf(token);
+
+  return isSame ? last : undefined;
+}
+
 /** The inline token after paragraph_open fills the entry. */
 function addEntry(parts: Prose[], tokens: Token[], at: number) {
-  const number = tokens[at]?.info;
-  const last = parts.at(-1);
+  const before = listBefore(parts, tokens, at);
+  const token = tokens[at];
 
-  if (!number) {
-    if (last?.kind === "bullets") {
-      last.lines.push("");
-    } else {
-      parts.push({ kind: "bullets", lines: [""] });
-    }
-  } else if (last?.kind === "numbers" && goesOn(last.start + last.lines.length, tokens, at)) {
-    last.lines.push("");
-  } else {
-    parts.push({ kind: "numbers", lines: [""], start: Number(number) });
+  if (before) {
+    before.lines.push("");
+  } else if (token) {
+    const depth = depthOf(token);
+    const list = { lines: [""], ...(depth && { depth }) };
+    parts.push(
+      token.info
+        ? { kind: "numbers", start: Number(token.info), ...list }
+        : { kind: "bullets", ...list },
+    );
   }
 }
 

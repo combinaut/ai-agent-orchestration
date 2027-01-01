@@ -65,7 +65,7 @@ test.for([false, true])("a tap on an agent opens its conversation, wide: %s", as
   await show([item("a", "Owner", "Please look"), item("b", "Agent", "I look **now**")]);
   assert.equal(chat().find(".chat-mine").text(), "You:Please look");
   assert.equal(chat().find(".chat-agent").text(), "tide:I look now");
-  assert.equal(chat().find("[role=status]").text(), "Testing…");
+  assert.equal(chat().find(".chat-now [role=status]").text(), "Testing…");
 });
 
 test("steps wait behind one line that opens to each of them", async () => {

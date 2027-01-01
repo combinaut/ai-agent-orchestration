@@ -174,7 +174,10 @@ async function keepsName(page: Page, open: string, name: Locator) {
     await route.continue();
   });
   await leaveAndReturn(page, 0);
-  const word = page.locator(`${open} .kit-bar-state`).getByText("Connecting…");
+  const word = page
+    .locator(`${open} .kit-bar-state`)
+    .getByText("Connecting…")
+    .filter({ visible: true });
   await word.waitFor();
   await settled(page);
   assert.deepEqual(await wordsOf(name), place);

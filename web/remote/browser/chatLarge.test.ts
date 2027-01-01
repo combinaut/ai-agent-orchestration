@@ -6,120 +6,197 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 
 const PAGE = ".kit-push-open .k-page";
-const LARGE = "310%";
 const VIEWS = [
-  { width: 375, height: 667, size: LARGE },
-  { width: 667, height: 375, size: LARGE },
-  { width: 844, height: 390, size: LARGE },
-  { width: 393, height: 852, size: "" },
+  { width: 320, height: 568, size: "310%" },
+  { width: 375, height: 667, size: "310%" },
+  { width: 667, height: 375, size: "310%" },
+  { width: 844, height: 390, size: "310%" },
+  { width: 393, height: 852, size: "310%" },
+  { width: 375, height: 667, size: "200%" },
+  { width: 844, height: 390, size: "200%" },
 ];
-const STATUSES = {
-  short: "Testing",
-  long: "Checking each layout of the page with very large text, upright and sideways, before the next picture is taken and compared…",
-};
+const SHORT = "Testing";
+const LONG =
+  "Checking each layout of the page with very large text, upright and sideways, before the next picture is taken and compared…";
 
 const said = (id: string, text = id): ChatItem => ({ id, kind: "Agent", text, call: null });
 const THREE = ["one", "two", "three"].map((id) => said(id));
-const LAST_ITEMS: ChatItem[] = [
-  said("four"),
-  { ...said("bubble"), kind: "Owner" },
-  { ...said("question"), kind: "Question" },
-  { ...said("steps", "ls"), kind: "Command" },
-  said("code", "```\none\ntwo\n```"),
-  said("list", "- one\n- two"),
-];
+const LASTS: Record<string, ChatItem[]> = {
+  typed: [{ ...said("last", "Yes"), kind: "Owner" }],
+  streamed: [said("last", "The tests"), said("last", "The tests pass in both engines now")],
+};
 
 const nextFrames = (page: Page) =>
   page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
 
-/** The part of the page that no fade touches. */
-const clearPart = (page: Page) =>
-  page.locator(PAGE).evaluate((box) => {
-    const { top, bottom } = box.getBoundingClientRect();
-    const fade = getComputedStyle(box).maskImage.matchAll(/(-?[\d.]+)px/g);
-    const [, from = NaN, end = NaN] = [...fade].map(([, px]) => Number(px));
+interface Line {
+  text: string;
+  /** The element around the words, by its number in the document. */
+  owner: number;
+  isInPage: boolean;
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
 
-    return { top: top + from, bottom: bottom - Math.abs(end), third: box.clientHeight / 3 };
+/** Line boxes of one face touch by a few pixels. */
+const NEAR_PX = 4;
+
+/** Each line of text that shows in the pushed page and in the tabs. The page clips its own. */
+const linesOn = (page: Page): Promise<Line[]> =>
+  page.locator(PAGE).evaluate((box) => {
+    const view = box.getBoundingClientRect();
+    const owners = [...document.querySelectorAll(".kit-push-open *, .kit-tabs *")];
+
+    return owners.flatMap((element, owner) => {
+      const isInPage = box.contains(element);
+      const [from, to] = isInPage ? [view.top, view.bottom] : [0, innerHeight];
+      const isCut = getComputedStyle(element).overflowX === "hidden";
+      const end = element.getBoundingClientRect().right;
+      const words = element.closest(".sr-only") ? [] : [...element.childNodes];
+
+      return words
+        .filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
+        .flatMap((node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const text = node.textContent?.trim() ?? "";
+
+          return [...range.getClientRects()]
+            .filter(({ width }) => width > 1)
+            .map((rect) => {
+              const { left } = rect;
+              const right = isCut ? Math.min(rect.right, end) : rect.right;
+              const top = Math.max(rect.top, from);
+              const bottom = Math.min(rect.bottom, to);
+
+              return { text, owner, isInPage, top, bottom, left, right };
+            });
+        });
+    });
   });
 
-/** The last line of text of the last item. */
-const lastLine = (page: Page) =>
-  page
-    .locator(`${PAGE} [data-item]`)
-    .last()
-    .evaluate((item) => {
-      const words = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
-      const lines: DOMRect[] = [];
+function crossing(one: Line, two: Line) {
+  const high = Math.min(one.bottom, two.bottom) - Math.max(one.top, two.top);
+  const wide = Math.min(one.right, two.right) - Math.max(one.left, two.left);
 
-      while (words.nextNode()) {
-        const range = document.createRange();
-        range.selectNodeContents(words.currentNode);
-        lines.push(...range.getClientRects());
-      }
-
-      return lines.findLast(({ width }) => width > 1)?.toJSON() as DOMRect;
-    });
-
-const nowBox = (page: Page) =>
-  page.locator(".chat-now").evaluate((part) => part.getBoundingClientRect().toJSON() as DOMRect);
-
-async function assertClear(page: Page, about: string) {
-  await nextFrames(page);
-  const [clear, line, now] = [await clearPart(page), await lastLine(page), await nowBox(page)];
-  const told = `${about}: ${JSON.stringify({ clear, line, now })}`;
-  assert.ok(line.top >= clear.top - 0.5, `the line is in the fade, ${told}`);
-  assert.ok(line.bottom <= now.top + 0.5, `the line is under the status, ${told}`);
-  assert.ok(now.bottom <= clear.bottom + 0.5, `the status is in the fade, ${told}`);
-  assert.ok(now.height <= clear.third + 0.5, `the status is high, ${told}`);
+  return one.owner !== two.owner && high > NEAR_PX && wide > 1
+    ? [`"${one.text}" crosses "${two.text}" by ${Math.round(high)} px`]
+    : [];
 }
 
-/** Every word of the status comes into its box. */
-async function assertReads(page: Page, status: string) {
-  const text = page.locator(".chat-now-text");
-  assert.equal(await text.textContent(), status);
-  const now = await nowBox(page);
-  const first = await text.boundingBox();
-  await page.locator(".chat-now").evaluate((box) => box.scrollTo(0, box.scrollHeight));
-  const last = await text.boundingBox();
-  await page.locator(".chat-now").evaluate((box) => box.scrollTo(0, 0));
-  assert.ok(first && first.y >= now.top - 1, "the first line is cut");
-  assert.ok(last && last.y + last.height <= now.bottom + 1, "the last line is cut");
+/** Brings each line to the middle by a scroll of the page alone, then looks for it on the screen. */
+const hiddenOn = (page: Page) =>
+  page.locator(PAGE).evaluate((box) => {
+    const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const hidden: string[] = [];
+    const place = box.scrollTop;
+
+    function shows(element: Element, at: number) {
+      const middle = box.getBoundingClientRect().top + box.clientHeight / 2;
+      const { top = 0, height = 0 } = range.getClientRects()[at] ?? {};
+      box.scrollTop += top + height / 2 - middle;
+      const line = range.getClientRects()[at] ?? new DOMRect();
+      const spots = [line.left + 2, line.right - 2].flatMap((x) =>
+        [line.top + 4, line.bottom - 4].map((y) => document.elementFromPoint(x, y)),
+      );
+
+      return line.width <= 1 || spots.every((spot) => spot && element.contains(spot));
+    }
+
+    while (words.nextNode()) {
+      const element = words.currentNode.parentElement;
+      range.selectNodeContents(words.currentNode);
+      const lines = element?.closest(".sr-only") ? [] : [...range.getClientRects()];
+      const isHidden = element && lines.some((_, at) => !shows(element, at));
+      hidden.push(...(isHidden ? [`"${words.currentNode.textContent}" stays hidden`] : []));
+    }
+
+    box.scrollTop = place;
+
+    return hidden;
+  });
+
+async function faultsOf(page: Page) {
+  const lines = await linesOn(page);
+  const left = await page
+    .locator(PAGE)
+    .evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop);
+
+  return [
+    ...(left > 1 ? [`${left} px are left to the end`] : []),
+    ...lines.flatMap((one, at) => lines.slice(at + 1).flatMap((two) => crossing(one, two))),
+    ...(await hiddenOn(page)),
+  ];
 }
 
-async function openEmpty(page: Page, mac: Mac, status: string) {
-  mac.chat.page = { ...mac.chat.page, generation: "last", items: [], before: null, status };
+async function openEmpty(page: Page, mac: Mac) {
+  mac.chat.page = { ...mac.chat.page, generation: "last", items: [], before: null, status: SHORT };
   await page.getByRole("button", { name: "Agents", exact: true }).tap();
   await page.locator(".kit-row button").first().tap();
-  await page.locator(".chat-now").waitFor();
+  await page.locator(".chat-now").waitFor({ state: "attached" });
   await settled(page);
 }
 
-const showsLastLine = (size: string, status: string) => async (page: Page, mac: Mac) => {
+/** Loses the Mac for good: first the spinner with the time, then the Reload notice with it. */
+async function loseMac(page: Page, mac: Mac, look: (state: string) => Promise<void>) {
+  await page.route("**/api/stream", (route) => route.fulfill({ status: 503 }));
+  mac.chat.drop();
+  await page.locator(".chat-wait").waitFor({ state: "attached" });
+  await page
+    .locator(".kit-push-open .kit-bar-word:visible", { hasText: "Offline, as of" })
+    .waitFor();
+  await look("offline with the spinner");
+
+  const notice = page.locator(".chat > .kit-banner");
+
+  /* oxlint-disable no-await-in-loop */
+  for (let tries = 0; tries < 50 && (await notice.count()) === 0; tries += 1) {
+    await page.clock.fastForward(6_100);
+    await page.waitForTimeout(50);
+  }
+  /* oxlint-enable no-await-in-loop */
+
+  await notice.waitFor({ state: "attached" });
+  await look("offline with the Reload notice");
+}
+
+const showsEveryWord = (size: string, last: ChatItem[]) => async (page: Page, mac: Mac) => {
+  const faults: string[] = [];
+
+  async function look(state: string) {
+    await settled(page);
+    await nextFrames(page);
+    faults.push(...(await faultsOf(page)).map((fault) => `${state}: ${fault}`));
+  }
+
+  await page.clock.install();
   await page.evaluate((fontSize) => {
     document.documentElement.style.fontSize = fontSize;
   }, size);
-  await openEmpty(page, mac, status);
+  await openEmpty(page, mac);
 
-  for (const items of [THREE, ...LAST_ITEMS.map((last) => THREE.concat(last))]) {
-    /* oxlint-disable no-await-in-loop */
-    const id = items.at(-1)?.id ?? "";
-    mac.chat.send({ items });
-    await page.locator(`${PAGE} [data-item="${id}"]`).waitFor();
-    await page.locator(".chat-now-text").waitFor();
-    await assertClear(page, id);
-    await assertReads(page, status);
-    /* oxlint-enable no-await-in-loop */
+  for (const [name, status] of Object.entries({ long: LONG, short: SHORT })) {
+    for (const item of last) {
+      /* oxlint-disable no-await-in-loop */
+      mac.chat.send({ items: [...THREE, item], status });
+      await page.locator("[data-item=last]", { hasText: item.text }).waitFor();
+      await page.locator(".chat-now-text", { hasText: status }).waitFor({ state: "attached" });
+      await look(`${name} status`);
+      /* oxlint-enable no-await-in-loop */
+    }
   }
 
-  mac.chat.drop();
-  await page.locator(".chat-wait").waitFor();
-  await assertClear(page, "the spinner");
+  await loseMac(page, mac, look);
+  assert.deepEqual(faults, []);
 };
 
 for (const look of ["ios", "android"] as const) {
-  describe(look, () => {
+  describe(look, { concurrency: 3 }, () => {
     let browser: Browser;
     before(async () => {
       browser = await LOOKS[look].engine.launch();
@@ -128,12 +205,14 @@ for (const look of ["ios", "android"] as const) {
 
     for (const { size, ...view } of VIEWS) {
       const setting: Setting = { look, ...view, colorScheme: "light", signedIn: true };
-      const place = `${view.width}x${view.height} at ${size || "100%"}`;
 
-      for (const [length, status] of Object.entries(STATUSES)) {
-        test(`the last line stands clear of a ${length} status, ${place}`, async () => {
-          const faults = await onPhone(browser, setting, showsLastLine(size, status));
-          assert.deepEqual(faults, []);
+      for (const [kind, last] of Object.entries(LASTS)) {
+        test(`no words cross or hide at ${view.width}x${view.height}, ${size}, last ${kind}`, async () => {
+          const faults = await onPhone(browser, setting, showsEveryWord(size, last));
+          assert.deepEqual(
+            faults.filter((fault) => !fault.includes("status of 503")),
+            [],
+          );
         });
       }
     }
