@@ -10,6 +10,7 @@ import { createServer, type ServerResponse } from "node:http";
 export type DataMode = "full" | "failed" | "long" | "calm";
 
 export const LONG_TITLE = "Keep every word of this title ".repeat(6).slice(0, 160);
+export const LONG_TEXT = `${"Every word of this long text can be read. ".repeat(20)}Should it ship today?`;
 const long = (letters: number) => "w".repeat(letters);
 export const LONG_OWNER = long(48);
 
@@ -80,7 +81,11 @@ function longSnapshots(now: number) {
       ...fullTodo,
       captured_utc: now,
       omitted: 99,
-      questions: fullTodo.questions.map((item) => ({ ...item, title: LONG_TITLE })),
+      questions: fullTodo.questions.map((item) => ({
+        ...item,
+        title: LONG_TITLE,
+        text: LONG_TEXT,
+      })),
     },
     agents: { ...fullAgents, captured_utc: now, others: [named, ...others] },
     prs: { ...fullPrs, captured_utc: now, items: pulls },

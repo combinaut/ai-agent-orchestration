@@ -1,6 +1,6 @@
 use super::{
-    MAX_AGE, MAX_CHOICE, MAX_CHOICES, MAX_OWNER, MAX_TITLE, MAX_TODO_ITEMS, StuckInput, TodoInputs,
-    TodoItem, TodoKind, TodoSnapshot, TodoStatus, clean_text, safe_name, stable_id,
+    MAX_AGE, MAX_CHOICE, MAX_CHOICES, MAX_OWNER, MAX_TEXT, MAX_TITLE, MAX_TODO_ITEMS, StuckInput,
+    TodoInputs, TodoItem, TodoKind, TodoSnapshot, TodoStatus, clean_text, safe_name, stable_id,
 };
 use crate::domain::todo::{
     choices,
@@ -62,10 +62,12 @@ fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
         TodoKind::Question { choices, .. } if !choices.is_empty() => strip_choices(raw_title),
         _ => raw_title.to_owned(),
     };
+    let (title, text) = title_and_text(&title_src, "Question");
     TodoItem {
         id: stable_id("w", &key),
         owner: clean_owner,
-        title: safe_name(&title_src, "Question", MAX_TITLE),
+        title,
+        text,
         age,
         reminder_due: inputs.due_ids.contains(&row.id),
         kind,
@@ -111,11 +113,21 @@ fn wait_kind(row: &Row, queued: bool) -> TodoKind {
     }
 }
 
+/// The text is there only when the title is cut.
+fn title_and_text(raw: &str, fallback: &str) -> (String, Option<String>) {
+    let title = safe_name(raw, fallback, MAX_TITLE);
+    let text = safe_name(raw, fallback, MAX_TEXT);
+    let cut = text != title;
+    (title, cut.then_some(text))
+}
+
 fn project_stuck(input: &StuckInput) -> TodoItem {
+    let (title, text) = title_and_text(&input.name, "Agent");
     TodoItem {
         id: stable_id("s", &input.key),
         owner: safe_name(&input.owner, "Owner unavailable", MAX_OWNER),
-        title: safe_name(&input.name, "Agent", MAX_TITLE),
+        title,
+        text,
         age: input.minutes.map(super::types::age),
         reminder_due: false,
         kind: TodoKind::Stuck {

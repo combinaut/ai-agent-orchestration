@@ -9,6 +9,7 @@ pub(crate) use types::{StuckInput, StuckReason, TodoItem, TodoKind, TodoStatus};
 pub(crate) const MAX_TODO_ITEMS: usize = 64;
 pub(crate) const MAX_OWNER: usize = 64;
 pub(crate) const MAX_TITLE: usize = 160;
+pub(crate) const MAX_TEXT: usize = 2000;
 pub(crate) const MAX_CHOICE: usize = 96;
 pub(crate) const MAX_CHOICES: usize = 9;
 pub(crate) const MAX_AGE: usize = 16;

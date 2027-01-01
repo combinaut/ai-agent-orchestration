@@ -1,6 +1,6 @@
 import { cutOff, drawnContrast, hiddenTabs, underInset } from "#browser/looks.ts";
 import { LOOKS, onPhone, settled, type Setting, skip } from "#browser/phone.ts";
-import { LONG_OWNER, LONG_TITLE } from "#browser/server.ts";
+import { LONG_OWNER, LONG_TEXT, LONG_TITLE } from "#browser/server.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
@@ -100,6 +100,38 @@ const large = (page: Page) =>
   page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
+
+const READERS = [
+  { name: "upright", width: 390, height: 844, size: 100 },
+  { name: "upright at 200 %", width: 390, height: 844, size: 200 },
+  { name: "in landscape", width: 844, height: 390, size: 100 },
+  { name: "in landscape at 200 %", width: 844, height: 390, size: 200 },
+];
+
+async function readToTheEnd(page: Page, { width, height, size }: (typeof READERS)[number]) {
+  await page.setViewportSize({ width, height });
+  await page.evaluate((percent) => {
+    document.documentElement.style.fontSize = `${percent}%`;
+  }, size);
+  const card = page.locator(".todo-card");
+  await card.locator("button").tap();
+  assert.ok(!(await card.innerText()).includes(LONG_TEXT), "the list keeps the short title");
+  const text = page
+    .locator(width < 700 ? "[role=dialog]:not([inert])" : ".kit-detail")
+    .getByText(LONG_TEXT, { exact: true });
+  await text.waitFor();
+  await settled(page);
+  const isReached = await text.evaluate((part) => {
+    part.scrollIntoView({ block: "end" });
+    const words = document.createRange();
+    words.selectNodeContents(part);
+    const end = [...words.getClientRects()].findLast((line) => line.width > 1);
+
+    return end && part.contains(document.elementFromPoint(end.right - 2, end.top + end.height / 2));
+  });
+  assert.equal(isReached, true);
+  assert.deepEqual(await cutOff(page), []);
+}
 
 const PUSH_SCREENS = new Set(["Agents", "PRs"]);
 
@@ -224,6 +256,16 @@ function testTouches(look: Setting["look"], browser: () => Browser) {
   }
 }
 
+function testReaders(look: Setting["look"], browser: () => Browser) {
+  const long = { look, width: 390, colorScheme: "light", signedIn: true, mode: "long" } as const;
+  for (const reader of READERS) {
+    test(`an open To do entry can be read to its end ${reader.name}`, async () => {
+      const faults = await onPhone(browser(), long, (page) => readToTheEnd(page, reader));
+      assert.deepEqual(faults, []);
+    });
+  }
+}
+
 function testContrast(look: Setting["look"], browser: () => Browser) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`the active tab is readable in ${colorScheme}`, async () => {
@@ -270,6 +312,8 @@ for (const look of ["ios", "android"] as const) {
       const long = { ...setting, mode: "long" } as const;
       assert.deepEqual(await onPhone(browser, long, readLongDetails), []);
     });
+
+    testReaders(look, () => browser);
 
     test("the longest names and 99+ fit in 320 px", async () => {
       const long = { ...setting, mode: "long", width: 320 } as const;

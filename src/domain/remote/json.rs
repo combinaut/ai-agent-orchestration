@@ -60,7 +60,7 @@ macro_rules! snapshot {
 }
 
 snapshot!(PrsSnapshot, 192, MAX_PRS);
-snapshot!(TodoSnapshot, 96, MAX_TODO_ITEMS);
+snapshot!(TodoSnapshot, 832, MAX_TODO_ITEMS);
 snapshot!(AgentsSnapshot, 64, MAX_AGENTS);
 snapshot!(MachineSnapshot, 8, usize::MAX);
 

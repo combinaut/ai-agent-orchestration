@@ -51,6 +51,7 @@ import {
   isStale as isTodoStale,
   openCount,
   orderedOf,
+  wholeText,
 } from "#app/todo/words.ts";
 import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 
@@ -205,7 +206,7 @@ const shownSafety = useLeaving(() => safetyPick.picked.value);
 const sheetOpened = computed(() => !wide.value && pickedIn(sheetPicks) !== undefined);
 const sheetTitle = computed(() => {
   const titles: Partial<Record<View, string | undefined>> = {
-    todo: shownTodo.value?.title,
+    todo: shownTodo.value && wholeText(shownTodo.value),
     machine: shownMachine.value?.title,
     safety: shownSafety.value?.title,
   };
@@ -479,7 +480,7 @@ async function pickTab(next: View) {
             <kit-detail
               v-if="active === 'todo' && todo"
               :title="
-                todoPick.pickedOrFirst.value?.title ??
+                (openTodo && wholeText(openTodo)) ??
                 todoEmptyTitle(todo, pause !== undefined) ??
                 'Select an item'
               "
