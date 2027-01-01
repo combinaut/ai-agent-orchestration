@@ -7,6 +7,14 @@ use std::{
 
 #[derive(clap::Subcommand)]
 enum Action {
+    /// Keep sharing after closing the window and logging back in.
+    On,
+    /// Show the address, phones and last fault.
+    Status,
+    #[command(hide = true)]
+    Background,
+    #[command(hide = true)]
+    RestartBackground,
     /// List the paired devices.
     Devices,
     /// Remove a device and end its sessions.
@@ -42,6 +50,16 @@ impl Options {
         let state = paths.orch.state("remote");
         match self.action {
             None => self.serve(state)?,
+            Some(Action::On) => {
+                remote::background::on(state, false)?;
+                println!("Background sharing enabled. Check orch remote status.");
+            }
+            Some(Action::Status) => {
+                println!("{}\nPhones:", remote::background::summary(state.clone())?);
+                list(state)?;
+            }
+            Some(Action::Background) => remote::background::run(state)?,
+            Some(Action::RestartBackground) => remote::background::on(state, true)?,
             Some(Action::Devices) => list(state)?,
             Some(Action::LockOut { name }) => lock_out(state, &name)?,
             Some(Action::WatchRoute) => remote::watch()?,

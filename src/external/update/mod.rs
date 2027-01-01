@@ -1,11 +1,15 @@
 pub(crate) mod advisor;
 mod brew;
 mod cache;
+mod install;
 mod installed;
+use install::install_release;
 pub(crate) mod job;
 mod locks;
 mod notify;
 mod offer;
+#[cfg(feature = "remote")]
+mod phone;
 mod progress;
 mod release;
 pub(crate) mod state;
@@ -26,6 +30,7 @@ use std::{
 use subprocess::{Exec, Redirection};
 use swap::{swap, verify};
 
+pub(crate) const PAUSED_PHONE: &str = "update-paused.json";
 pub(crate) const CURRENT: &str = "Orchestrator is up to date.";
 const UNKNOWN: &str = "Unknown orch installation. Use Homebrew or get.sh. Nothing changed.";
 const CHECK_SECONDS: u64 = 10;
@@ -161,7 +166,7 @@ pub(crate) fn apply(
     if release.version() == crate::domain::update::CURRENT {
         return complete(install.exe, release, &pending, progress);
     }
-    let binary = install_release(install, &release, &original, &progress)?;
+    let binary = install_release(&install, &release, &original, &progress)?;
     complete(binary, release, &pending, progress)
 }
 
@@ -171,28 +176,15 @@ fn complete(
     pending: &Path,
     progress: impl Fn(&str),
 ) -> io::Result<Option<(Release, PathBuf)>> {
+    #[cfg(feature = "remote")]
+    if phone::restart(&binary).is_err() {
+        progress(
+            "Orch was updated but the phone app is off, so run orch remote on to turn it back on.",
+        );
+    }
     finish_refresh(&binary, &release.tag_name, progress)?;
     if pending.exists() {
         fs::remove_file(pending)?;
     }
     Ok(Some((release, binary)))
-}
-
-fn install_release(
-    install: Installation,
-    release: &Release,
-    original: &str,
-    progress: &impl Fn(&str),
-) -> io::Result<PathBuf> {
-    match install.kind {
-        Method::Direct => {
-            progress("Getting and verifying the release...");
-            swap(&install.exe, release, original, progress)?;
-            Ok(install.exe)
-        }
-        Method::Brew => {
-            progress("Running brew upgrade orch...");
-            brew::upgrade(&install, release)
-        }
-    }
 }

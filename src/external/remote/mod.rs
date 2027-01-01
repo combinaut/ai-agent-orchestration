@@ -53,4 +53,5 @@ pub(crate) use guide::guide;
 mod tailscale;
 pub(crate) use tailscale::control::watch;
 
+pub(crate) mod background;
 mod route;

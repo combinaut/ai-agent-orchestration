@@ -46,6 +46,10 @@ fn holder(file: &File) -> io::Result<Option<Pid>> {
     lock.pid.map(Some).ok_or_else(unknown)
 }
 
+pub(super) fn running(folder: &Folder) -> io::Result<bool> {
+    Ok(holder(&folder.open_or_create(LOCK)?)?.is_some())
+}
+
 fn is_free_soon(file: &File, wait: Duration) -> io::Result<bool> {
     let until = Instant::now() + wait;
     while holder(file)?.is_some() {

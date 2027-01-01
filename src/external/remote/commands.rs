@@ -25,6 +25,8 @@ pub(crate) fn lock_out(state: PathBuf, name: &DeviceName) -> Result<(), Error> {
 /// Reads neither the devices nor the log. Ends the sessions of a server that is off, too.
 pub(crate) fn off(state: PathBuf) -> io::Result<Off> {
     let folder = Folder::open(state)?;
+    let _lock = super::background::control(&folder)?;
+    let disabled = super::background::disable(&folder);
     let off = instance::end(&folder)?;
     kept::forget(&folder)?;
     if off == Off::Killed {
@@ -32,6 +34,9 @@ pub(crate) fn off(state: PathBuf) -> io::Result<Off> {
     }
     if let Some(_instance) = instance::Instance::take(&folder)? {
         super::route::recover(&folder, &super::tailscale::control::Serve)?;
+    }
+    if disabled? && off == Off::Already {
+        return Ok(Off::Stopped);
     }
     Ok(off)
 }

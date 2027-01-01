@@ -170,11 +170,19 @@ pub(super) fn recover(folder: &Folder, ctl: &impl Control) -> io::Result<()> {
         current = inspect()?;
     }
     if current != expected {
-        return Err(io::Error::other(
-            "Route changed. Free this address in Tailscale Serve when safe, then run orch remote off to recover the saved route.",
-        ));
+        return Err(conflict(current));
     }
     crate::external::publish::remove_if_exists(&folder.path(FILE))
+}
+
+fn conflict(current: Route) -> io::Error {
+    let target = match current {
+        Route::Private(url) | Route::Live(url) => url,
+        Route::Free => "no proxy".into(),
+    };
+    io::Error::other(format!(
+        "Route changed. Found {target}. Free this address in Tailscale Serve when safe, then run orch remote off to recover the saved route."
+    ))
 }
 
 #[cfg(test)]
