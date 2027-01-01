@@ -7,7 +7,6 @@ use super::{
     auth::{Reply, Request},
     clock, login, stream,
 };
-use crate::domain::remote::Event;
 pub(super) use app::App;
 use axum::{
     Json, Router,
@@ -163,7 +162,10 @@ async fn sign_out(
     let (jobs, store) = (app.jobs.clone(), app.sessions.clone());
     let end = move || {
         let kept = store.keep();
-        app.auth.note(Event::SignedOut(device));
+        app.auth
+            .log
+            .sign_out(device)
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
         kept.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
     };
     jobs.run_later(end).await??;

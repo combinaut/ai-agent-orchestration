@@ -131,3 +131,27 @@ fn take_prints_private_paths_once_and_keeps_them_out_of_events() {
             .all(|event| !event.contains(path) && !event.contains("private.heic"))
     );
 }
+
+#[test]
+fn take_uses_the_running_tool_when_session_ids_are_inherited() {
+    for (owner, pid) in [("codex", 0), ("claude", std::process::id())] {
+        let home = Home::new();
+        assert_eq!(home.run(&["take", ID]).code, Some(1));
+        let db = Connection::open(home.state("log.db")).unwrap();
+        db.execute(
+            "INSERT INTO messages(id,device,role,text,state,wakes,made,changed,session)
+             VALUES(?1,?1,7,'green','waiting',1,unixepoch(),unixepoch(),?2)",
+            [ID, owner],
+        )
+        .unwrap();
+        let result = home
+            .orch(&["take", ID])
+            .env("CLAUDE_CODE_SESSION_ID", "claude")
+            .env("CLAUDE_PID", pid.to_string())
+            .env("CODEX_THREAD_ID", "codex")
+            .capture()
+            .unwrap();
+        assert!(result.success(), "{owner}");
+        assert_eq!(result.stdout_str(), "From the owner's phone:\ngreen\n");
+    }
+}
