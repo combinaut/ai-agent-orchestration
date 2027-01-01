@@ -6,6 +6,7 @@ import { readChat } from "#app/live/readChat.ts";
 import type { ChatEarlier } from "#app/types/ChatEarlier.ts";
 import type { ChatEvent } from "#app/types/ChatEvent.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
+import type { ChatSelection } from "#app/types/ChatSelection.ts";
 import { computed, ref, shallowRef } from "vue";
 
 /** A page with the cursor it was asked for leads nowhere. */
@@ -81,6 +82,8 @@ export class Chat {
   private newest?: ChatPage;
   /** The last known row of the kept conversation. */
   private agent?: string;
+  /** The role of that agent, which its successor takes over. */
+  private seat?: string;
   /** The agent of the last choice. */
   private chosen: string | null = null;
   private isWatching = false;
@@ -98,25 +101,26 @@ export class Chat {
     this.hooks = hooks;
     this.outbox = new Outbox({
       post: (path, body) => this.post(path, body),
-      address: (agent) => this.addressOf(agent),
+      address: (seat) => this.addressOf(seat),
     });
   }
 
   /** A message goes to the agent of the last choice, and only while its page is live. */
-  private addressOf(agent: string): Address | undefined {
+  private addressOf(seat: string): Address | undefined {
     const { leaseId: lease, epoch } = this;
 
-    return this.isLive.value && lease && agent === this.agent ? { lease, epoch } : undefined;
+    return this.isLive.value && lease && seat === this.seat ? { lease, epoch } : undefined;
   }
 
-  watch(agent: string) {
+  watch(agent: string, seat?: string) {
     if (agent !== this.agent || this.isClosed) {
       this.forget();
       this.agent = agent;
-    } else if (this.isWatching && !this.trouble.value) {
+    } else if (this.isWatching && !this.trouble.value && seat === this.seat) {
       return;
     }
 
+    this.seat = seat;
     this.isWatching = true;
     this.again();
   }
@@ -178,6 +182,13 @@ export class Chat {
     this.retries = 0;
     this.trouble.value = undefined;
     void this.ask();
+  }
+
+  /** The list of agents tells of this one again. */
+  recover() {
+    if (this.isWatching && this.trouble.value?.isOver) {
+      this.again();
+    }
   }
 
   receive(text: string) {
@@ -328,7 +339,7 @@ export class Chat {
     }
 
     if (!this.isWatching || !this.agent) {
-      await this.choose(this.leaseId, null);
+      await this.choose(this.leaseId, { agent: null });
       return;
     }
 
@@ -338,15 +349,15 @@ export class Chat {
       this.timer = setTimeout(() => void this.ask(), early);
     } else {
       this.awaitPage();
-      await this.choose(this.leaseId, this.agent);
+      await this.choose(this.leaseId, { agent: this.agent, ...(this.seat && { seat: this.seat }) });
     }
   }
 
-  private async choose(lease: string, agent: string | null) {
+  private async choose(lease: string, choice: Pick<ChatSelection, "agent" | "seat">) {
     this.epoch += 1;
-    this.chosen = agent;
+    this.chosen = choice.agent;
     const { epoch } = this;
-    const response = await this.post("/api/chat", { lease, epoch, agent });
+    const response = await this.post("/api/chat", { lease, epoch, ...choice });
 
     // A page that is here proves the choice.
     if (this.isAsking && response?.status !== 204 && this.isAsked(lease, epoch)) {

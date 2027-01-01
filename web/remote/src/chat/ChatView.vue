@@ -97,14 +97,14 @@ function keepOpen() {
 
 function follow() {
   if (opened) {
-    chat.watch(row.id);
+    chat.watch(row.id, row.seat);
   } else {
     chat.close();
   }
 }
 
 const { outbox } = chat;
-const said = computed(() => outbox.kept.value.messages.filter(({ agent }) => agent === row.id));
+const said = computed(() => outbox.kept.value.messages.filter(({ seat }) => seat === row.seat));
 const last = computed(() => talk.value?.items.at(-1)?.id);
 /** The block that each message stands below. A message without a place stands at the end until it is read. */
 const saidBelow = computed(() => {
@@ -126,18 +126,13 @@ const saidBelow = computed(() => {
 });
 
 watch(
-  () => row.id,
-  (to, from) => outbox.move(from, to),
-  { flush: "sync" },
-);
-watch(
-  [() => row.id, () => opened && chat.isLive.value && gone === undefined],
-  ([agent, isLive]) => (isLive ? outbox.resume(agent) : outbox.pause()),
+  [() => row.seat, () => opened && chat.isLive.value && gone === undefined],
+  ([seat, isLive]) => (isLive ? outbox.resume(seat) : outbox.pause()),
   { immediate: true },
 );
 onBeforeUnmount(() => outbox.pause());
 watch(blocks, keepOpen);
-watch([() => row.id, () => opened, () => gone], follow, { immediate: true });
+watch([() => row.id, () => row.seat, () => opened, () => gone], follow, { immediate: true });
 onBeforeUnmount(() => chat.rest());
 </script>
 
@@ -220,7 +215,7 @@ onBeforeUnmount(() => chat.rest());
     </div>
     <chat-say
       :outbox="outbox"
-      :agent="row.id"
+      :seat="row.seat"
       :name="row.name"
       :after="last"
       :gone="gone !== undefined"

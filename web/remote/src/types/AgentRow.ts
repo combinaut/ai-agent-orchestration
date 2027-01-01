@@ -3,4 +3,8 @@ import type { AgentState } from "./AgentState";
 import type { AiFamily } from "./AiFamily";
 import type { Role } from "./Role";
 
-export type AgentRow = { id: string, name: string, task?: string, role: Role, owner_name: string | null, state: AgentState, family: AiFamily, model: string | null, band: number, };
+export type AgentRow = { id: string, 
+/**
+ * The same for each agent that follows another in its role.
+ */
+seat: string, name: string, task?: string, role: Role, owner_name: string | null, state: AgentState, family: AiFamily, model: string | null, band: number, };

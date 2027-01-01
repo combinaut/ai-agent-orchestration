@@ -1,4 +1,4 @@
-import { forgetKept, LIMITS } from "#app/chat/draft.ts";
+import { forgetKept, KEY, LIMITS, readKept } from "#app/chat/draft.ts";
 import { type Address, Outbox } from "#app/chat/outbox.ts";
 import type { ChatSend } from "#app/types/ChatSend.ts";
 import type { ChatSent } from "#app/types/ChatSent.ts";
@@ -232,17 +232,78 @@ test("a page out of view asks for nothing", async () => {
   assert.equal(asks.length, 0);
 });
 
-test("draft and message follow the agent to its new id", async () => {
-  const { box, sends, at } = open();
-  at.now = undefined;
+/** What a browser tells the other tabs after a change. */
+const tell = () => dispatchEvent(new StorageEvent("storage", { key: KEY }));
+
+test("the last writer of two tabs keeps the draft, and no tab loses a message", async () => {
+  const one = open();
+  const two = open();
+  say(one.box, "First");
+  await wait();
+  two.box.write("a", "Draft of two");
+  say(two.box, "Second");
+  two.box.write("a", "Draft of two");
+  await wait();
+  one.box.write("a", "Draft of one");
+  const { drafts, messages } = readKept();
+  assert.deepEqual(drafts, { a: "Draft of one" });
+  assert.deepEqual(
+    messages.map(({ text, state }) => [text, state]),
+    [
+      ["First", "sent"],
+      ["Second", "sent"],
+    ],
+  );
+  tell();
+  assert.deepEqual(two.box.kept.value, one.box.kept.value);
+});
+
+test("a message that two tabs send has one id, and its words come back once", async () => {
+  const one = open([503, 404]);
+  const two = open([404]);
+  say(one.box);
+  await wait();
+  tell();
+  two.box.resume("a");
+  await wait(1_000);
+  assert.deepEqual([one.sends.length, two.sends.length], [2, 1]);
+  assert.equal(one.sends[1]?.id, two.sends[0]?.id);
+  assert.deepEqual(readKept(), { drafts: { a: "Hello" }, messages: [] });
+});
+
+test("a tab that gives up leaves the answer of the other tab", async () => {
+  const one = open([503, 503, 503]);
+  const two = open();
+  say(one.box);
+  await wait(1_000);
+  tell();
+  two.box.resume("a");
+  await wait(4_000);
+  assert.equal(one.sends.length, 3);
+  assert.equal(readKept().messages[0]?.state, "sent");
+});
+
+test("a sign-out in one tab leaves no words in the other", () => {
+  const { box } = open();
   say(box);
   box.write("a", "Draft");
-  box.move("a", "b");
-  at.now = { lease: "l2", epoch: 1 };
-  box.resume("b");
+  forgetKept();
+  tell();
+  box.write("b", "New");
+  assert.deepEqual(readKept(), { drafts: { b: "New" }, messages: [] });
+});
+
+test("a closed storage leaves the words in the page", async () => {
+  const closed = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("closed");
+  });
+  const { box, first } = open();
+  say(box);
+  box.write("a", "Draft");
   await wait();
-  assert.equal(box.draftOf("b"), "Draft");
-  assert.equal(sends.length, 1);
+  closed.mockRestore();
+  assert.equal(first()?.state, "sent");
+  assert.equal(box.draftOf("a"), "Draft");
 });
 
 test("long words, and more messages than fit, stay in the field", async () => {

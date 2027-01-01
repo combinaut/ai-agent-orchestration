@@ -1,11 +1,12 @@
 import type { ChatSent } from "#app/types/ChatSent.ts";
 
-const KEY = "orch-messages";
+export const KEY = "orch-messages";
 export const LIMITS = { drafts: 16, messages: 16, bytes: 4_096 };
 
 export interface Message {
   id: string;
-  agent: string;
+  /** The seat of the agent, which a successor takes over. */
+  seat: string;
   text: string;
   /** The last item of the conversation when the message was written. */
   after?: string;
@@ -24,7 +25,7 @@ export interface Kept {
 }
 
 const isMessage = (message: Partial<Message> | null) =>
-  [message?.id, message?.agent, message?.text].every((part) => typeof part === "string") &&
+  [message?.id, message?.seat, message?.text].every((part) => typeof part === "string") &&
   ["sending", "sent", "read", "not_sent"].includes(message?.state ?? "");
 
 /** Reads the drafts and the messages that this phone keeps. */
@@ -42,12 +43,14 @@ export function readKept(): Kept {
   }
 }
 
-/** A full or closed storage keeps nothing over a reload. */
-export function keep(kept: Kept) {
+/** A full or closed storage keeps nothing over a reload. Returns false then. */
+export function keep(kept: Kept): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(kept));
+
+    return true;
   } catch {
-    // The page still holds the words.
+    return false;
   }
 }
 

@@ -178,6 +178,44 @@ async function keepsPlaceOverTabs(page: Page) {
   });
 }
 
+/** The page comes in a little smaller. Here it stays so until `finish`. */
+async function holdComingIn(page: Page) {
+  await page.evaluate(() => {
+    const { animate } = Element.prototype;
+    Element.prototype.animate = function held(...how) {
+      const coming = animate.apply(this, how);
+      coming.pause();
+
+      return coming;
+    };
+  });
+
+  return () =>
+    page.evaluate(() => {
+      const held = document.getAnimations().filter((one) => one.playState === "paused");
+      held.forEach((one) => one.finish());
+
+      return held.length;
+    });
+}
+
+async function keepsPlaceWhileComingIn(page: Page, mac: Mac) {
+  const long = `Long words. ${"word ".repeat(1_500)}`;
+  mac.chat.send({ items: [said("long", long)], generation: "long", before: null });
+  await wordsOf(page, "Long words.").waitFor({ state: "attached" });
+  await scrollBy(page, -500);
+  await nextFrames(page);
+  const finish = await holdComingIn(page);
+  await assertStays(page, "Long words.", async () => {
+    await page.getByRole("button", { name: "PRs", exact: true }).tap();
+    await page.getByRole("button", { name: "Agents", exact: true }).tap();
+    await wordsOf(page, "Long words.").waitFor({ state: "attached" });
+    await add(page, mac, "new");
+    await nextFrames(page);
+    assert.equal(await finish(), 1);
+  });
+}
+
 async function scrollsCodeOnly(page: Page, mac: Mac) {
   const long = "w".repeat(900);
   mac.chat.send({
@@ -486,6 +524,7 @@ const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[]
   { name: "a turn keeps the end and the place", visit: holdsForTurns },
   { name: "a return keeps the place", visit: holdsForReturns },
   { name: "another tab keeps the place", visit: keepsPlaceOverTabs },
+  { name: "a page that comes in keeps the place", visit: keepsPlaceWhileComingIn },
   { name: "code moves sideways, the page does not", visit: scrollsCodeOnly },
   { name: "a nested list is indented", visit: showsNesting },
   { name: "targets are large and nothing is cut off", visit: looksRight },

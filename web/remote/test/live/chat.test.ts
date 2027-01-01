@@ -560,3 +560,43 @@ test("a full memory asks for nothing until there is room above the reader", asyn
   assert.equal(chat.earlier.value, "idle");
   assert.equal(ids(chat)?.startsWith("x n0 "), true);
 });
+
+test("only a page that has stopped trying recovers", async () => {
+  const { chat, sent } = open([409, 409, 409, 409]);
+  chat.recover();
+  chat.lease("lease-1");
+  chat.watch("work-1", "seat-1");
+  await wait(1_000);
+  chat.recover();
+  assert.equal(sent.length, 1);
+  await wait(20_000);
+  assert.equal(chat.trouble.value?.isOver, true);
+  assert.equal(sent.length, 4);
+
+  chat.recover();
+  await wait(0);
+  assert.equal(sent.length, 5);
+  assert.deepEqual(sent[4]?.[1], {
+    lease: "lease-1",
+    epoch: 5,
+    agent: "work-1",
+    seat: "seat-1",
+  });
+});
+
+test("an agent that gets another seat is asked for again", async () => {
+  const { chat, sent } = open();
+  chat.lease("lease-1");
+  chat.watch("work-1", "seat-1");
+  chat.watch("work-1", "seat-1");
+  await wait(2_000);
+  assert.equal(sent.length, 1);
+  chat.watch("work-1", "seat-2");
+  await wait(2_000);
+  assert.deepEqual(sent[1]?.[1], {
+    lease: "lease-1",
+    epoch: 2,
+    agent: "work-1",
+    seat: "seat-2",
+  });
+});

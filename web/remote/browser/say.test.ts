@@ -1,5 +1,6 @@
 import { LOOKS, onPhone, settled, type Setting } from "#browser/phone.ts";
 import type { Mac } from "#browser/server.ts";
+import { full } from "#test/agents/sample.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
@@ -59,7 +60,26 @@ const LOUD = new Set([
   "a busy Mac ends in Not sent, and the button sends the same id",
   "a lost reply makes no second message",
   "an agent that has ended gives the words back",
+  "a draft and a waiting message go on with the successor, also over a reload",
+  "a 401 keeps the draft and the message over the sign-in",
+  "two open tabs lose no message and double none",
 ]);
+
+/** The Mac puts another session into the seat of the open agent. */
+function recycle(mac: Mac) {
+  const coordinator = full.coordinator && { ...full.coordinator, id: "next", name: "Two" };
+  mac.now.agents = { ...full, rev: 99, coordinator };
+  mac.chat.tell("agents", JSON.stringify(mac.now.agents));
+  mac.chat.row = "next";
+  mac.chat.send();
+}
+
+const named = (page: Page, name: string) => page.locator(`.chat[aria-label$=" ${name}"]`).waitFor();
+
+async function sendsOnlyOnce(mac: Mac) {
+  const { rows, sends } = mac.chat.inbox;
+  assert.deepEqual([rows.size, new Set(sends.map(({ id }) => id)).size], [1, 1]);
+}
 
 const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
   "a message goes from Sending over Sent to Read": async (page, mac) => {
@@ -118,6 +138,94 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await openChat(page);
     assert.equal(await field(page).inputValue(), "Half a tho");
     await mine(page, "Hello").waitFor();
+  },
+
+  "a draft and a waiting message go on with the successor, also over a reload": async (
+    page,
+    mac,
+  ) => {
+    mac.chat.inbox.next.push(503, 503);
+    await say(page, "Hello");
+    await field(page).fill("Half a tho");
+    recycle(mac);
+    await named(page, "Two");
+    assert.equal(await field(page).inputValue(), "Half a tho");
+    await mine(page, "Hello").getByText("Sending…").waitFor();
+    await page.reload();
+    await openChat(page);
+    await named(page, "Two");
+    assert.equal(await field(page).inputValue(), "Half a tho");
+    await mine(page, "Hello").getByText("Sent", { exact: true }).waitFor();
+    await sendsOnlyOnce(mac);
+  },
+
+  "a recycle during the reload keeps both": async (page, mac) => {
+    await say(page, "Hello");
+    await page.getByText("Sent", { exact: true }).waitFor();
+    await field(page).fill("Half a tho");
+    await page.goto("about:blank");
+    recycle(mac);
+    await page.goto(mac.url);
+    await openChat(page);
+    await named(page, "Two");
+    assert.equal(await field(page).inputValue(), "Half a tho");
+    await mine(page, "Hello").waitFor();
+    await sendsOnlyOnce(mac);
+  },
+
+  "a 401 keeps the draft and the message over the sign-in": async (page, mac) => {
+    mac.chat.inbox.next.push(503, 401);
+    await say(page, "Hello");
+    await field(page).fill("Half a tho");
+    mac.now.signedIn = false;
+    await page.getByRole("button", { name: "Sign in" }).waitFor();
+    assert.equal(await page.locator(".chat").count(), 0);
+    mac.now.signedIn = true;
+    await page.reload();
+    await openChat(page);
+    assert.equal(await field(page).inputValue(), "Half a tho");
+    await mine(page, "Hello").getByText("Sent", { exact: true }).waitFor();
+    await sendsOnlyOnce(mac);
+  },
+
+  "a sign-out clears the draft and the message": async (page, mac) => {
+    await say(page, "Hello");
+    await page.getByText("Sent", { exact: true }).waitFor();
+    await field(page).fill("Half a tho");
+    await page.goto(`${mac.url}/safety`);
+    await page.getByRole("button", { name: "Sign out" }).tap();
+    await page.getByRole("button", { name: "Sign in" }).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+    mac.now.signedIn = true;
+    await page.goto(mac.url);
+    await openChat(page);
+    assert.equal(await field(page).inputValue(), "");
+    assert.equal(await page.locator(".chat-sent").count(), 0);
+  },
+
+  "two open tabs lose no message and double none": async (page, mac) => {
+    const { rows, sends } = mac.chat.inbox;
+    const other = await page.context().newPage();
+    await other.goto(mac.url);
+    await openChat(other);
+    await say(other, "Hello");
+    await other.getByText("Sent", { exact: true }).waitFor();
+    // The Mac of this test knows the newest stream only, so the first tab waits with its message.
+    await say(page, "Again");
+    await field(page).fill("Half a tho");
+    await other.reload();
+    await openChat(other);
+    assert.equal(await field(other).inputValue(), "Half a tho");
+
+    for (const text of ["Hello", "Again"]) {
+      // oxlint-disable-next-line no-await-in-loop
+      await mine(other, text).getByText("Sent", { exact: true }).waitFor();
+    }
+
+    await mine(page, "Again").getByText("Sent", { exact: true }).waitFor();
+    assert.equal(await page.locator(".chat-sent").count(), 2);
+    assert.equal(rows.size, 2);
+    assert.equal(new Set(sends.map(({ id }) => id)).size, 2);
   },
 
   "the keyboard hides the tabs, and the box stands on it": async (page) => {

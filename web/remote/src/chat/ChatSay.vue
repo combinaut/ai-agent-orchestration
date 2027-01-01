@@ -6,9 +6,9 @@ import KitIcon from "#app/kit/KitIcon.vue";
 import { computed, useId } from "vue";
 
 /** The message box of one agent. */
-const { outbox, agent, name, after, gone } = defineProps<{
+const { outbox, seat, name, after, gone } = defineProps<{
   outbox: Outbox;
-  agent: string;
+  seat: string;
   name: string;
   /** The last item of the conversation. */
   after?: string;
@@ -19,14 +19,14 @@ const emit = defineEmits<{ sent: [] }>();
 
 const noticeId = useId();
 const text = computed({
-  get: () => outbox.draftOf(agent),
-  set: (words) => outbox.write(agent, words),
+  get: () => outbox.draftOf(seat),
+  set: (words) => outbox.write(seat, words),
 });
-const notice = computed(() => outbox.notices.value[agent]);
+const notice = computed(() => outbox.notices.value[seat]);
 const { fit } = useKeyboard();
 
 function send() {
-  if (!gone && outbox.send(agent, after)) {
+  if (!gone && outbox.send(seat, after)) {
     emit("sent");
   }
 }

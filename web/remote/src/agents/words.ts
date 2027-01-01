@@ -110,6 +110,13 @@ export function agentNamed(name: string, agents?: AgentsSnapshot): AgentRow | un
   return more.length === 0 ? agent : undefined;
 }
 
+/** The one agent in that seat, if the list is whole. */
+export function agentInSeat(seat: string, agents: AgentsSnapshot): AgentRow | undefined {
+  const [agent, ...more] = rowsOf(agents).filter((row) => row.seat === seat);
+
+  return more.length === 0 && agents.omitted === 0 ? agent : undefined;
+}
+
 export function emptyTitle(list: AgentsSnapshot, paused = false): string | undefined {
   if (rowsOf(list).length > 0 || list.omitted > 0) {
     return undefined;

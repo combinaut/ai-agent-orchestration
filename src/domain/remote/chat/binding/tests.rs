@@ -5,6 +5,7 @@ use serde_json::json;
 fn identity(role: Role, workspace: &str, pane: &str, name: &str) -> Binding {
     let row = AgentRow {
         id: pane.into(),
+        seat: String::new(),
         role,
         name: "display alias".into(),
         state: AgentState::Working,
