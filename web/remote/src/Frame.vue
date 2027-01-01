@@ -6,7 +6,6 @@ import AiIcon from "#app/agents/AiIcon.vue";
 import {
   agentNamed,
   barText,
-  bandOf as agentBandOf,
   emptyTitle as agentsEmptyTitle,
   roleText,
   rowsOf as agentRowsOf,
@@ -296,7 +295,6 @@ const pushTitle = computed(() => {
 const pushName = computed(
   () => `${active.value}/${(pushedAgent.value ? agentKey.value : pushedPr.value?.id) ?? ""}`,
 );
-const pushBand = computed(() => (pushedAgent.value ? agentBandOf(pushedAgent.value) : undefined));
 
 /** Safari leaves the focus where it is when a button is tapped. A click by key has no detail. */
 function tap(event: MouseEvent) {
@@ -463,7 +461,6 @@ async function pickTab(next: View) {
               :opened="pushOpened"
               :back-label="label"
               :title="pushTitle"
-              :band="pushBand"
               @close="closePush"
             >
               <template v-if="pushedAgent" #sub>

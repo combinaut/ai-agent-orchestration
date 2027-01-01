@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ChatInline from "#app/chat/ChatInline.vue";
-import { proseOf, visible } from "#app/chat/prose.ts";
+import { visible } from "#app/chat/inline.ts";
+import { proseOf } from "#app/chat/prose.ts";
 import { computed } from "vue";
 
 const { text } = defineProps<{ text: string }>();

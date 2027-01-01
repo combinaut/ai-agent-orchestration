@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inlineOf } from "#app/chat/prose.ts";
+import { inlineOf } from "#app/chat/inline.ts";
 import { computed } from "vue";
 
 /** Text of the Mac as text nodes, with its https addresses as links. */

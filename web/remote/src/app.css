@@ -9,7 +9,7 @@
 @import "./todo/todo.css";
 @plugin "./kit/layouts.ts";
 @source "../node_modules/konsta/shared/*.js";
-@source "../node_modules/konsta/shared/{classes,colors}/{App,Block,BlockTitle,Button,List,ListItem,Page}{Classes,Colors}.js";
-@source "../node_modules/konsta/vue/components/{App,Block,BlockTitle,Button,List,ListItem,Page}.vue";
-@source "../node_modules/konsta/vue/components/icons/ChevronIcon.vue";
+@source "../node_modules/konsta/shared/{classes,colors}/{App,Block,BlockTitle,Button,List,ListItem,Page,Preloader}{Classes,Colors}.js";
+@source "../node_modules/konsta/vue/components/{App,Block,BlockTitle,Button,List,ListItem,Page,Preloader}.vue";
+@source "../node_modules/konsta/vue/components/icons/{ChevronIcon,PreloaderIOS,PreloaderMaterial}.vue";
 @custom-variant dark (@media (prefers-color-scheme: dark));

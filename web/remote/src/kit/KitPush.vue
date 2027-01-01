@@ -13,7 +13,6 @@ const props = defineProps<{
   opened: boolean;
   backLabel: string;
   title: string;
-  band?: number;
   /** The page inside, by which its scroll place is kept. */
   name?: string;
   places?: Places;
@@ -109,10 +108,7 @@ defineExpose({ comeIn: () => comeIn(pageOf()) });
     @touchstart="keepEdge"
   >
     <kit-bar :back-label="backLabel" :scrolled="scrolled" @back="emit('close')">
-      <div
-        class="kit-bar-names"
-        :class="band !== undefined ? ['kit-bar-banded', `band-${band}`] : undefined"
-      >
+      <div class="kit-bar-names">
         <h2 :id="id" ref="heading" tabindex="-1" class="kit-focus-target kit-bar-title">
           {{ title }}
         </h2>

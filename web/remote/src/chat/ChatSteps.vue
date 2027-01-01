@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { diffLines, stepsText } from "#app/chat/blocks.ts";
 import ChatFold from "#app/chat/ChatFold.vue";
-import { visible } from "#app/chat/prose.ts";
+import { visible } from "#app/chat/inline.ts";
 import type { ChatItem } from "#app/types/ChatItem.ts";
 import { computed } from "vue";
 

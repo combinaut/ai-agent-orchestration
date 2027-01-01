@@ -1,4 +1,4 @@
-import { visible } from "#app/chat/prose.ts";
+import { visible } from "#app/chat/inline.ts";
 import type { ChatItem } from "#app/types/ChatItem.ts";
 import type { ChatKind } from "#app/types/ChatKind.ts";
 

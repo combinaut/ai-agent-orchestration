@@ -226,7 +226,12 @@ async function looksRight(page: Page) {
 const LONG = "worker-history-verification-with-a-long-name";
 const MODEL = "claude-opus-5-6";
 /** The sizes of text that iOS offers reach 310%. */
-const TEXT_SIZES = [100, 115, 135, 140, 150, 185, 200, 235, 310];
+const TEXT_SIZES = [100, 115, 135, 140, 150, 185, 200, 235, 252, 275, 310];
+const BAR_LOOKS = [
+  { width: 402, height: 874, camera: 0 },
+  { width: 874, height: 402, camera: 0 },
+  { width: 874, height: 402, camera: 62 },
+];
 
 /** Names what is cut, covered or out of place in the bar. */
 const barFaults = (page: Page) =>
@@ -236,18 +241,57 @@ const barFaults = (page: Page) =>
     const text = bar.querySelector(".chat-ai");
     const [line, title, more] = [boxOf(".kit-bar-sub"), boxOf("h2"), boxOf(".chat-more")];
     const isBeside = line.right <= more.left || line.top >= more.bottom;
+    const edges = [...bar.querySelectorAll(".kit-bar-names, h2")].map((part) => {
+      const { borderLeftWidth, paddingLeft } = getComputedStyle(part);
+
+      return parseFloat(borderLeftWidth) + parseFloat(paddingLeft);
+    });
+    const isApart = line.top >= title.bottom - 1 || line.left >= title.right;
     const faults = {
       cut:
         !text || text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight + 1,
       outside: line.left < 0 || line.right > innerWidth,
-      "over the name": line.top < title.bottom - 1,
+      "over the name": !isApart,
       "over the button": !isBeside,
       "over the words": line.bottom > bar.getBoundingClientRect().bottom,
+      "a bar or gap before the name": edges.some((edge) => edge > 0),
       "no name": title.width < 60,
     };
 
     return Object.entries(faults).flatMap(([name, isWrong]) => (isWrong ? [name] : []));
   });
+
+/** Names the faults of the bar in each look and size of text. */
+async function faultsOfSizes(page: Page) {
+  const faults: string[] = [];
+
+  for (const { camera, ...look } of BAR_LOOKS) {
+    /* oxlint-disable no-await-in-loop */
+    await page.setViewportSize(look);
+
+    for (const size of TEXT_SIZES) {
+      await page.evaluate(
+        ([percent, inset]) => {
+          document.documentElement.style.fontSize = `${percent}%`;
+
+          for (const part of document.querySelectorAll<HTMLElement>(".safe-areas")) {
+            part.style.setProperty("--k-safe-area-left", `${inset}px`);
+            part.style.setProperty("--k-safe-area-right", `${inset}px`);
+          }
+        },
+        [size, camera] as const,
+      );
+      const place = `${look.width} px, camera ${camera}, ${size}%`;
+      faults.push(...(await barFaults(page)).map((fault) => `${place}: ${fault}`));
+    }
+    /* oxlint-enable no-await-in-loop */
+  }
+
+  await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+  await page.setViewportSize({ width: 402, height: 874 });
+
+  return faults;
+}
 
 async function namesTheAi(page: Page, mac: Mac) {
   await page.setViewportSize({ width: 402, height: 874 });
@@ -271,14 +315,7 @@ async function namesTheAi(page: Page, mac: Mac) {
     const line = page.locator(".kit-push-open .kit-bar-sub");
     assert.equal((await line.innerText()).trim(), "Claude · opus-5-6");
 
-    for (const size of TEXT_SIZES) {
-      await page.evaluate((percent) => {
-        document.documentElement.style.fontSize = `${percent}%`;
-      }, size);
-      faults.push(...(await barFaults(page)).map((fault) => `${name} at ${size}%: ${fault}`));
-    }
-
-    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+    faults.push(...(await faultsOfSizes(page)).map((fault) => `${name}, ${fault}`));
     /* oxlint-enable no-await-in-loop */
   }
 

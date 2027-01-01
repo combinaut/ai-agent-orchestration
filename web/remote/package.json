@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "konsta": "catalog:",
+    "markdown-it": "catalog:",
     "vue": "catalog:"
   },
   "devDependencies": {

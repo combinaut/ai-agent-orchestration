@@ -525,10 +525,6 @@
     @apply min-w-0 leading-[1.2] low:col-start-2 low:text-center;
   }
 
-  .kit-bar-banded {
-    @apply border-l-[0.19rem] border-(--band) pl-[0.6rem];
-  }
-
   .kit-bar-title {
     @apply truncate text-[1.06rem] font-bold tracking-[-0.015em];
 

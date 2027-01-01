@@ -127,6 +127,17 @@
     @apply flex min-h-11 min-w-0 items-center gap-2 text-[0.89rem] wrap-anywhere text-(--kit-soft);
   }
 
+  /* It has the size of the mark of a state. */
+  .chat-wait {
+    @apply size-[1.05rem]! flex-none text-(--kit-soft)!;
+
+    @media (prefers-reduced-motion: reduce) {
+      & * {
+        animation: none !important;
+      }
+    }
+  }
+
   .chat-now-text {
     @apply min-w-0 font-medium text-(--kit-ink);
   }
@@ -179,10 +190,6 @@
           @apply min-w-0 flex-1;
         }
 
-        & .kit-bar-banded .kit-bar-title {
-          @apply border-l-[0.19rem] border-(--band) pl-[0.6rem];
-        }
-
         & .kit-bar-sub {
           @apply order-1 basis-full;
         }
@@ -193,6 +200,33 @@
 
         & .kit-bar-state {
           @apply static order-2 mr-0 h-auto basis-full justify-end;
+        }
+      }
+    }
+
+    /* A low bar has room for one line: the AI stands whole beside the name. */
+    @container kit-pane (width < 25rem) {
+      @variant low {
+        @apply grid-cols-[auto_minmax(0,1fr)_auto] gap-2;
+
+        & .kit-push-back {
+          @apply size-[44px] min-h-[44px] min-w-[44px];
+        }
+
+        & .kit-bar-names {
+          @apply flex items-baseline justify-center gap-2;
+        }
+
+        & .kit-bar-title {
+          @apply min-w-0;
+        }
+
+        & .kit-bar-sub {
+          @apply mt-0 flex-none;
+        }
+
+        & .kit-bar-state {
+          @apply absolute top-full right-0 mr-0 h-[1.4rem];
         }
       }
     }

@@ -83,7 +83,7 @@ async function holdOn(page: Page, text: RegExp) {
 
 async function forgetsUnderAReader(page: Page, mac: Mac) {
   await goOn(page, mac, { from: 1_000, to: 1_100 });
-  const held = /^number 1050 /;
+  const held = /^number 1050\b/;
   const top = await holdOn(page, held);
   await goOn(page, mac, { from: 1_150, to: 2_200 });
   assert.ok((await count(page)) <= MOST_ITEMS);
@@ -97,10 +97,37 @@ async function forgetsUnderAReader(page: Page, mac: Mac) {
   assert.equal(await count(page), WINDOW);
 }
 
+/** The place and size of the line and of the mark at its start. */
+const nowBoxes = (page: Page) =>
+  now(page)
+    .locator(".chat-now-line, .chat-now-line > :is(svg, .kit-work, .chat-wait)")
+    .evaluateAll((parts) =>
+      parts.map((part) => {
+        const { x, y, height } = part.getBoundingClientRect();
+
+        return [x, y + height / 2, part.matches(".chat-now-line") ? height : 0].map(Math.round);
+      }),
+    );
+
 async function outlivesAStream(page: Page, mac: Mac) {
   const asked = mac.chat.choices.length;
+  const places = await nowBoxes(page);
   mac.chat.drop();
   await now(page).getByText("Reconnecting…").waitFor();
+  assert.deepEqual(await nowBoxes(page), places);
+  const spinner = now(page).locator(".chat-wait");
+  const turns = () =>
+    spinner.locator("> span").evaluate((part) => getComputedStyle(part).animationName);
+  const width = await spinner.evaluate(
+    (part) =>
+      part.getBoundingClientRect().width /
+      parseFloat(getComputedStyle(document.documentElement).fontSize),
+  );
+  assert.equal(width.toFixed(2), "1.05");
+  assert.notEqual(await turns(), "none");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(await turns(), "none");
+  await page.emulateMedia({ reducedMotion: null });
   await page.locator(".chat.kit-stale").waitFor();
   await page.locator(".chat:not(.kit-stale)").waitFor({ timeout: 10_000 });
   assert.equal(mac.chat.choices.length, asked + 1);

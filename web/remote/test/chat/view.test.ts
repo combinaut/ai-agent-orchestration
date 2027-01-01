@@ -378,6 +378,8 @@ test("a conversation whose log is not read yet loads", async () => {
   const { show, chat } = await openChat();
   await show([], { status: "Waiting for verified history", generation: "" });
   assert.equal(line(chat()), "Loading…");
+  assert.equal(chat().find(".chat-now .chat-wait").attributes("aria-hidden"), "true");
+  assert.equal(chat().find(".chat-now .sr-only").text(), "Loading…");
 });
 
 test("a stream that is lost before the first words ends the loading", async () => {
@@ -388,6 +390,7 @@ test("a stream that is lost before the first words ends the loading", async () =
   assert.equal(line(chat()), "Testing…");
   await new Promise((done) => setTimeout(done, 1_100));
   assert.equal(line(chat()), "Reconnecting…");
+  assert.ok(chat().find(".chat-wait").exists());
 
   newest().send("agents", full);
   newest().sendText("chat-lease", "lease-2");
