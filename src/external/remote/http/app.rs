@@ -106,7 +106,7 @@ impl App {
 
     /// Follows the paired devices and the setting once per second, and keeps the file up to date.
     pub(in crate::external::remote) async fn follow(self, stay: impl Fn() -> Option<Stay>) {
-        tokio::select! {()=self.chat.follow(self.auth.clone())=>(),()=self.sessions_loop(stay)=>()}
+        tokio::select! {()=self.chat.follow(self.auth.clone(),self.sessions.clone())=>(),()=self.sessions_loop(stay)=>()}
     }
     async fn sessions_loop(&self, stay: impl Fn() -> Option<Stay>) {
         loop {

@@ -9,6 +9,7 @@ fn add(hub: &Hub, index: u8, role: u8) -> Result<DeviceId> {
     let agent = format!("a{role}");
     let generation = u64::from(role);
     let target = Target {
+        selected: agent.clone(),
         role: generation,
         generation,
         agent: agent.clone(),
@@ -123,4 +124,63 @@ fn seed_logs(hub: &Hub, dir: &tempfile::TempDir) {
             serde_json::json!({"sessionId":"s","type":"assistant","message":{"content":words}});
         fs::write(folder.join("s.jsonl"), format!("{row}\n").repeat(4096)).unwrap();
     }
+}
+
+fn successor(hub: &Hub, agent: &str, generation: u64) {
+    let mut state = hub.lock().unwrap();
+    let mut source = state.sources.get("a1").unwrap().clone();
+    source.binding.agent = agent.into();
+    source.binding.generation = generation;
+    state.sources.insert(agent.into(), source);
+}
+
+#[test]
+fn overlap_follows_the_original_until_the_pane_closes() {
+    let hub = Hub::default();
+    let device = add(&hub, 1, 1).unwrap();
+    successor(&hub, "new", 10);
+    let work = hub.work().unwrap();
+    assert_eq!(work.logs[0].0.binding.agent, "a1");
+    assert!(work.changes.is_empty());
+    hub.lock().unwrap().sources.remove("a1");
+    hub.lock().unwrap().present.insert("a1".into());
+    assert!(hub.work().unwrap().changes.is_empty());
+    hub.lock().unwrap().present.clear();
+    assert_eq!(hub.work().unwrap().changes.len(), 1);
+    assert_eq!(hub.event(device).unwrap().agent, "a1");
+}
+
+#[test]
+fn ambiguous_successors_produce_no_reads_or_moves() {
+    let hub = Hub::default();
+    let device = add(&hub, 1, 1).unwrap();
+    successor(&hub, "new", 10);
+    successor(&hub, "other", 11);
+    hub.lock().unwrap().sources.remove("a1");
+    let work = hub.work().unwrap();
+    assert!(work.changes.is_empty());
+    assert!(work.logs.is_empty());
+    assert_eq!(hub.event(device).unwrap().page.status, "Agent is gone");
+}
+
+#[test]
+fn same_session_reconnects_to_the_moved_pane_only() {
+    let hub = Hub::default();
+    let device = add(&hub, 1, 1).unwrap();
+    successor(&hub, "q", 10);
+    let mut state = hub.lock().unwrap();
+    state.sources.remove("a1");
+    let phone = state.phones.get_mut(&device).unwrap();
+    let target = phone.target.as_mut().unwrap();
+    target.agent = "q".into();
+    target.generation = 10;
+    target.changed = true;
+    drop(state);
+    hub.disconnect(device);
+    let state = hub.lock().unwrap();
+    let resumed = state.selection(device, Id(1), "a1").unwrap();
+    assert_eq!(resumed.agent, "q");
+    assert!(resumed.changed);
+    assert!(state.selection(device, Id(2), "a1").is_err());
+    assert!(state.source("a1").is_err());
 }

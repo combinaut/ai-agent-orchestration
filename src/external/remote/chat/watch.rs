@@ -26,17 +26,19 @@ impl Hub {
         }
         state.prune();
         let Some(agent) = request.agent else {
+            state.previous.remove(&device);
             return Ok(());
         };
-        let b = &state.source(&agent)?.binding;
-        let target = Target {
-            role: b.role,
-            generation: b.generation,
-            agent,
-            changed: false,
-        };
+        let target = state.selection(device, id, &agent)?;
         drop(state);
-        auth.write(target.audit(device, Action::Open))?;
+        auth.write(target.audit(
+            device,
+            if target.changed {
+                Action::Handover
+            } else {
+                Action::Open
+            },
+        ))?;
         let result = self.install(device, id, &request.lease, request.epoch, target.clone());
         if result.is_err() {
             auth.note(target.audit(device, Action::Denied));
@@ -54,7 +56,7 @@ impl Hub {
     ) -> Result<()> {
         let mut state = self.lock()?;
         let binding = &state.source(&target.agent)?.binding;
-        if binding.generation != target.generation {
+        if binding.role != target.role || binding.generation != target.generation {
             return Err(STALE);
         }
         if state.ends.len() >= 24 {
@@ -62,17 +64,24 @@ impl Hub {
         }
         let roles: HashSet<_> = state
             .phones
-            .values()
-            .filter_map(|p| Some(p.target.as_ref()?.role))
+            .iter()
+            .filter(|(d, _)| **d != device)
+            .filter_map(|(_, p)| p.target.as_ref())
+            .map(|t| state.destination(t).map_or(&t.agent, |s| &s.binding.agent))
             .collect();
-        if roles.len() >= ROLES && !roles.contains(&target.role) {
+        if roles.len() >= ROLES && !roles.contains(&target.agent) {
             return Err(BUSY);
+        }
+        if target.changed && !state.confirm(device, id, &target) {
+            return Err(STALE);
         }
         let phone = state.phone(device, id, lease)?;
         if phone.epoch != epoch {
             return Err(STALE);
         }
         phone.target = Some(target);
+        state.previous.remove(&device);
+        state.prune();
         Ok(())
     }
 
@@ -95,11 +104,16 @@ impl Hub {
             let capture = source.read(Some(&r.before), None).ok_or(STALE)?;
             let mut state = hub.lock()?;
             let phone = state.phone(device, id, &r.lease)?;
-            if phone.epoch != r.epoch || state.source(&source.binding.agent)? != &source {
+            let target = phone.target.as_ref().ok_or(STALE)?;
+            let agent = target.selected.clone();
+            if phone.epoch != r.epoch
+                || target.generation != source.binding.generation
+                || state.source(&source.binding.agent)? != &source
+            {
                 return Err(STALE);
             }
             Ok(ChatEvent {
-                agent: source.binding.agent,
+                agent,
                 epoch: r.epoch,
                 lease: r.lease,
                 page: capture.page,

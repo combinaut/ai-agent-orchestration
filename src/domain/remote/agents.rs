@@ -2,7 +2,7 @@ mod lookup;
 mod names;
 pub(crate) use names::{Names, Owners};
 mod project;
-pub(super) fn pane_id(agent: &serde_json::Value) -> String {
+pub(crate) fn pane_id(agent: &serde_json::Value) -> String {
     project::stable_id(agent, &mut HashMap::new())
 }
 mod redact;
