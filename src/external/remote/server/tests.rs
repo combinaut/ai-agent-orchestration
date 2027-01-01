@@ -1,10 +1,12 @@
 mod agents;
 mod api;
+mod assets;
 mod browser;
 mod limits;
 mod pages;
 mod sessions;
 mod stale;
+mod usage;
 
 use super::*;
 use crate::external::remote::{
@@ -25,7 +27,7 @@ fn registering_does_not_sign_in() {
         let options = json_body(&browser.post(&json!({"pair": own.code})));
         let key: Value = phone(1).register(&options);
         assert_eq!(status(&browser.post(&json!({"register": key}))), "200");
-        assert_eq!(status(&browser.get("safety")), "303");
+        assert_eq!(status(&browser.get("api/safety")), "401");
     });
 }
 
@@ -33,9 +35,9 @@ fn registering_does_not_sign_in() {
 fn lock_out_ends_a_session_at_the_next_request() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
-        assert_eq!(status(&browser.get("safety")), "200");
+        assert_eq!(status(&browser.get("api/safety")), "200");
         remove(&own.file, "Phone 1");
-        assert_eq!(status(&browser.get("safety")), "303");
+        assert_eq!(status(&browser.get("api/safety")), "401");
     });
 }
 
@@ -45,11 +47,26 @@ fn damaged_device_file_stops_every_page() {
         let browser = Browser::signed_in(addr, own);
         let saved = std::fs::read(&own.path).unwrap();
         std::fs::write(&own.path, "half").unwrap();
-        for path in ["", "app.js", "todo", "agents", "safety", "devices", "log"] {
-            assert_eq!(status(&browser.get(path)), "503");
+        for path in [
+            "",
+            "app.js",
+            "app.webmanifest",
+            "h180.png",
+            "h192.png",
+            "h512.png",
+            "licenses.txt",
+            "todo",
+            "safety",
+            "pair",
+            "devices",
+            "api/session",
+            "api/safety",
+            "api/stream",
+        ] {
+            assert_eq!(status(&browser.get(path)), "503", "{path}");
         }
         std::fs::write(&own.path, saved).unwrap();
-        assert_eq!(status(&browser.get("safety")), "200");
+        assert_eq!(status(&browser.get("api/safety")), "200");
     });
 }
 
@@ -83,7 +100,7 @@ fn wrong_csrf_is_refused() {
 
 #[test]
 fn the_right_login_alone_shows_no_devices() {
-    run(|addr, _| assert_eq!(status(&get(addr, "safety", HOST, LOGIN)), "303"));
+    run(|addr, _| assert_eq!(status(&get(addr, "api/safety", HOST, LOGIN)), "401"));
 }
 
 #[test]
@@ -134,6 +151,7 @@ fn overload_refuses_excess_then_recovers() {
             assert!(response.starts_with("HTTP/1.1 200"));
         }
         assert!(get(addr, "app.js", HOST, LOGIN).starts_with("HTTP/1.1 200"));
+        assert_eq!(status(&get(addr, "app.webmanifest", HOST, LOGIN)), "200");
     });
 }
 

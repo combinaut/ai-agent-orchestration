@@ -36,9 +36,10 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
         let name = Some("Phone 1".parse().unwrap());
         let (auth, code) =
             auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();
-        let app = http::App::new(site, auth);
+        let sessions = Store::open(folder.clone(), Stay::default(), &[]);
+        let app = http::App::new(site, auth, sessions);
         let agents = app.agents.clone();
-        let follow = tokio::spawn(app.clone().follow_devices());
+        let follow = tokio::spawn(app.clone().follow(|| None));
         let own = Own {
             code: code.unwrap().to_string(),
             file: file(),
@@ -90,30 +91,28 @@ fn between<'a>(text: &'a str, start: &str, end: char) -> Option<&'a str> {
     text.split_once(start)?.1.split(end).next()
 }
 
+fn token(session: &str) -> String {
+    json_body(session)["csrf"].as_str().unwrap().into()
+}
+
 impl Browser {
     pub(super) fn open(addr: SocketAddr) -> Self {
-        let page = get(addr, "", HOST, LOGIN);
-        let part = |start, end| between(&page, start, end).unwrap().to_owned();
+        let answer = get(addr, "api/session", HOST, LOGIN);
         Self {
             addr,
             origin: ORIGIN,
-            cookie: part("set-cookie: ", ';'),
-            token: part("name=\"csrf\" content=\"", '"'),
+            cookie: between(&answer, "set-cookie: ", ';').unwrap().into(),
+            token: token(&answer),
         }
     }
 
-    /// Takes the cookie and the token of the page as it is now.
+    /// Takes the cookie and the token of the session as it is now.
     pub(super) fn reload(&mut self) {
-        let mut page = self.get("");
-        if status(&page) == "303" {
-            page = self.get("todo");
-        }
-        if let Some(cookie) = between(&page, "set-cookie: ", ';') {
+        let answer = self.get("api/session");
+        if let Some(cookie) = between(&answer, "set-cookie: ", ';') {
             self.cookie = cookie.into();
         }
-        self.token = between(&page, "name=\"csrf\" content=\"", '"')
-            .unwrap()
-            .into();
+        self.token = token(&answer);
     }
 
     pub(super) fn get(&self, path: &str) -> String {

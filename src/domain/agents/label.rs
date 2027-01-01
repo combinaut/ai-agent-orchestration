@@ -36,13 +36,23 @@ fn first<'a>(values: &[&'a str]) -> &'a str {
         .unwrap_or_default()
 }
 
+pub(crate) fn terminal_title(agent: &Value) -> &str {
+    first(&[
+        text(agent, "terminal_title_stripped"),
+        text(agent, "terminal_title"),
+    ])
+}
+
+pub(crate) fn is_identifier(agent: &Value, name: &str) -> bool {
+    ["workspace_id", "pane_id", "terminal_id", "tab_id"]
+        .iter()
+        .any(|k| text(agent, k) == name)
+}
+
 impl Label<'_> {
     fn session(&self) -> &str {
         let a = self.agent;
-        let terminal = first(&[
-            text(a, "terminal_title_stripped"),
-            text(a, "terminal_title"),
-        ]);
+        let terminal = terminal_title(a);
         let tab = if self.tab.chars().all(char::is_numeric) {
             ""
         } else {
@@ -74,10 +84,7 @@ impl Label<'_> {
 
     pub(crate) fn render(&self, o: &Options) -> String {
         let mut name = self.session();
-        if ["workspace_id", "pane_id", "terminal_id", "tab_id"]
-            .iter()
-            .any(|k| text(self.agent, k) == name)
-        {
+        if is_identifier(self.agent, name) {
             name = self.workspace;
         }
         if o.on("trim") {

@@ -20,7 +20,7 @@ pub(super) fn run() -> ExitCode {
 
 #[derive(clap::Subcommand)]
 pub(super) enum Session {
-    /// Run the loopback passkey proof.
+    /// Serve the remote app to paired phones and manage them.
     #[cfg(feature = "remote")]
     Remote(super::remote::Options),
     /// Open Herdr with the Coordinator ready for a goal.

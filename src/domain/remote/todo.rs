@@ -9,6 +9,9 @@ pub(crate) use types::{StuckInput, StuckReason, TodoItem, TodoKind, TodoStatus};
 pub(crate) const MAX_TODO_ITEMS: usize = 64;
 pub(crate) const MAX_OWNER: usize = 64;
 pub(crate) const MAX_TITLE: usize = 160;
+pub(crate) const MAX_TEXT: usize = 2000;
+/// All texts of one list together, as sent JSON.
+pub(crate) const MAX_TEXT_BYTES: usize = 64_000;
 pub(crate) const MAX_CHOICE: usize = 96;
 pub(crate) const MAX_CHOICES: usize = 9;
 pub(crate) const MAX_AGE: usize = 16;
@@ -88,21 +91,28 @@ pub(crate) fn mark_stale(prev: &TodoSnapshot, now_utc: u64) -> TodoSnapshot {
     copy
 }
 
+fn sent_bytes(text: &String) -> usize {
+    serde_json::to_string(text).map_or(usize::MAX, |json| json.len())
+}
+
 impl TodoSnapshot {
     pub(crate) fn shown_count(&self) -> usize {
         self.merges.len() + self.questions.len() + self.stuck.len()
     }
 
-    pub(crate) fn total_count(&self) -> usize {
-        self.shown_count() + self.omitted
-    }
-
-    pub(crate) fn all_items(&self) -> impl Iterator<Item = &TodoItem> {
-        self.merges.iter().chain(&self.questions).chain(&self.stuck)
-    }
-
-    pub(crate) fn is_stale(&self) -> bool {
-        !matches!(self.status, TodoStatus::Live) || !self.failures.is_empty()
+    /// Gives the texts of the list, in its order, what is left of `MAX_TEXT_BYTES`.
+    pub(crate) fn share_texts(&mut self) {
+        let mut left = MAX_TEXT_BYTES;
+        let lists = [&mut self.merges, &mut self.questions, &mut self.stuck];
+        for item in lists.into_iter().flatten() {
+            let bytes = item.text.as_ref().map_or(0, sent_bytes);
+            if bytes > left {
+                item.text = None;
+                item.text_on_mac = true;
+            } else {
+                left -= bytes;
+            }
+        }
     }
 
     pub(crate) fn same_view(&self, other: &Self) -> bool {

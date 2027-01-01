@@ -6,10 +6,12 @@ import { empty as emptyTodo, full as fullTodo } from "#test/todo/sample.ts";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
+import { setTimeout } from "node:timers/promises";
 
-export type DataMode = "full" | "failed" | "long" | "calm";
+export type DataMode = "full" | "failed" | "long" | "calm" | "weak";
 
 export const LONG_TITLE = "Keep every word of this title ".repeat(6).slice(0, 160);
+export const LONG_TEXT = `${"Every word of this long text can be read. ".repeat(20)}Should it ship today?`;
 const long = (letters: number) => "w".repeat(letters);
 export const LONG_OWNER = long(48);
 
@@ -40,6 +42,7 @@ async function loadFiles(): Promise<Files> {
   return new Map(await Promise.all(files));
 }
 
+/** The header that the Rust server sends, read from its source. */
 async function policy(): Promise<string> {
   const found = /const CSP: &str = "([^"]+)"/.exec(await read("src/external/remote/http.rs"))?.[1];
 
@@ -47,7 +50,7 @@ async function policy(): Promise<string> {
     throw new Error("no CSP in http.rs");
   }
 
-  return `${found}; manifest-src 'self'; img-src 'self'`;
+  return found;
 }
 
 function failedSnapshots(now: number) {
@@ -79,12 +82,42 @@ function longSnapshots(now: number) {
       ...fullTodo,
       captured_utc: now,
       omitted: 99,
-      questions: fullTodo.questions.map((item) => ({ ...item, title: LONG_TITLE })),
+      questions: fullTodo.questions.map((item) => ({
+        ...item,
+        title: LONG_TITLE,
+        text: LONG_TEXT,
+      })),
     },
     agents: { ...fullAgents, captured_utc: now, others: [named, ...others] },
     prs: { ...fullPrs, captured_utc: now, items: pulls },
     machine: { ...fullMachine, captured_utc: now, failures, active_slots: [long(48)] },
   };
+}
+
+/** As many of 64 long texts as the Mac sends. */
+async function manyTexts(now: number) {
+  const budget = Number(
+    /MAX_TEXT_BYTES: usize = ([\d_]+);/
+      .exec(await read("src/domain/remote/todo.rs"))?.[1]
+      ?.replaceAll("_", ""),
+  );
+  const [question] = fullTodo.questions;
+
+  if (!question || !budget) {
+    throw new Error("no question or no MAX_TEXT_BYTES in todo.rs");
+  }
+
+  const text = "Long words. ".repeat(200).slice(0, 2_000);
+  const fitting = Math.floor(budget / JSON.stringify(text).length);
+  const questions = Array.from({ length: 64 }, (_, index) => ({
+    ...question,
+    id: `w-${index}`,
+    title: `${text.slice(0, 159)}…`,
+    reminder_due: false,
+    ...(index < fitting ? { text } : { text_on_mac: true }),
+  }));
+
+  return { ...snapshots(now, "full"), todo: { ...emptyTodo, captured_utc: now, questions } };
 }
 
 function snapshots(now: number, mode: DataMode) {
@@ -108,12 +141,27 @@ function snapshots(now: number, mode: DataMode) {
   };
 }
 
-function stream(response: ServerResponse, mode: DataMode, now: number) {
-  const events = snapshots(now, mode);
+/** A phone line that brings 1,400 bytes each 100 ms. */
+async function trickle(response: ServerResponse, bytes: Buffer) {
+  for (let sent = 0; sent < bytes.length && !response.destroyed; sent += 1_400) {
+    response.write(bytes.subarray(sent, sent + 1_400));
+    // oxlint-disable-next-line no-await-in-loop
+    await setTimeout(100);
+  }
+}
+
+async function stream(response: ServerResponse, mode: DataMode, now: number) {
+  const events = mode === "weak" ? await manyTexts(now) : snapshots(now, mode);
   response.writeHead(200, { "content-type": "text/event-stream" });
 
-  for (const [name, data] of Object.entries(events)) {
-    response.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+  const frames = Object.entries(events)
+    .map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+    .join("");
+
+  if (mode === "weak") {
+    await trickle(response, Buffer.from(frames));
+  } else {
+    response.write(frames);
   }
 }
 
@@ -156,7 +204,7 @@ function route(
   options: { session: string; mode: DataMode; files: Files; nextUtc: () => number },
 ) {
   if (url === "/api/stream") {
-    stream(response, options.mode, options.nextUtc());
+    void stream(response, options.mode, options.nextUtc());
   } else if (url === "/api/session") {
     response.end(options.session);
   } else if (url === "/api/safety") {
@@ -170,7 +218,7 @@ function route(
   }
 }
 
-/** Each call gives a time one minute after the last one. */
+/** Each call gives a time at least one minute after the last one. */
 function minutesFromNow() {
   let minutes = 0;
 

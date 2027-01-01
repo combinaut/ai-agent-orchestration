@@ -4,6 +4,8 @@ pub(crate) use names::{Names, Owners};
 mod project;
 mod redact;
 use redact::redact_label;
+mod task;
+pub(super) use task::clean_task;
 mod types;
 
 use crate::domain::agents::{Groups, Snapshot};
@@ -30,27 +32,15 @@ pub(crate) enum SourceStatus {
 pub(crate) struct AgentRow {
     pub id: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub task: Option<String>,
     pub role: Role,
     pub owner_name: Option<String>,
     pub state: AgentState,
     pub family: AiFamily,
     pub model: Option<String>,
     pub band: u8,
-}
-
-impl AgentRow {
-    pub(crate) fn model_text(&self) -> &str {
-        self.model.as_deref().unwrap_or("Model unknown")
-    }
-
-    pub(crate) fn role_text(&self) -> String {
-        match (self.role, self.owner_name.as_deref()) {
-            (Role::Coordinator, _) => "Coordinator".into(),
-            (Role::Architect, _) => "Architect".into(),
-            (Role::Worker, Some(owner)) => format!("Worker of {owner}"),
-            (Role::Worker, None) => "Worker".into(),
-        }
-    }
 }
 
 #[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
@@ -87,18 +77,8 @@ impl AgentsSnapshot {
             .chain(&self.others)
     }
 
-    pub(crate) fn working_count(&self) -> usize {
-        self.all_rows()
-            .filter(|row| row.state == AgentState::Working)
-            .count()
-    }
-
     pub(crate) fn total_shown(&self) -> usize {
         self.all_rows().count()
-    }
-
-    pub(crate) fn is_stale(&self) -> bool {
-        !matches!(self.status, SourceStatus::Live)
     }
 
     pub(crate) fn same_view(&self, other: &Self) -> bool {

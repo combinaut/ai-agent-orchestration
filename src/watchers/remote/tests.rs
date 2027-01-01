@@ -18,8 +18,7 @@ fn enforces_one_stream_per_device_and_eight_total() {
         count.fetch_add(1, Ordering::SeqCst);
         Ok(live(t))
     });
-    let render: Render = Arc::new(|s| format!("r{}", s.rev));
-    let hub = AgentsHub::start(source, render, POLL_INTERVAL, Arc::new(|| 1000));
+    let hub = AgentsHub::start(source, POLL_INTERVAL, Arc::new(|| 1000));
     assert!(hub.wait_idle(Duration::from_secs(2)));
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 
@@ -88,7 +87,6 @@ fn coalesces_concurrent_cold_reads_and_tracks_stale_transitions() {
         let clk = clock.clone();
         let hub = AgentsHub::start(
             source,
-            Arc::new(|s| format!("frag-{}", s.rev)),
             Duration::from_millis(30),
             Arc::new(move || clk.load(Ordering::SeqCst)),
         );
@@ -139,12 +137,7 @@ fn latest_wakes_promptly_when_in_flight_poll_is_unchanged() {
         .unwrap();
     rt.block_on(async {
         let (source, entered_rx, release_tx) = second_call_gated();
-        let hub = AgentsHub::start(
-            source,
-            Arc::new(|s| format!("frag-{}", s.rev)),
-            Duration::from_millis(30),
-            Arc::new(|| 1000),
-        );
+        let hub = AgentsHub::start(source, Duration::from_millis(30), Arc::new(|| 1000));
         let mut lease = hub.subscribe(device(1)).unwrap();
         let first = tokio::time::timeout(
             Duration::from_secs(2),

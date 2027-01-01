@@ -40,6 +40,7 @@ catalog! { GENERAL;
 
 catalog! { OPERATIONS;
     Global "remote_control.architects" => ORCH_REMOTE_CONTROL_ARCHITECTS, Kind::Boolean, "1";
+    Global "remote.stay_signed_in" => ORCH_REMOTE_STAY_SIGNED_IN, Kind::Stay, "30 days";
     Global "recycle.tokens" => ORCH_RECYCLE_TOKENS, Kind::Integer, "300000";
     Global "recycle.worker_soft_tokens" => ORCH_WORKER_SOFT_TOKENS, Kind::Integer, "300000";
     Global "recycle.worker_hard_tokens" => ORCH_WORKER_HARD_TOKENS, Kind::Integer, "450000";

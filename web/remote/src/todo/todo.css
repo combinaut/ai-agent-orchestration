@@ -16,7 +16,7 @@
   }
 
   .todo-card {
-    @apply relative mt-2 mx-safe-4 mb-3.5 rounded-(--kit-radius) bg-(--kit-card) p-4 wrap-anywhere;
+    @apply relative mt-2 mx-safe-4 mb-3.5 rounded-(--kit-radius) bg-(--kit-card) p-4 wrap-anywhere low:py-3;
 
     &:has(> button:active),
     &:has(> button[aria-current="true"]) {
@@ -40,15 +40,19 @@
   }
 
   .todo-title {
-    @apply mt-[0.55rem] block text-[1.3rem] leading-[1.24] font-[650] tracking-[-0.016em] text-pretty;
+    @apply mt-[0.55rem] block text-[1.3rem] leading-[1.24] font-[650] tracking-[-0.016em] text-pretty low:mt-1.5 low:line-clamp-3 low:text-[1.1rem];
   }
 
   .todo-choices {
     @apply mt-3 list-decimal space-y-1.5 pl-6 text-[0.95rem];
+
+    .todo-card & {
+      @apply low:mt-2 low:flex low:flex-wrap low:space-y-0 low:gap-x-9;
+    }
   }
 
   .todo-gates {
-    @apply mt-[0.7rem] grid gap-[0.35rem] text-[0.95rem];
+    @apply mt-[0.7rem] grid gap-[0.35rem] text-[0.95rem] low:flex low:flex-wrap low:gap-x-4;
 
     li {
       @apply flex items-center gap-[0.55rem];
@@ -57,6 +61,10 @@
 
   .todo-mac {
     @apply mt-3 text-[0.89rem] text-(--kit-soft);
+
+    .todo-card & {
+      @apply low:mt-2;
+    }
   }
 
   .todo-calm {

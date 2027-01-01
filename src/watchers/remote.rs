@@ -13,9 +13,9 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::watch;
-pub(crate) use types::{Clock, Collected, MultiSource, Published, Renderers};
 #[cfg(test)]
-pub(crate) use types::{Render, Source};
+pub(crate) use types::Source;
+pub(crate) use types::{Clock, Collected, MultiSource, Published};
 
 pub(crate) const MAX_STREAMS: usize = 8;
 pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -69,23 +69,15 @@ impl Drop for StreamLease {
 impl AgentsHub {
     pub(crate) fn start_all(
         mut source: MultiSource,
-        renderers: Renderers,
         poll_interval: Duration,
         clock: Clock,
     ) -> Self {
         let initial_time = clock();
-        let todo = todo_unavailable(initial_time);
-        let prs = prs_unavailable(initial_time);
-        let machine = machine_unavailable(initial_time);
         let initial = Arc::new(Published {
             snapshot: unavailable(initial_time),
-            fragment: String::new(),
-            todo_fragment: (renderers.todo)(&todo),
-            todo,
-            prs_fragment: (renderers.prs)(&prs),
-            prs,
-            machine_fragment: (renderers.machine)(&machine),
-            machine,
+            todo: todo_unavailable(initial_time),
+            prs: prs_unavailable(initial_time),
+            machine: machine_unavailable(initial_time),
         });
         let (tx, _) = watch::channel(initial);
         let (completed, _) = watch::channel(0);
@@ -103,7 +95,7 @@ impl AgentsHub {
         let worker = shared.clone();
         let _ = thread::Builder::new()
             .name("remote-hub".into())
-            .spawn(move || producer::run(&worker, &mut source, &renderers, &clock));
+            .spawn(move || producer::run(&worker, &mut source, &clock));
         Self { shared }
     }
 

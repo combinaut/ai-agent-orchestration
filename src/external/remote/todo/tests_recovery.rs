@@ -26,8 +26,8 @@ fn outages_keep_last_rows_and_live_empty_clears_closed_workers() {
     .unwrap();
     let empty = Live::read(&paths, &mut []).unwrap();
     let recovered = poll(&mut cache, &paths, Some(empty), 4);
-    assert_eq!(recovered.total_count(), 0);
-    assert!(!recovered.is_stale());
+    assert_eq!(recovered.shown_count(), 0);
+    assert!(is_fresh(&recovered));
 }
 
 fn write_question(paths: &Paths) -> u32 {
@@ -61,7 +61,7 @@ fn one_question_per_pane_across_live_and_published_rows() {
         fs::write(dir.join("user-todo.md"), raw).unwrap();
         let live = Live::read(&paths, &mut [agent.clone()]).unwrap();
         let snap = poll(&mut cache, &paths, Some(live), 5);
-        assert_eq!(snap.total_count(), 1);
+        assert_eq!(snap.shown_count(), 1);
         assert_eq!(snap.questions[0].title, "Proceed?");
     }
     fs::write(dir.join("user-todo.md"), "").unwrap();
@@ -73,7 +73,7 @@ fn one_question_per_pane_across_live_and_published_rows() {
     let mut closed = Live::read(&paths, &mut []).unwrap();
     closed.questions = None;
     let snap = poll(&mut cache, &paths, Some(closed), 7);
-    assert_eq!(snap.total_count(), 0);
+    assert_eq!(snap.shown_count(), 0);
 }
 
 #[test]
@@ -121,10 +121,10 @@ fn damaged_sources_are_named_and_recover_independently() {
         let live = Live::read(&paths, &mut [agent.clone()]).unwrap();
         let snap = poll(&mut cache, &paths, Some(live), 1);
         assert_eq!(snap.failures, [(name, 1)]);
-        assert_eq!(snap.total_count(), 1);
+        assert_eq!(snap.shown_count(), 1);
         fs::remove_file(path).unwrap();
         let live = Live::read(&paths, &mut [agent.clone()]).unwrap();
-        assert!(!poll(&mut cache, &paths, Some(live), 2).is_stale());
+        assert!(is_fresh(&poll(&mut cache, &paths, Some(live), 2)));
     }
 }
 

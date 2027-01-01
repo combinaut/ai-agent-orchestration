@@ -39,6 +39,29 @@ fn off_ends_the_server_and_a_new_one_can_start() {
 }
 
 #[test]
+fn off_forgets_kept_sessions_also_without_a_server() {
+    let home = Home::new();
+    let server = home.start("Open http");
+    let file = home.state("sessions.json");
+    assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(home.run(&["off"]).code, Some(0));
+    assert!(server.has_ended() && !file.exists());
+    fs::write(&file, "kept").unwrap();
+    assert_eq!(home.run(&["off"]).code, Some(0));
+    assert!(!file.exists());
+}
+
+#[test]
+fn an_unknown_time_to_stay_signed_in_stops_the_start() {
+    let home = Home::new();
+    let settings = home.state("../../settings.toml");
+    fs::write(settings, "remote.stay_signed_in = \"for ever\"\n").unwrap();
+    let server = home.start("known: 5 minutes");
+    assert!(server.has_ended());
+    assert!(!home.state("sessions.json").exists());
+}
+
+#[test]
 fn off_ends_a_hung_server() {
     let home = Home::new();
     let server = home.start("Open http");

@@ -1,14 +1,17 @@
 use super::{
     secret,
-    sessions::{DEVICE, Look},
+    sessions::{DEVICE, Sessions},
     store::Store,
 };
-use crate::domain::remote::DeviceId;
+use crate::domain::remote::{DeviceId, Stay};
 use axum::http::StatusCode;
 use std::time::Duration;
-use tower_sessions::Session;
+use tower_sessions::{Expiry, Session, session::Id};
 
-const CSRF: &str = "csrf";
+/// The session value that holds the token.
+pub(super) const CSRF: &str = "csrf";
+/// The cookie outlasts the session, which gives it a new end once per hour only.
+const COOKIE_SPARE: Duration = Duration::from_hours(1);
 
 /// Fails for a browser without a session.
 pub(super) async fn csrf(session: &Session) -> Result<String, StatusCode> {
@@ -42,12 +45,23 @@ pub(super) async fn open(session: &Session) -> Result<String, StatusCode> {
     Ok(token)
 }
 
+/// Lets the browser keep the cookie after the app ends.
+fn keep_cookie(session: &Session, stay: Stay) {
+    let time = (stay.limit + COOKIE_SPARE).try_into();
+    session.set_expiry(time.ok().map(Expiry::OnInactivity));
+}
+
 /// Gives the browser a new session id and a new token.
-pub(super) async fn sign_in(session: &Session, device: DeviceId) -> Result<(), StatusCode> {
+pub(super) async fn sign_in(
+    session: &Session,
+    device: DeviceId,
+    stay: Stay,
+) -> Result<(), StatusCode> {
     let refused = |_| StatusCode::FORBIDDEN;
     session.cycle_id().await.map_err(refused)?;
     session.insert(DEVICE, device).await.map_err(refused)?;
     set_new_csrf(session).await?;
+    keep_cookie(session, stay);
     save(session).await
 }
 
@@ -69,12 +83,29 @@ pub(super) fn renew(session: &Session, store: &Store, now: Duration) -> Result<(
     renewed.then_some(()).ok_or(StatusCode::GONE)
 }
 
+/// Gives the cookie of a used session a new end when that is due.
+pub(super) fn renew_cookie(
+    session: &Session,
+    store: &Store,
+    now: Duration,
+) -> Result<(), StatusCode> {
+    let sessions = store.sessions();
+    let mut sessions = sessions.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let due = session
+        .id()
+        .is_some_and(|id| sessions.takes_renewal(id, now));
+    if due {
+        keep_cookie(session, sessions.stay());
+    }
+    Ok(())
+}
+
 /// Returns `None` when the session is over.
 pub(super) fn time_left(
     session: &Session,
     store: &Store,
     now: Duration,
-    look: Look,
+    look: impl FnOnce(&mut Sessions, Id, Duration) -> Option<Duration>,
 ) -> Result<Option<Duration>, StatusCode> {
     let sessions = store.sessions();
     let mut sessions = sessions.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
@@ -100,7 +131,7 @@ mod tests {
             let token = open(&session).await.unwrap();
             let old = session.id();
             assert!(old.is_some());
-            sign_in(&session, phone).await.unwrap();
+            sign_in(&session, phone, Stay::default()).await.unwrap();
             assert_ne!(old, session.id());
             let current = Session::new(session.id(), store.clone(), None);
             assert_eq!(device(&current).await, Ok(phone));

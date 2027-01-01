@@ -1,4 +1,5 @@
 mod app;
+mod assets;
 mod visits;
 
 use super::{
@@ -12,25 +13,20 @@ use axum::{
     extract::{DefaultBodyLimit, Request as HttpRequest, State},
     http::{HeaderMap, Method, StatusCode},
     middleware::{Next, from_fn_with_state},
-    response::Response,
+    response::{Redirect, Response},
     routing::{get, post},
 };
 use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::SameSite};
 
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; manifest-src 'self'; img-src 'self'";
 
-async fn script() -> ([(&'static str, &'static str); 1], &'static str) {
-    (
-        [("content-type", "text/javascript")],
-        include_str!("app.js"),
-    )
-}
+/// The app reads its tab, or the pairing view, from the address.
+const PAGES: [&str; 7] = [
+    "/", "/todo", "/agents", "/prs", "/machine", "/safety", "/pair",
+];
 
-async fn style() -> ([(&'static str, &'static str); 1], &'static str) {
-    (
-        [("content-type", "text/css; charset=utf-8")],
-        include_str!("app.css"),
-    )
+async fn to_safety() -> Redirect {
+    Redirect::to("/safety")
 }
 
 pub(super) fn router(app: App) -> Router {
@@ -40,24 +36,19 @@ pub(super) fn router(app: App) -> Router {
         .with_http_only(true)
         .with_same_site(SameSite::Strict)
         .with_expiry(Expiry::OnSessionEnd);
-    Router::new()
-        .route("/", get(visits::start))
-        .route("/app.js", get(script))
-        .route("/app.css", get(style))
-        .route("/todo", get(visits::todo))
-        .route("/agents", get(visits::agents))
-        .route("/prs", get(visits::prs))
-        .route("/machine", get(visits::machine))
-        .route("/safety", get(visits::safety))
+    let pages = PAGES.into_iter().fold(Router::new(), |router, path| {
+        router.route(path, get(assets::page))
+    });
+    pages
+        .route("/devices", get(to_safety))
+        .route("/log", get(to_safety))
+        .merge(assets::routes())
         .route("/api/session", get(visits::api::session))
+        .route("/api/activity", post(visits::api::activity))
         .route("/api/safety", get(visits::api::safety))
-        .route("/agents/stream", get(stream::agents))
-        .route("/stream", get(stream::unified))
+        .route("/api/stream", get(stream::open))
         .route("/auth", post(authenticate))
         .route("/signout", post(sign_out))
-        .route("/pair", get(visits::pair))
-        .route("/devices", get(visits::legacy_safety))
-        .route("/log", get(visits::legacy_safety))
         .layer(DefaultBodyLimit::max(32768))
         .layer(sessions)
         .layer(from_fn_with_state(app.clone(), guard))
@@ -92,9 +83,8 @@ async fn guard(
         ("x-content-type-options", "nosniff"),
         ("referrer-policy", "no-referrer"),
     ] {
-        response
-            .headers_mut()
-            .insert(key, axum::http::HeaderValue::from_static(value));
+        let value = axum::http::HeaderValue::from_static(value);
+        response.headers_mut().entry(key).or_insert(value);
     }
     Ok(response)
 }
@@ -114,11 +104,12 @@ async fn authenticate(
 ) -> Result<Json<serde_json::Value>, StatusCode> {
     let csrf = checked_csrf(&session, &headers).await?;
     login::renew(&session, &app.sessions, clock::now())?;
+    let stay = app.stay()?;
     let work = move || app.auth.process(csrf, request, clock::now());
     match app.jobs.run(work).await?? {
         Reply::Json(value) => Ok(Json(value)),
         Reply::SignedIn(device) => {
-            login::sign_in(&session, device).await?;
+            login::sign_in(&session, device, stay).await?;
             Ok(Json(serde_json::Value::Null))
         }
     }
@@ -136,7 +127,13 @@ async fn sign_out(
     checked_csrf(&session, &headers).await?;
     login::end(&session).await?;
     app.agents.on_lockout();
-    let note = move || app.auth.note(Event::SignedOut(device));
-    app.jobs.run_later(note).await?;
+    let (jobs, store) = (app.jobs.clone(), app.sessions.clone());
+    let end = move || {
+        let kept = store.keep();
+        app.auth.note(Event::SignedOut(device));
+        kept
+    };
+    let kept = jobs.run_later(end).await?;
+    kept.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(Json(()))
 }

@@ -1,4 +1,4 @@
-use super::{Kind, Setting, label};
+use super::{Kind, Setting, choices, label};
 use crate::{
     domain::settings::EFFORTS,
     providers::wizard::TOOLS,
@@ -43,8 +43,13 @@ impl Picker {
             };
             return Some(Self::new(choices, selected));
         }
-        matches!(setting.kind, Kind::Effort | Kind::Reasoning)
-            .then(|| Self::new(effort_choices(setting, current), current))
+        match setting.kind {
+            Kind::Effort | Kind::Reasoning => {
+                Some(Self::new(effort_choices(setting, current), current))
+            }
+            Kind::Stay => Some(Self::new(marked(setting, current), current)),
+            _ => None,
+        }
     }
 
     pub(in crate::tui::settings) fn new(choices: Vec<picks::Choice>, selected: &str) -> Self {
@@ -62,6 +67,13 @@ impl Picker {
     pub(in crate::tui::settings) fn step(&mut self, key: KeyCode) {
         self.index = step(self.index, key, self.choices.len());
     }
+}
+
+fn marked(setting: &Setting, current: &str) -> Vec<picks::Choice> {
+    let mark = |&value: &&'static str| {
+        picks::Choice::marked(value, value, value == current, value == setting.default)
+    };
+    choices(setting.kind).iter().map(mark).collect()
 }
 
 fn effort_choices(setting: &Setting, current: &str) -> Vec<picks::Choice> {

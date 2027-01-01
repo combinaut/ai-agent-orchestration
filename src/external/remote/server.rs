@@ -7,9 +7,13 @@ use super::{
     log::{Log, MAX_PAGES},
     site::Site,
     stop,
+    store::Store,
     stream::StreamFlag,
 };
-use crate::domain::remote::{DeviceName, Window};
+use crate::{
+    domain::remote::{DeviceName, Stay, Window},
+    external::settings,
+};
 use axum::{Extension, Router};
 use hyper::server::conn::http1;
 use hyper_util::{
@@ -48,8 +52,14 @@ fn webauthn(origin: &str) -> io::Result<(Webauthn, String)> {
     Ok((webauthn.map_err(io::Error::other)?, host.into()))
 }
 
+fn configured_stay() -> Result<Stay, String> {
+    let values = settings::values().map_err(|e| e.to_string())?;
+    Stay::of(&values).ok_or_else(|| "unknown remote.stay_signed_in".into())
+}
+
 /// Runs until the process gets a stop signal.
 pub(crate) async fn serve(options: Options) -> Result<(), Error> {
+    let stay = configured_stay().map_err(io::Error::other)?;
     let folder = Folder::open(options.state)?;
     let Some(_instance) = Instance::take(&folder)? else {
         return Err(Error::Running);
@@ -59,8 +69,9 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     let site = Site::new(listener.local_addr()?.port(), options.serve)?;
     let (webauthn, host) = webauthn(&site.origin)?;
     let devices = DeviceFile::new(folder.clone(), host);
-    let log = Arc::new(Log::new(folder, MAX_PAGES));
+    let log = Arc::new(Log::new(folder.clone(), MAX_PAGES));
     let (auth, code) = auth::Auth::new(webauthn, devices, log.clone(), options.add, clock::now())?;
+    let sessions = Store::open(folder, stay, &auth.paired().unwrap_or_default());
     eprintln!("Open {}", site.origin);
     if let Some(code) = code {
         eprintln!("Pairing code: {code}");
@@ -68,13 +79,14 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
             "It works once, for 5 minutes. For a new one press Control-C and start again with --add."
         );
     }
-    let app = http::App::new(site, auth);
+    let app = http::App::new(site, auth, sessions.clone());
     let agents = app.agents.clone();
-    tokio::spawn(app.clone().follow_devices());
+    tokio::spawn(app.clone().follow(|| configured_stay().ok()));
     let server = tokio::spawn(accept(listener, http::router(app)));
     stop.recv().await;
     server.abort();
     agents.stop();
+    sessions.close();
     log.write_stopped();
     Ok(())
 }

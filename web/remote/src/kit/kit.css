@@ -35,7 +35,12 @@
       @apply mt-0 pt-safe-12;
     }
 
-    @media (width >= 700px) {
+    @variant wide {
+      @apply my-auto py-8;
+      background: none;
+    }
+
+    @variant low {
       @apply my-auto py-8;
       background: none;
     }
@@ -72,11 +77,11 @@
   }
 
   .kit-shape-page {
-    @apply h-full overflow-hidden min-[700px]:w-[clamp(280px,45%,390px)];
+    @apply h-full overflow-hidden wide:w-[clamp(280px,45%,390px)];
     padding-top: calc(var(--bar) - 0.1rem);
 
     .kit-signin & {
-      @apply min-[700px]:hidden;
+      @apply wide:hidden low:hidden;
     }
   }
 
@@ -318,6 +323,10 @@
     @apply pt-2.5 pr-14 pb-2.5 pl-4 text-[1.25rem] leading-snug font-bold wrap-anywhere;
   }
 
+  .kit-sheet-reading {
+    @apply text-base font-normal;
+  }
+
   .kit-sheet-body {
     @apply min-h-0 overflow-x-hidden overflow-y-auto;
     padding-bottom: max(1rem, var(--k-safe-area-bottom));
@@ -385,6 +394,13 @@
       background: var(--kit-card);
     }
 
+    @variant low {
+      &,
+      .k-material & {
+        inset-inline: calc(var(--side) + 1rem);
+      }
+    }
+
     & > * {
       @apply no-safe-areas-left no-safe-areas-right;
     }
@@ -442,6 +458,24 @@
     }
   }
 
+  /* Sideways the texts share a centred column, clear of the camera on either side. */
+  @variant low {
+    .kit-screen,
+    .kit-push,
+    .kit-signin,
+    .kit-sheet {
+      --bar: calc(var(--k-safe-area-top) + min(3.4rem, 76px));
+      --side: max(var(--k-safe-area-left), var(--k-safe-area-right), 12.5vw - 1rem);
+    }
+
+    .kit-page,
+    .kit-dock,
+    .kit-shape-page {
+      --k-safe-area-left: var(--side);
+      --k-safe-area-right: var(--side);
+    }
+  }
+
   .kit-screen {
     position: relative;
     height: 100%;
@@ -470,10 +504,18 @@
     @apply absolute flex h-[2.8rem] items-center gap-[0.7rem];
     inset: calc(var(--k-safe-area-top) + 0.2rem) calc(var(--k-safe-area-right) + 1rem) auto
       calc(var(--k-safe-area-left) + 1rem);
+
+    @variant low {
+      @apply grid h-[min(2.8rem,68px)] grid-cols-[minmax(0,1fr)_fit-content(50%)_minmax(0,1fr)];
+
+      & > * {
+        grid-row: 1;
+      }
+    }
   }
 
   .kit-bar-names {
-    @apply min-w-0 leading-[1.2];
+    @apply min-w-0 leading-[1.2] low:col-start-2 low:text-center;
   }
 
   .kit-bar-banded {
@@ -484,16 +526,16 @@
     @apply truncate text-[1.06rem] font-bold tracking-[-0.015em];
 
     .kit-screen-tab & {
-      @apply pl-1 text-[1.24rem];
+      @apply pl-1 text-[1.24rem] low:pl-0 low:text-[1.06rem];
     }
   }
 
   .kit-bar-sub {
-    @apply mt-[0.1rem] flex items-center gap-[0.28rem] text-[0.74rem] whitespace-nowrap text-(--kit-soft);
+    @apply mt-[0.1rem] flex items-center gap-[0.28rem] text-[0.74rem] whitespace-nowrap text-(--kit-soft) low:justify-center;
   }
 
   .kit-bar-state {
-    @apply mr-1 ml-auto flex flex-none items-center gap-[0.4rem] text-[0.86rem] text-(--kit-soft);
+    @apply mr-1 ml-auto flex flex-none items-center gap-[0.4rem] text-[0.86rem] text-(--kit-soft) low:col-start-3;
 
     .kit-bar-in > & {
       @container kit-pane (width < 18rem) {
@@ -555,11 +597,19 @@
     --end: calc(100% - var(--foot) - 5rem);
     padding-bottom: calc(var(--foot) + 5.5rem);
     scroll-padding-block: var(--bar) calc(var(--foot) + 5.5rem);
+
+    @variant low {
+      --end: calc(100% - var(--foot) - min(4.4rem, 80px));
+    }
   }
 
   .kit-dock {
     @apply pointer-events-none absolute inset-x-0 bottom-0 z-10 flex px-safe-4;
     padding-bottom: calc(var(--foot) + 0.65rem);
+
+    @variant low {
+      padding-bottom: calc(var(--foot) + min(0.65rem, 12px));
+    }
   }
 
   .kit-detail {
@@ -828,19 +878,14 @@ button:not(.kit-tab-on) .kit-tab-full {
   line-height: 1.2;
 }
 
-/* The wide layout and Android show the words. */
-@media (width < 700px) {
+/* The wide layout and Android upright show the words. */
+@variant slim {
   .k-ios .kit-tab-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    @apply sr-only;
   }
 }
 
-@media (width >= 700px) {
+@variant wide {
   .k-ios .kit-tabs {
     inset-inline: calc(var(--k-safe-area-left) + 0.5em) 0.5em;
   }
@@ -851,6 +896,38 @@ button:not(.kit-tab-on) .kit-tab-full {
 
   .k-ios .kit-split-left .kit-screen {
     --foot: calc(var(--tabs-bottom) + 3.5rem);
+  }
+}
+
+@variant low {
+  .kit-tab-label {
+    @apply sr-only;
+  }
+
+  .k-ios .kit-tabs {
+    inset-inline: 0;
+  }
+
+  .kit-tabs .kit-tabs-in {
+    width: 21em;
+    height: 2.6em;
+    margin-inline: auto;
+  }
+
+  .k-ios .kit-split-left :is(.kit-screen, .kit-push) {
+    --foot: calc(var(--tabs-bottom) + min(2.8rem, 56px));
+  }
+
+  .k-material .kit-screen-tab .k-list {
+    margin-block: 0.75rem 1.25rem;
+  }
+
+  .k-material .kit-tabs button {
+    padding-top: 0.5em;
+  }
+
+  .k-material .kit-pill::before {
+    top: 0.3em;
   }
 }
 

@@ -2,10 +2,12 @@ use crate::domain::remote::{
     agents::{self, AgentGroup, AgentRow, AgentState, AiFamily, Role},
     machine::{self, HostMetric},
     prs::{self, PrGate, RawPr},
-    todo::{self, TodoItem, TodoKind},
+    todo,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
+
+mod todos;
 
 const HOSTILE: &str = "</script>\n🦀\"\\";
 
@@ -22,8 +24,8 @@ fn check_rows(view: &Value, field: &str, total: usize, text: &str) {
     assert!(rows.iter().all(|row| row["title"] == text));
 }
 
-fn pull() -> prs::PrItem {
-    prs::project_one(&RawPr {
+fn raw_pull() -> RawPr {
+    RawPr {
         repo: "example/shop".into(),
         number: 1,
         title: "/home/private/<title>".into(),
@@ -36,8 +38,32 @@ fn pull() -> prs::PrItem {
             review: true,
             defense: true,
         },
-    })
-    .unwrap()
+    }
+}
+
+fn pull() -> prs::PrItem {
+    prs::project_one(&raw_pull()).unwrap()
+}
+
+#[test]
+fn sixty_four_prs_with_the_longest_escaped_fields_fit() {
+    let quotes = |count| "\"".repeat(count);
+    let rows: Vec<_> = (1..=65)
+        .map(|n| RawPr {
+            repo: format!("a/{}", "b".repeat(254)),
+            number: u64::MAX - n,
+            title: quotes(prs::MAX_PR_TITLE),
+            base: quotes(prs::MAX_BRANCH),
+            owner: Some(quotes(todo::MAX_OWNER)),
+            failures: vec![quotes(prs::MAX_CHECK_NAME); prs::MAX_FAILURES],
+            ..raw_pull()
+        })
+        .collect();
+    let view = decode(&prs::project(&rows, 1).unwrap(), 192);
+    let items = view["items"].as_array().unwrap();
+    assert_eq!((items.len(), &view["omitted"]), (64, &json!(1)));
+    assert_eq!(items[63]["title"], quotes(prs::MAX_PR_TITLE));
+    assert_eq!(items[63]["failures"].as_array().unwrap().len(), 4);
 }
 
 #[test]
@@ -77,44 +103,27 @@ fn pr_byte_limit_counts_whole_rows_alongside_projection_omissions() {
     assert!(view["omitted"].as_u64().unwrap() > 3);
 }
 
-#[test]
-fn todo_counts_dropped_rows_across_sections() {
-    let mut snapshot = todo::empty(1);
-    let row = TodoItem {
-        id: "q".into(),
-        title: HOSTILE.repeat(220),
-        owner: "owner".into(),
-        age: None,
-        reminder_due: false,
-        kind: TodoKind::Question {
-            choices: vec![],
-            in_pane: false,
-            queued: true,
-        },
-    };
-    snapshot.questions = vec![row.clone(); 63];
-    snapshot.stuck.push(row.clone());
-    let view = decode(&snapshot, 96);
-    check_rows(&view, "questions", 64, &row.title);
-    assert_eq!(view["stuck"], json!([]));
-    assert_eq!(view["questions"][0]["kind"]["data"]["queued"], true);
-}
-
-#[test]
-fn agent_cap_keeps_group_order_and_only_visible_names() {
-    let mut snapshot = agents::unavailable(1);
-    snapshot.status = agents::SourceStatus::Live;
-    let row = AgentRow {
+fn architect() -> AgentRow {
+    AgentRow {
         id: "a".into(),
         name: format!("<x>{}", "🦀".repeat(61)),
+        task: Some("/home/hidden/task".into()),
         role: Role::Architect,
         owner_name: Some("private".into()),
         state: AgentState::Unknown,
         family: AiFamily::Unknown,
         model: Some("/home/hidden/model".into()),
         band: 0,
-    };
+    }
+}
+
+#[test]
+fn agent_cap_keeps_group_order_and_only_visible_names() {
+    let mut snapshot = agents::unavailable(1);
+    snapshot.status = agents::SourceStatus::Live;
+    let row = architect();
     let worker = AgentRow {
+        task: Some("🦀".repeat(100)),
         role: Role::Worker,
         owner_name: Some("🦀".repeat(64)),
         model: Some("🦀".repeat(48)),
@@ -134,6 +143,8 @@ fn agent_cap_keeps_group_order_and_only_visible_names() {
     assert_eq!(first["name"], row.name);
     assert_eq!(first["state"]["kind"], "Unknown");
     assert_eq!(first["model"], "model");
+    assert_eq!(first["task"], "task");
+    assert_eq!(group["workers"][0]["task"], format!("{}…", "🦀".repeat(95)));
     assert!(first["owner_name"].is_null());
 }
 

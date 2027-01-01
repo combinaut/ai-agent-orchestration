@@ -160,14 +160,6 @@ pub(crate) fn mark_stale(prev: &PrsSnapshot, now_utc: u64) -> PrsSnapshot {
 }
 
 impl PrsSnapshot {
-    pub(crate) fn total_count(&self) -> usize {
-        self.items.len() + self.omitted
-    }
-
-    pub(crate) fn is_stale(&self) -> bool {
-        !matches!(self.status, PrsStatus::Live | PrsStatus::Unconfigured)
-    }
-
     pub(crate) fn same_view(&self, other: &Self) -> bool {
         self.captured_utc / 60 == other.captured_utc / 60
             && self.status == other.status

@@ -21,13 +21,7 @@ fn counting_hub() -> (AgentsHub, Arc<AtomicUsize>, Arc<AtomicUsize>) {
             machine: include_medium.then(|| Ok(crate::domain::remote::machine::empty(now))),
         }
     });
-    let renderers = fixture::blank_renderers();
-    let hub = AgentsHub::start_all(
-        multi,
-        renderers,
-        Duration::from_millis(20),
-        Arc::new(|| 1000),
-    );
+    let hub = AgentsHub::start_all(multi, Duration::from_millis(20), Arc::new(|| 1000));
     (hub, fast, medium)
 }
 

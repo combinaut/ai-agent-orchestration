@@ -1,118 +1,89 @@
-use super::*;
+use super::{
+    stale::{age, check_running},
+    *,
+};
 
-/// Seconds until the page goes back to the start.
-pub(super) fn refresh(page: &str) -> u64 {
-    let (_, rest) = page
-        .split_once("http-equiv=\"refresh\" content=\"")
-        .unwrap();
-    rest.split(';').next().unwrap().parse().unwrap()
-}
+const PAGES: [&str; 7] = ["", "todo", "agents", "prs", "machine", "safety", "pair"];
 
-fn make_idle(own: &Own, seconds: u64) {
-    let by = Duration::from_secs(seconds);
-    own.app.sessions.sessions().unwrap().age(by);
+fn check_page(page: &str, app: &str) {
+    assert_eq!(status(page), "200", "{page}");
+    assert!(page.contains("cache-control: no-store"), "{page}");
+    assert!(!page.contains("set-cookie"), "{page}");
+    assert!(page.ends_with(app), "{page}");
 }
 
 #[test]
-fn signed_in_pages_show_todo_agents_and_safety_with_legacy_redirects() {
+fn every_address_serves_the_same_page_without_data_or_a_session() {
     run(|addr, own| {
+        let anonymous = get(addr, "", HOST, LOGIN);
+        let (_, app) = anonymous.split_once("\r\n\r\n").unwrap();
+        assert!(app.contains("<div id=\"app\">"), "{app}");
+        assert!(app.contains("href=\"\">Reload</a>"), "{app}");
         let browser = Browser::signed_in(addr, own);
-        let start = browser.get("");
-        assert_eq!(status(&start), "303", "{start}");
-        assert!(start.contains("location: /todo\r\n"), "{start}");
-        for (path, shown) in [
-            ("todo", "<h1>To do</h1>"),
-            ("agents", "<h1>Agents</h1>"),
-            ("prs", "<h1>PRs</h1>"),
-            ("machine", "<h1>Machine</h1>"),
-            ("safety", "Phone 1"),
-        ] {
-            let page = browser.get(path);
-            assert_eq!(status(&page), "200", "{path}");
-            assert!(page.contains(shown), "{path}: {page}");
-        }
-        assert!(browser.get("safety").contains("Signed in"));
-        for legacy in ["devices", "log"] {
-            let resp = browser.get(legacy);
-            assert_eq!(status(&resp), "303", "{legacy}");
-            assert!(resp.contains("location: /safety\r\n"), "{legacy}: {resp}");
+        for path in PAGES {
+            check_page(&browser.get(path), app);
+            check_page(&get(addr, path, HOST, LOGIN), app);
         }
     });
 }
 
 #[test]
-fn signed_out_browsers_see_only_sign_in_and_pairing() {
+fn devices_and_log_lead_to_safety() {
+    run(|addr, _| {
+        for path in ["devices", "log"] {
+            let answer = get(addr, path, HOST, LOGIN);
+            assert_eq!(status(&answer), "303", "{path}");
+            assert!(answer.contains("location: /safety\r\n"), "{answer}");
+        }
+    });
+}
+
+#[test]
+fn a_signed_out_browser_gets_no_data() {
     run(|addr, _| {
         let browser = Browser::open(addr);
-        for path in [
-            "todo", "agents", "prs", "machine", "safety", "devices", "log",
-        ] {
-            let page = browser.get(path);
-            assert_eq!(status(&page), "303", "{path}");
-            assert!(page.contains("location: /\r\n"), "{page}");
+        for path in ["api/safety", "api/stream"] {
+            assert_eq!(status(&browser.get(path)), "401", "{path}");
         }
-        assert_eq!(status(&browser.get("agents/stream")), "401");
-        assert_eq!(status(&browser.get("stream?screen=todo")), "401");
-        assert_eq!(status(&browser.get("stream?screen=prs")), "401");
-        assert_eq!(status(&browser.get("stream?screen=machine")), "401");
-        assert!(browser.get("").contains("id=\"login\""));
-        assert!(browser.get("pair").contains("id=\"pair\""));
     });
 }
 
 #[test]
-fn only_the_start_redirect_leaves_the_idle_time_running() {
+fn page_visits_leave_the_idle_time_running() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
-        make_idle(own, 15);
-        assert_eq!(status(&browser.get("")), "303");
-        assert!(refresh(&browser.get_from("same-site", "todo")) <= 286);
-        for path in ["todo", "agents", "prs", "machine", "safety"] {
-            make_idle(own, 10);
-            assert!(refresh(&browser.get(path)) > 295, "{path}");
+        age(own, 200);
+        for (path, site) in PAGES
+            .into_iter()
+            .zip(["none", "same-origin"].iter().cycle())
+        {
+            assert_eq!(status(&browser.get_from(site, path)), "200");
         }
+        let info = json_body(&browser.get("api/session"));
+        check_running(&info, 100);
     });
 }
 
 #[test]
-fn only_visits_from_the_own_pages_or_the_owner_count_as_activity() {
-    run(|addr, own| {
-        let browser = Browser::signed_in(addr, own);
-        for (site, path, counts) in [
-            ("same-site", "todo", false),
-            ("cross-site", "safety", false),
-            ("same-origin", "todo", true),
-            ("same-site", "safety", false),
-            ("none", "safety", true),
-            ("cross-site", "agents", false),
-        ] {
-            make_idle(own, 15);
-            let left = refresh(&browser.get_from(site, path));
-            assert_eq!(left > 295, counts, "{path} {site}: {left}");
-        }
-    });
-}
-
-#[test]
-fn a_locked_out_device_gets_the_sign_in_page_at_once() {
+fn a_locked_out_device_is_signed_out_at_once_with_a_new_session() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
         remove(&own.file, "Phone 1");
-        let page = browser.get("");
-        assert_eq!(status(&page), "200");
-        assert!(page.contains("id=\"login\""), "{page}");
-        assert!(!page.contains("Phone 1"));
-        assert!(page.contains("set-cookie: __Host-orch="));
+        let answer = browser.get("api/session");
+        assert_eq!(json_body(&answer)["signed_in"], false);
+        assert!(answer.contains("set-cookie: __Host-orch="));
     });
 }
 
 #[test]
-fn a_broken_log_is_named_on_safety_page() {
+fn a_broken_log_is_told_apart_from_an_empty_one() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);
         std::fs::write(own.path.with_file_name("log.db"), "broken".repeat(99)).unwrap();
-        let page = browser.get("safety");
-        assert_eq!(status(&page), "200");
-        assert!(page.contains("The log cannot be read"), "{page}");
+        let answer = browser.get("api/safety");
+        assert_eq!(status(&answer), "200");
+        let safety = json_body(&answer);
+        assert!(safety["log"].is_null(), "{safety}");
+        assert_eq!(safety["devices"][0]["name"], "Phone 1");
     });
 }

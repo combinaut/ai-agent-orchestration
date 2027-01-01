@@ -1,6 +1,7 @@
 use super::{
     agents::{
-        AgentsSnapshot, AiFamily, MAX_AGENTS, MAX_FAMILY, MAX_MODEL, MAX_NAME, Role, clean_text,
+        AgentsSnapshot, AiFamily, MAX_AGENTS, MAX_FAMILY, MAX_MODEL, MAX_NAME, Role, clean_task,
+        clean_text,
     },
     machine::MachineSnapshot,
     prs::{MAX_PRS, PrsSnapshot},
@@ -59,7 +60,8 @@ macro_rules! snapshot {
 }
 
 snapshot!(PrsSnapshot, 192, MAX_PRS);
-snapshot!(TodoSnapshot, 96, MAX_TODO_ITEMS);
+// 64 to-dos x 4,624 bytes + 64,000 bytes of texts = 359,936 bytes.
+snapshot!(TodoSnapshot, 360, MAX_TODO_ITEMS);
 snapshot!(AgentsSnapshot, 64, MAX_AGENTS);
 snapshot!(MachineSnapshot, 8, usize::MAX);
 
@@ -122,6 +124,7 @@ impl Rows for AgentsSnapshot {
             .chain(&mut self.others)
         {
             row.name = clean_text(&row.name, MAX_NAME);
+            row.task = row.task.as_deref().and_then(|t| clean_task(t, &row.name));
             row.owner_name = row
                 .owner_name
                 .as_ref()

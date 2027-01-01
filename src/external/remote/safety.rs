@@ -1,11 +1,13 @@
-use super::{DeviceId, Glance, Listed};
-use crate::{domain::remote::agents::clean_text, external::remote::clock};
+use super::{clock, devices::Listed, log::Glance};
+use crate::domain::remote::{DeviceId, Stay, agents::clean_text};
 use serde::Serialize;
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
-pub(in crate::external::remote) struct Safety {
+pub(super) struct Safety {
     captured_utc: u64,
+    /// How long a phone stays signed in without use.
+    stay: &'static str,
     devices: Vec<PairedDevice>,
     log: Option<ActivityLog>,
 }
@@ -35,13 +37,15 @@ struct Activity {
 }
 
 impl Safety {
-    pub(in crate::external::remote) fn new(
+    pub(super) fn new(
         devices: &[Listed],
         own: DeviceId,
+        stay: Stay,
         glance: Option<&Glance>,
     ) -> Self {
         Self {
             captured_utc: clock::since_1970(),
+            stay: stay.name,
             devices: devices
                 .iter()
                 .map(|d| PairedDevice {
@@ -67,11 +71,14 @@ impl Safety {
     }
 }
 
-pub(super) fn device_label(device: &Listed) -> String {
+fn device_label(device: &Listed) -> String {
     crate::domain::remote::agents::safe_name(device.name.as_str(), "Device", 64)
 }
 
-pub(super) fn named(id: &str, devices: &[Listed]) -> String {
+fn named(id: &str, devices: &[Listed]) -> String {
     let device = devices.iter().find(|one| one.id.uuid().to_string() == id);
     device.map_or_else(|| "A removed device".into(), device_label)
 }
+
+#[cfg(test)]
+mod tests;

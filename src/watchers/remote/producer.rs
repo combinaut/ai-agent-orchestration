@@ -1,9 +1,9 @@
 use super::types::Medium;
-use super::{Clock, Collected, MEDIUM_FACTOR, MultiSource, Published, Renderers, Shared};
+use super::{Clock, Collected, MEDIUM_FACTOR, MultiSource, Published, Shared};
 use crate::domain::remote::{agents, machine, prs, todo};
 use std::{sync::Arc, time::Instant};
 
-fn step(shared: &Shared, collected: Collected, render: &Renderers, now: u64) {
+fn step(shared: &Shared, collected: Collected, now: u64) {
     let mut view = shared.tx.borrow().clone();
     let read = collected.agents;
     let mut next = match read {
@@ -13,9 +13,7 @@ fn step(shared: &Shared, collected: Collected, render: &Renderers, now: u64) {
     };
     if view.snapshot.rev == 0 || !view.snapshot.same_view(&next) {
         next.rev = view.snapshot.rev + 1;
-        let view = Arc::make_mut(&mut view);
-        view.fragment = (render.agents)(&next);
-        view.snapshot = next;
+        Arc::make_mut(&mut view).snapshot = next;
     }
     let read = collected.todo;
     let mut next = match read {
@@ -25,11 +23,9 @@ fn step(shared: &Shared, collected: Collected, render: &Renderers, now: u64) {
     };
     if view.todo.rev == 0 || !view.todo.same_view(&next) {
         next.rev = view.todo.rev + 1;
-        let view = Arc::make_mut(&mut view);
-        view.todo_fragment = (render.todo)(&next);
-        view.todo = next;
+        Arc::make_mut(&mut view).todo = next;
     }
-    medium(&mut view, collected.prs, collected.machine, render, now);
+    medium(&mut view, collected.prs, collected.machine, now);
     if !Arc::ptr_eq(&view, &shared.tx.borrow()) {
         shared.tx.send_replace(view);
     }
@@ -43,7 +39,7 @@ fn mark_published(shared: &Shared) {
     shared.completed.send_modify(|n| *n = n.wrapping_add(1));
 }
 
-pub(super) fn run(shared: &Shared, source: &mut MultiSource, renderers: &Renderers, clock: &Clock) {
+pub(super) fn run(shared: &Shared, source: &mut MultiSource, clock: &Clock) {
     let mut last: Option<Instant> = None;
     while wait_for_work(shared) {
         let medium = last.is_none_or(|at| at.elapsed() >= shared.poll_interval * MEDIUM_FACTOR);
@@ -51,7 +47,7 @@ pub(super) fn run(shared: &Shared, source: &mut MultiSource, renderers: &Rendere
             last = Some(Instant::now());
         }
         let now = clock();
-        step(shared, source(now, medium), renderers, now);
+        step(shared, source(now, medium), now);
         pause_between_ticks(shared);
     }
 }
@@ -93,7 +89,6 @@ fn medium(
     view: &mut Arc<Published>,
     prs: Medium<prs::PrsSnapshot>,
     machine: Medium<machine::MachineSnapshot>,
-    render: &Renderers,
     now: u64,
 ) {
     if let Some(read) = prs {
@@ -104,9 +99,7 @@ fn medium(
         });
         if view.prs.rev == 0 || !view.prs.same_view(&next) {
             next.rev = view.prs.rev + 1;
-            let view = Arc::make_mut(view);
-            view.prs_fragment = (render.prs)(&next);
-            view.prs = next;
+            Arc::make_mut(view).prs = next;
         }
     }
     if let Some(read) = machine {
@@ -117,9 +110,7 @@ fn medium(
         });
         if view.machine.rev == 0 || !view.machine.same_view(&next) {
             next.rev = view.machine.rev + 1;
-            let view = Arc::make_mut(view);
-            view.machine_fragment = (render.machine)(&next);
-            view.machine = next;
+            Arc::make_mut(view).machine = next;
         }
     }
 }

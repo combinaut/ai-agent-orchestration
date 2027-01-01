@@ -158,7 +158,7 @@ fn inactive_source_cannot_reappear_through_a_queued_answer() {
     )
     .unwrap();
     let snap = collect(&paths, &Values::default(), &NameFormat::default(), None, 10);
-    assert_eq!(snap.total_count(), 0);
+    assert_eq!(snap.shown_count() + snap.omitted, 0);
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn pending_generations_survive_dismissal() {
             Some(&[]),
             10,
         );
-        assert_eq!(snap.total_count(), count);
+        assert_eq!(snap.shown_count(), count);
         assert!(snap.questions.iter().any(|q| matches!(
             q.kind,
             TodoKind::Question { queued: true, .. }

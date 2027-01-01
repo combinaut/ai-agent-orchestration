@@ -1,27 +1,14 @@
 use super::*;
 use crate::domain::remote::agents::AgentsSnapshot;
 impl AgentsHub {
-    pub(crate) fn start(
-        source: Source,
-        render: Render,
-        poll_interval: Duration,
-        clock: Clock,
-    ) -> Self {
+    pub(crate) fn start(source: Source, poll_interval: Duration, clock: Clock) -> Self {
         let multi: MultiSource = Box::new(move |now, _| Collected {
             agents: source(now),
             todo: Ok(crate::domain::remote::todo::empty(now)),
             prs: Some(Ok(crate::domain::remote::prs::empty(now))),
             machine: Some(Ok(crate::domain::remote::machine::empty(now))),
         });
-        Self::start_all(
-            multi,
-            Renderers {
-                agents: render,
-                ..blank_renderers()
-            },
-            poll_interval,
-            clock,
-        )
+        Self::start_all(multi, poll_interval, clock)
     }
 
     pub(crate) fn wait_idle(&self, limit: Duration) -> bool {
@@ -63,7 +50,6 @@ fn outage_starts_at_first_failed_poll_and_keeps_its_timestamp() {
             prs: None,
             machine: None,
         }),
-        blank_renderers(),
         Duration::ZERO,
         Arc::new(move || current.load(Ordering::SeqCst)),
     );
@@ -84,15 +70,6 @@ fn outage_starts_at_first_failed_poll_and_keeps_its_timestamp() {
         );
     }
     hub.stop();
-}
-
-pub(super) fn blank_renderers() -> Renderers {
-    Renderers {
-        agents: Arc::new(|_| String::new()),
-        todo: Arc::new(|_| String::new()),
-        prs: Arc::new(|_| String::new()),
-        machine: Arc::new(|_| String::new()),
-    }
 }
 
 pub(super) fn live(now_utc: u64) -> AgentsSnapshot {

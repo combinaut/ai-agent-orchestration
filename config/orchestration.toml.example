@@ -98,6 +98,10 @@ gemini_smart = ""
 # Give architect sessions Remote Control on start and recycle
 architects = true
 
+[remote]
+# How long a phone stays signed in to orch remote without use: 5 minutes, 1 hour, 12 hours, 7 days or 30 days
+stay_signed_in = "30 days"
+
 [recycle]
 # Tokens used at which RECYCLE fires
 tokens = 300000

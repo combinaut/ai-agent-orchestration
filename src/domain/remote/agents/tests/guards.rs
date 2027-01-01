@@ -37,7 +37,7 @@ fn stable_pane_keys_survive_sibling_removal_without_leaking_pane_id() {
     let groups2 = Groups::resolve(&snap2, Groups::default());
     let after = project(&snap2, &groups2, &models, &HashSet::new(), 100, false).0;
     assert_eq!(after.groups[0].workers[0].id, w2.id);
-    assert_eq!(after.groups[0].workers[0].model_text(), "model-4");
+    assert_eq!(after.groups[0].workers[0].model.as_deref(), Some("model-4"));
 }
 
 #[test]
@@ -115,10 +115,10 @@ fn tagged_coordinator_wins_over_earlier_roleless_name_match() {
     let groups = Groups::resolve(&data, Groups::default());
     let snap = project(&data, &groups, &models, &HashSet::new(), 100, false).0;
     let coord = snap.coordinator.as_ref().unwrap();
-    assert_eq!(coord.model_text(), "real-model");
+    assert_eq!(coord.model.as_deref(), Some("real-model"));
     assert_eq!(coord.state, AgentState::Working);
     assert_eq!(snap.others.len(), 1);
-    assert_eq!(snap.others[0].model_text(), "wrong-model");
+    assert_eq!(snap.others[0].model.as_deref(), Some("wrong-model"));
 
     let no_tagged = snapshot_of(json!({
         "workspaces": [{"workspace_id": "w-fake", "label": "Other"}],
@@ -139,9 +139,9 @@ fn projected_model_and_family_are_capped_in_characters() {
     let models = HashMap::from([("p3".into(), "界".repeat(60))]);
     let groups = Groups::resolve(&data, Groups::default());
     let snap = project(&data, &groups, &models, &HashSet::new(), 100, false).0;
-    assert_eq!(snap.others[0].model_text(), format!("{}…", "界".repeat(47)));
+    assert_eq!(snap.others[0].model, Some(format!("{}…", "界".repeat(47))));
     assert_eq!(
-        snap.others[0].family.label(),
-        format!("{}…", "界".repeat(23))
+        snap.others[0].family,
+        AiFamily::Other(format!("{}…", "界".repeat(23)))
     );
 }

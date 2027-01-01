@@ -6,6 +6,7 @@
 @import "./prs/prs.css";
 @import "./safety/safety.css";
 @import "./todo/todo.css";
+@plugin "./kit/layouts.ts";
 @source "../node_modules/konsta/shared/*.js";
 @source "../node_modules/konsta/shared/{classes,colors}/{App,Block,BlockTitle,Button,List,ListItem,Page}{Classes,Colors}.js";
 @source "../node_modules/konsta/vue/components/{App,Block,BlockTitle,Button,List,ListItem,Page}.vue";

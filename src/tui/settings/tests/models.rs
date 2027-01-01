@@ -120,6 +120,18 @@ fn effort_picker_shows_configurable_values() {
 }
 
 #[test]
+fn the_time_to_stay_signed_in_is_picked_from_a_list() {
+    let (mut app, _home) = setup(Page::Advanced);
+    select(&mut app, "remote.stay_signed_in");
+    app.event(&key(Key::Enter));
+    let screen = picture(&mut app, 100, 40);
+    for choice in crate::domain::settings::STAYS {
+        assert!(screen.contains(choice), "{screen}");
+    }
+    assert!(!screen.contains("Other"), "{screen}");
+}
+
+#[test]
 fn reset_uses_picker_defaults() {
     let (mut app, _home) = setup(Page::Models);
     let defaults = TOOLS

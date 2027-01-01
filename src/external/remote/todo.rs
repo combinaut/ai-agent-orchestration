@@ -169,6 +169,11 @@ fn heartbeat(path: &Path, now: u64) -> Option<bool> {
 }
 
 #[cfg(test)]
+fn is_fresh(snap: &TodoSnapshot) -> bool {
+    snap.status == crate::domain::remote::todo::TodoStatus::Live && snap.failures.is_empty()
+}
+
+#[cfg(test)]
 pub(super) fn poll(
     cache: &mut Readings,
     paths: &Paths,

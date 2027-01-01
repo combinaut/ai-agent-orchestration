@@ -21,14 +21,14 @@ fn missing_output_after_a_wait_stays_stale_until_republished() {
     fs::create_dir_all(&dir).unwrap();
     let output = dir.join("user-todo.md");
     let mut read = poll_empty(&paths);
-    assert!(!read(1).is_stale());
+    assert!(is_fresh(&read(1)));
     fs::write(&output, "## Harbor\n- Wait\n").unwrap();
-    assert_eq!(read(2).total_count(), 1);
+    assert_eq!(read(2).shown_count(), 1);
     fs::remove_file(&output).unwrap();
     assert_eq!(read(3).failures, [("To-do files", 3)]);
     assert_eq!(read(4).questions[0].title, "Wait");
     fs::write(output, "Nothing waits on you.\n").unwrap();
-    assert!(!read(5).is_stale());
+    assert!(is_fresh(&read(5)));
 }
 
 #[test]
@@ -48,17 +48,17 @@ fn watcher_failures_recover_independently() {
     touch("workers", 1);
     let fresh = poll(901);
     let late = poll(902);
-    assert!(!fresh.is_stale());
-    assert!(late.is_stale());
+    assert!(is_fresh(&fresh));
+    assert!(!is_fresh(&late));
     assert!(!fresh.same_view(&late));
     assert_eq!(late.failures, [("Worker watcher", 902)]);
     assert_eq!(poll(1901).failures.len(), 2);
     touch("workers", 1902);
     assert_eq!(poll(1902).failures, [("To-do watcher", 1901)]);
     touch("todo", 1903);
-    assert!(!poll(1903).is_stale());
+    assert!(is_fresh(&poll(1903)));
     fs::remove_file(dir.join("workers.heartbeat")).unwrap();
-    assert!(poll(1904).is_stale());
+    assert!(!is_fresh(&poll(1904)));
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn invalid_settings_never_read_default_waits() {
     let mut cache = Readings::default();
     let snap = cache.collect(&paths, None, None, 1);
     assert!(snap.failures.contains(&("Settings", 1)));
-    assert_eq!(snap.total_count(), 0);
+    assert_eq!(snap.shown_count(), 0);
     let output = dir.join("custom.md");
     fs::write(&output, "## Harbor\n- Right list\n").unwrap();
     let values = Values::from([("ORCH_USER_TODO_OUTPUT", output.display().to_string())]);

@@ -101,21 +101,18 @@ fn collects_live_models_via_socket_and_never_uses_settings() {
     handle.join().unwrap();
     let coord = result.coordinator.as_ref().unwrap();
     assert_eq!(
-        (coord.model_text(), coord.state),
-        ("claude-opus-4-6", AgentState::Working)
+        (coord.model.as_deref(), coord.state),
+        (Some("claude-opus-4-6"), AgentState::Working)
     );
     let group = &result.groups[0];
+    assert_eq!(group.architect.as_ref().unwrap().model.as_deref(), None);
     assert_eq!(
-        group.architect.as_ref().unwrap().model_text(),
-        "Model unknown"
+        (&group.workers[0].family, group.workers[0].model.as_deref()),
+        (&AiFamily::Gemini, Some("agy"))
     );
     assert_eq!(
-        (&group.workers[0].family, group.workers[0].model_text()),
-        (&AiFamily::Gemini, "agy")
-    );
-    assert_eq!(
-        (&group.workers[1].family, group.workers[1].model_text()),
-        (&AiFamily::Pi, "Model unknown")
+        (&group.workers[1].family, group.workers[1].model.as_deref()),
+        (&AiFamily::Pi, None)
     );
     assert!(!result.order_degraded);
 }
@@ -156,8 +153,8 @@ fn empty_session_object_is_enriched_from_agent_list() {
     let (sock, handle) = fake_herdr(home.path(), snap, Some(list), 2);
     let result = Collector::new(&paths, sock).collect(1700).unwrap();
     handle.join().unwrap();
-    assert_eq!(result.others[0].model_text(), "claude-opus-4-6");
-    assert_eq!(result.others[1].model_text(), "agy");
+    assert_eq!(result.others[0].model.as_deref(), Some("claude-opus-4-6"));
+    assert_eq!(result.others[1].model.as_deref(), Some("agy"));
 }
 
 #[test]

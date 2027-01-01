@@ -269,7 +269,6 @@ jobs:
               - '.prettierrc.json'
               - 'tsconfig.base.json'
               - '.github/scripts/pr-tabs.sh'
-              - '.github/scripts/remote-types.patch'
               - '.github/workflows/ci.yml'
               - 'src/**'
               - 'Cargo.*'

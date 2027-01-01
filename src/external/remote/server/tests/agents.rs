@@ -1,9 +1,9 @@
 mod guards;
+mod live;
 
 use super::*;
 use crate::{
     domain::remote::agents::{AgentRow, AgentState, AgentsSnapshot, AiFamily, Role, SourceStatus},
-    external::remote::pages,
     watchers::remote::{AgentsHub, Collected, MultiSource, Source},
 };
 
@@ -15,6 +15,7 @@ fn sample_snapshot(name: &str, now_utc: u64) -> AgentsSnapshot {
         coordinator: Some(AgentRow {
             id: "a0".into(),
             name: name.into(),
+            task: None,
             role: Role::Coordinator,
             owner_name: None,
             state: AgentState::Working,
@@ -43,7 +44,6 @@ fn build_own(
     let (auth, code) = auth::Auth::new(phone(1).site(), file(), log, name, clock::now()).unwrap();
     let hub = AgentsHub::start_all(
         source,
-        pages::renderers(),
         Duration::from_millis(50),
         Arc::new(|| 1_767_180_000),
     );
@@ -88,7 +88,7 @@ fn run_multi(
         let addr = listener.local_addr().unwrap();
         let home = tempfile::tempdir().unwrap();
         let (own, hub) = build_own(addr, &home, source, stream_max);
-        let follow = tokio::spawn(own.app.clone().follow_devices());
+        let follow = tokio::spawn(own.app.clone().follow(|| None));
         let server = tokio::spawn(accept(listener, http::router(own.app.clone())));
         tokio::task::spawn_blocking(move || test(addr, &own))
             .await
@@ -100,23 +100,24 @@ fn run_multi(
 }
 
 fn open_stream(addr: SocketAddr, cookie: &str) -> Client {
-    stream_request(addr, cookie, "/agents/stream")
-}
-
-fn stream_request(addr: SocketAddr, cookie: &str, path: &str) -> Client {
     let mut stream = connect(addr);
     stream
         .set_read_timeout(Some(Duration::from_secs(4)))
         .unwrap();
-    let req = format!("GET {path} HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\n\r\n");
+    let req =
+        format!("GET /api/stream HTTP/1.1\r\nHost: {HOST}\r\n{LOGIN}Cookie: {cookie}\r\n\r\n");
     stream.write_all(req.as_bytes()).unwrap();
     stream
 }
 
 fn read_until(stream: &mut Client, needle: &str) -> String {
+    read_while(stream, |data| !data.contains(needle))
+}
+
+fn read_while(stream: &mut Client, more: impl Fn(&str) -> bool) -> String {
     let mut data = String::new();
     let mut buf = [0u8; 4096];
-    while !data.contains(needle) {
+    while more(&data) {
         let Ok(n) = stream.read(&mut buf) else { break };
         if n == 0 {
             break;
@@ -124,25 +125,6 @@ fn read_until(stream: &mut Client, needle: &str) -> String {
         data.push_str(&String::from_utf8_lossy(&buf[..n]));
     }
     data
-}
-
-#[test]
-fn agents_css_csp_and_page_render() {
-    let source: Source = Arc::new(|t| Ok(sample_snapshot("Coordinator", t)));
-    run_agents(source, Duration::from_millis(350), |addr, own| {
-        let css = get(addr, "app.css", HOST, LOGIN);
-        assert_eq!(status(&css), "200");
-        assert!(css.contains("style-src 'self'"), "{css}");
-        assert!(!css.contains("unsafe-inline"), "{css}");
-        assert!(css.contains(".b7{--hue:#23867e}"));
-
-        let browser = Browser::signed_in(addr, own);
-        let page = browser.get("agents");
-        assert_eq!(status(&page), "200");
-        assert!(page.contains("Coordinator"));
-        assert!(page.contains("claude-opus-4-6"));
-        assert!(!page.contains("style="));
-    });
 }
 
 #[test]
@@ -158,7 +140,7 @@ fn stream_caps_and_idle_timer_stay_untouched() {
         let mut s1 = open_stream(addr, &browser.cookie);
         let chunk = read_until(&mut s1, "Coordinator");
         assert!(chunk.starts_with("HTTP/1.1 200") && chunk.contains("event: agents\n"));
-        assert_eq!(status(&browser.get("agents/stream")), "429");
+        assert_eq!(status(&browser.get("api/stream")), "429");
         let _ = s1.read_to_end(&mut Vec::new());
 
         own.app
@@ -169,9 +151,8 @@ fn stream_caps_and_idle_timer_stay_untouched() {
         let mut s2 = open_stream(addr, &browser.cookie);
         assert!(read_until(&mut s2, "Coordinator").contains("event: agents\n"));
         std::thread::sleep(Duration::from_millis(2200));
-        let start = browser.get("");
-        assert_eq!(status(&start), "200", "{start}");
-        assert!(start.contains("id=\"login\""), "{start}");
+        let info = json_body(&browser.get("api/session"));
+        assert_eq!(info["signed_in"], false);
     });
 }
 

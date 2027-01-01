@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    external::{remote::pages::prs::fragment, watch::Store},
+    external::watch::Store,
     watchers::{Mode, State},
 };
 #[test]
@@ -29,7 +29,7 @@ fn unreadable_pr_excludes_only_that_key() {
         let list = pulls(&file, 1, false).unwrap();
         assert_eq!(list.items.len(), 1);
         assert_eq!(list.items[0].number, 1);
-        assert!(fragment(&list).contains("1 unreadable"));
+        assert_eq!(list.unreadable, 1);
     }
 }
 
@@ -52,7 +52,8 @@ fn heartbeat_allows_a_tick_during_collection_only() {
         assert_eq!(
             Readings::default()
                 .collect(&paths, &Values::default(), t - delta)
-                .is_stale(),
+                .status
+                != PrsStatus::Live,
             stale
         );
     }
@@ -103,8 +104,7 @@ fn failed_pass_keeps_the_scan_time_and_withholds_approval_until_recovery() {
         let stale = poll();
         assert_eq!(stale.status, PrsStatus::Stale { last_ok_utc: 1000 });
         assert_eq!(stale.items[0].number, 2);
-        let html = fragment(&stale);
-        assert!(!html.contains('✓') && !html.contains("class=\"g\""));
+        assert!(!stale.items[0].gate.review && !stale.items[0].gate.defense);
     }
     db.save(Mode::Pulls, checkpoint(1100), &[], 1100).unwrap();
     let recovered = poll();
@@ -124,10 +124,8 @@ fn missing_owners_keeps_current_rows_without_green_approvals() {
     );
     let now = heartbeat(&paths.orch.state("watchers").join("pulls.heartbeat")).unwrap();
     let snap = Readings::default().collect(&paths, &Values::default(), now);
-    assert_eq!(snap.total_count(), 2);
-    let html = fragment(&snap);
-    assert!(html.contains("Watcher owners unavailable"));
-    assert!(!html.contains("class=\"g\""));
+    assert_eq!((snap.items.len(), snap.omitted), (2, 0));
+    assert_eq!(snap.failures[0].0, "Watcher owners");
 }
 
 #[test]
@@ -144,5 +142,5 @@ fn cold_failed_pass_requires_a_previous_scan_time() {
     let stale = read(&body);
     assert_eq!(stale.status, PrsStatus::Stale { last_ok_utc: 1000 });
     assert_eq!(stale.items[0].number, 1);
-    assert!(!fragment(&stale).contains("class=\"g\""));
+    assert!(!stale.items[0].gate.review);
 }

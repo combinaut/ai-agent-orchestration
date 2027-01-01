@@ -96,6 +96,7 @@ impl TomlSettings<'_> {
             "heavy_slots",
             "providers",
             "models",
+            "remote",
             "remote_control",
             "recycle",
             "install",

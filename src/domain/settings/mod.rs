@@ -1,5 +1,5 @@
 pub(crate) mod edit;
-pub(crate) use lists::{BLOCKS, EFFORTS, PROVIDERS, TIERS};
+pub(crate) use lists::{BLOCKS, EFFORTS, PROVIDERS, STAYS, TIERS};
 pub(crate) use schema::{Kind, Setting, settings};
 mod catalog;
 mod diagnostic;
