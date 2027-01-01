@@ -1,3 +1,4 @@
+import { type Address, Outbox } from "#app/chat/outbox.ts";
 import { hasRoom, type Talk, withEarlier, withLatest } from "#app/chat/talk.ts";
 import { Late } from "#app/live/Late.ts";
 import { UNREADABLE } from "#app/live/pause.ts";
@@ -70,6 +71,7 @@ export class Chat {
     () => !this.talk.value?.items.length && this.row.value !== null && !this.firstLate.isOn.value,
   );
   place: Place = { isFollowing: true };
+  readonly outbox: Outbox;
   private readonly hooks: Hooks;
   private readonly wasLive = ref(false);
   /** The open stream has sent the kept words. */
@@ -94,6 +96,17 @@ export class Chat {
 
   constructor(hooks: Hooks) {
     this.hooks = hooks;
+    this.outbox = new Outbox({
+      post: (path, body) => this.post(path, body),
+      address: (agent) => this.addressOf(agent),
+    });
+  }
+
+  /** A message goes to the agent of the last choice, and only while its page is live. */
+  private addressOf(agent: string): Address | undefined {
+    const { leaseId: lease, epoch } = this;
+
+    return this.isLive.value && lease && agent === this.agent ? { lease, epoch } : undefined;
   }
 
   watch(agent: string) {
@@ -156,6 +169,7 @@ export class Chat {
 
   clear() {
     this.leave();
+    this.outbox.reload();
     this.isWatching = false;
     this.forget();
   }

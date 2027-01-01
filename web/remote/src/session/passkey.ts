@@ -1,3 +1,4 @@
+import { forgetKept } from "#app/chat/draft.ts";
 import type { Session } from "#app/session/Session.ts";
 
 /** An error with a text for the person. */
@@ -43,6 +44,7 @@ export async function signOut(session: Session) {
     throw new Error("refused");
   }
 
+  forgetKept();
   session.lock();
 }
 

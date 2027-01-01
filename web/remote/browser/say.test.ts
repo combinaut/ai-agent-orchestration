@@ -1,0 +1,203 @@
+import { LOOKS, onPhone, settled, type Setting } from "#browser/phone.ts";
+import type { Mac } from "#browser/server.ts";
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import type { Browser, Page } from "playwright-core";
+
+const PAGE = ".k-page:has(> .chat)";
+const PHONE = { width: 393, height: 852 };
+const SHAPES = {
+  phone: PHONE,
+  sideways: { width: 852, height: 393 },
+  wide: { width: 1180, height: 820 },
+};
+const KEYBOARD_PX = 336;
+
+const field = (page: Page) => page.getByRole("textbox");
+const send = (page: Page) => page.getByRole("button", { name: "Send", exact: true });
+const again = (page: Page) => page.getByRole("button", { name: "Send again" });
+const mine = (page: Page, text: string) => page.locator(".chat-sent", { hasText: text });
+
+async function openChat(page: Page) {
+  await page.getByRole("button", { name: "Agents", exact: true }).tap();
+  await page.locator(".kit-row button").first().tap();
+  await page.getByText("Checking the landscape layout…").waitFor();
+  await settled(page);
+}
+
+async function say(page: Page, text: string) {
+  await field(page).fill(text);
+  await send(page).tap();
+}
+
+/** The keyboard covers the page: only the visible part gets smaller. */
+const openKeyboard = (page: Page, px = KEYBOARD_PX) =>
+  page.evaluate((height) => {
+    const view = window.visualViewport ?? new VisualViewport();
+    Object.defineProperty(view, "height", { configurable: true, value: innerHeight - height });
+    view.dispatchEvent(new Event("resize"));
+  }, px);
+
+const idOf = (mac: Mac) => mac.chat.inbox.sends[0]?.id ?? "";
+
+const fromEnd = (page: Page) =>
+  page.locator(PAGE).evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop);
+
+const boxOf = async (page: Page, selector: string) => {
+  const box = await page.locator(selector).first().boundingBox();
+  assert.ok(box, selector);
+
+  return { ...box, bottom: box.y + box.height, right: box.x + box.width };
+};
+
+/** The browser reports a refused or cut answer as an error. */
+const LOUD = new Set([
+  "a busy Mac ends in Not sent, and the button sends the same id",
+  "a lost reply makes no second message",
+  "an agent that has ended gives the words back",
+]);
+
+const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
+  "a message goes from Sending over Sent to Read": async (page, mac) => {
+    assert.ok(await send(page).isDisabled());
+    await say(page, "Add it.\nThen tell me.");
+    await mine(page, "Add it.").getByText("Sent", { exact: true }).waitFor();
+    assert.equal(await field(page).inputValue(), "");
+    const id = idOf(mac);
+    mac.chat.inbox.set(id, { waits: "busy" });
+    await page.getByText("Sent · waits until the agent is free").waitFor();
+    mac.chat.inbox.set(id, { state: "read", waits: null });
+    await page.getByText("Read", { exact: true }).waitFor();
+    assert.equal(mac.chat.inbox.sends.length, 1);
+  },
+
+  "a late message offers Send again under its id": async (page, mac) => {
+    await say(page, "Hello");
+    await page.getByText("Sent", { exact: true }).waitFor();
+    const { sends } = mac.chat.inbox;
+    mac.chat.inbox.set(idOf(mac), { waits: "late" });
+    await page.getByText("Not read yet").waitFor();
+    await again(page).tap();
+    await page.getByText("Sent", { exact: true }).waitFor();
+    assert.deepEqual([sends[1]?.id, sends[1]?.again], [sends[0]?.id, true]);
+  },
+
+  "a busy Mac ends in Not sent, and the button sends the same id": async (page, mac) => {
+    mac.chat.inbox.next.push(503, 503, 503);
+    await say(page, "Hello");
+    await page.getByText("Sending…").waitFor();
+    await page.getByText("Not sent").waitFor({ timeout: 9_000 });
+    await again(page).tap();
+    await page.getByText("Sent", { exact: true }).waitFor();
+    assert.equal(new Set(mac.chat.inbox.sends.map(({ id }) => id)).size, 1);
+  },
+
+  "a lost reply makes no second message": async (page, mac) => {
+    mac.chat.inbox.next.push("lost");
+    await say(page, "Hello");
+    await page.getByText("Sent", { exact: true }).waitFor();
+    assert.equal(mac.chat.inbox.rows.size, 1);
+  },
+
+  "an agent that has ended gives the words back": async (page, mac) => {
+    mac.chat.inbox.next.push(404);
+    await say(page, "Hello");
+    await page.getByText("This agent has ended").waitFor();
+    assert.equal(await field(page).inputValue(), "Hello");
+  },
+
+  "a draft and a message stay over a reload": async (page) => {
+    await say(page, "Hello");
+    await page.getByText("Sent", { exact: true }).waitFor();
+    await field(page).fill("Half a tho");
+    await page.reload();
+    await openChat(page);
+    assert.equal(await field(page).inputValue(), "Half a tho");
+    await mine(page, "Hello").waitFor();
+  },
+
+  "the keyboard hides the tabs, and the box stands on it": async (page) => {
+    await field(page).focus();
+    await openKeyboard(page);
+    await page.locator(".kit-tabs").waitFor({ state: "hidden" });
+    const box = await boxOf(page, ".chat-say-box");
+    const edge = PHONE.height - KEYBOARD_PX;
+    assert.ok(box.bottom <= edge && box.bottom > edge - 24, `${box.bottom}`);
+    await openKeyboard(page, 0);
+    await page.locator(".kit-tabs").waitFor();
+  },
+
+  "a reader keeps the place while the box grows and the keyboard opens": async (page) => {
+    await page.locator(PAGE).evaluate((box) => box.scrollTo(0, 120));
+    await page.getByRole("button", { name: "Jump to now" }).waitFor();
+    const top = () =>
+      page.locator("[data-item]").evaluateAll((all) => all[3]?.getBoundingClientRect().top ?? NaN);
+    const start = await top();
+    await field(page).evaluate((area) => (area as HTMLElement).focus({ preventScroll: true }));
+    await openKeyboard(page);
+    assert.ok(Math.abs((await top()) - start) <= 1.5, "keyboard");
+    await page.keyboard.type("One");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Two");
+    assert.ok(Math.abs((await top()) - start) <= 1.5, `box ${(await top()) - start}`);
+  },
+
+  "very big text leaves field and Send in reach": async (page) => {
+    await page.evaluate(() => (document.documentElement.style.fontSize = "310%"));
+    await settled(page);
+    await field(page).fill("Hello");
+    const box = await boxOf(page, ".chat-say-box");
+    const key = await boxOf(page, ".chat-say-send");
+    assert.ok(box.x >= 0 && box.right <= PHONE.width && key.right <= box.right + 1);
+    assert.ok((await boxOf(page, "textarea")).width > 60);
+    await send(page).tap();
+    await page.getByText("Sent", { exact: true }).waitFor();
+  },
+};
+
+async function grows(page: Page, shape: string, size: typeof PHONE) {
+  const start = await boxOf(page, ".chat-say-box");
+  assert.ok(start.x >= 0 && start.right <= size.width && start.bottom <= size.height);
+
+  if (shape !== "wide") {
+    assert.ok(start.bottom <= (await boxOf(page, ".kit-tabs")).y + 1);
+  }
+
+  await field(page).fill("One\nTwo\nThree");
+  const grown = await boxOf(page, ".chat-say-box");
+  assert.ok(grown.height > start.height + 20, `${grown.height}`);
+  assert.ok(Math.abs(grown.bottom - start.bottom) <= 1);
+  assert.ok((await fromEnd(page)) <= 1);
+  await field(page).fill("Line\n".repeat(60));
+  assert.ok((await boxOf(page, ".chat-say-box")).height < size.height / 2);
+}
+
+for (const look of ["ios", "android"] as const) {
+  describe(look, { concurrency: 3 }, () => {
+    let browser: Browser;
+    before(async () => void (browser = await LOOKS[look].engine.launch()));
+    after(() => browser.close());
+
+    const on = (setting: Partial<Setting>, visit: (page: Page, mac: Mac) => Promise<void>) =>
+      onPhone(
+        browser,
+        { look, colorScheme: "dark", signedIn: true, ...PHONE, ...setting },
+        async (page, mac) => {
+          await openChat(page);
+          await visit(page, mac);
+        },
+      );
+
+    for (const [name, visit] of Object.entries(CASES)) {
+      test(name, async () => {
+        const faults = await on({}, visit);
+        assert.ok(LOUD.has(name) || faults.length === 0, faults.join());
+      });
+    }
+
+    for (const [shape, size] of Object.entries(SHAPES)) {
+      test(`the box stands free and grows, ${shape}`, async () =>
+        assert.deepEqual(await on(size, (page) => grows(page, shape, size)), []));
+    }
+  });
+}

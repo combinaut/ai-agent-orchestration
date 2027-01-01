@@ -4,9 +4,12 @@ import ChatEvents from "#app/chat/ChatEvents.vue";
 import ChatInline from "#app/chat/ChatInline.vue";
 import ChatNow from "#app/chat/ChatNow.vue";
 import ChatProse from "#app/chat/ChatProse.vue";
+import ChatSay from "#app/chat/ChatSay.vue";
+import ChatSent from "#app/chat/ChatSent.vue";
 import ChatSteps from "#app/chat/ChatSteps.vue";
 import { usePlace } from "#app/chat/usePlace.ts";
 import KitIcon from "#app/kit/KitIcon.vue";
+import type { Message } from "#app/chat/draft.ts";
 import type { Chat } from "#app/live/Chat.ts";
 import LivePause from "#app/live/LivePause.vue";
 import LiveState from "#app/live/LiveState.vue";
@@ -15,7 +18,7 @@ import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { ChatKind } from "#app/types/ChatKind.ts";
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 
-/** The conversation of one agent, to watch only. */
+/** The conversation of one agent. */
 const { chat, row, opened, gone, pause } = defineProps<{
   chat: Chat;
   row: AgentRow;
@@ -100,6 +103,39 @@ function follow() {
   }
 }
 
+const { outbox } = chat;
+const said = computed(() => outbox.kept.value.messages.filter(({ agent }) => agent === row.id));
+const last = computed(() => talk.value?.items.at(-1)?.id);
+/** The block that each message stands below. A message without a place stands at the end until it is read. */
+const saidBelow = computed(() => {
+  const below = new Map<string, Message[]>();
+
+  for (const message of said.value) {
+    const { after, state } = message;
+    const block = blocks.value.find(
+      ({ id, steps }) => id === after || steps?.some((step) => step.id === after),
+    );
+    const key = block?.id ?? (state === "read" ? undefined : "");
+
+    if (key !== undefined) {
+      below.set(key, [...(below.get(key) ?? []), message]);
+    }
+  }
+
+  return below;
+});
+
+watch(
+  () => row.id,
+  (to, from) => outbox.move(from, to),
+  { flush: "sync" },
+);
+watch(
+  [() => row.id, () => opened && chat.isLive.value && gone === undefined],
+  ([agent, isLive]) => (isLive ? outbox.resume(agent) : outbox.pause()),
+  { immediate: true },
+);
+onBeforeUnmount(() => outbox.pause());
 watch(blocks, keepOpen);
 watch([() => row.id, () => opened, () => gone], follow, { immediate: true });
 onBeforeUnmount(() => chat.rest());
@@ -150,7 +186,19 @@ onBeforeUnmount(() => chat.rest());
         <span v-else class="sr-only">{{ row.name }}:</span>
         <chat-prose :text="block.item.text" />
       </div>
+      <chat-sent
+        v-for="message in saidBelow.get(block.id)"
+        :key="message.id"
+        :message="message"
+        @again="outbox.sendAgain(message.id)"
+      />
     </template>
+    <chat-sent
+      v-for="message in saidBelow.get('')"
+      :key="message.id"
+      :message="message"
+      @again="outbox.sendAgain(message.id)"
+    />
     <p v-if="talk?.behind" class="chat-between" role="status">
       <strong>{{ BEHIND[talk.behind] }}</strong>
       <span>Jump to now to see what came after.</span>
@@ -170,5 +218,13 @@ onBeforeUnmount(() => chat.rest());
         <kit-icon name="down" />
       </button>
     </div>
+    <chat-say
+      v-if="gone === undefined || outbox.draftOf(row.id) !== ''"
+      :outbox="outbox"
+      :agent="row.id"
+      :name="row.name"
+      :after="last"
+      @sent="goToNow"
+    />
   </section>
 </template>

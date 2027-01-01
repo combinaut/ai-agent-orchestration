@@ -1084,3 +1084,18 @@ body,
     opacity: 0.55;
   }
 }
+
+/* The page ends above the keyboard. */
+.kit-typing {
+  & .kit-app {
+    height: var(--kit-view) !important;
+  }
+
+  & .kit-split-left .kit-push {
+    --foot: 0rem !important;
+  }
+
+  & .kit-split-left:has(.chat) > .kit-tabs {
+    display: none;
+  }
+}

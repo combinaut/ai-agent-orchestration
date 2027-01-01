@@ -5,6 +5,8 @@ mod event;
 mod json;
 mod limits;
 pub(crate) mod machine;
+#[cfg(test)]
+pub(crate) mod message;
 mod pairing;
 pub(crate) mod prs;
 mod session;

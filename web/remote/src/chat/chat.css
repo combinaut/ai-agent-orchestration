@@ -206,9 +206,82 @@
     @apply min-w-0 font-medium text-(--kit-ink);
   }
 
+  .chat-sent {
+    @apply mb-3.5;
+
+    & .chat-mine {
+      @apply mb-0;
+    }
+  }
+
+  .chat-sent-line {
+    @apply mt-1 flex min-h-7 flex-wrap items-center justify-end gap-x-3 pr-1 text-end text-[0.89rem] text-(--kit-soft);
+  }
+
+  .chat-sent-bad > span {
+    @apply text-(--kit-bad);
+  }
+
+  .k-page:has(> .chat) {
+    @apply flex flex-col;
+  }
+
+  .k-page > .chat {
+    @apply flex flex-col;
+    flex: 1 0 auto;
+    --say: 3.5rem;
+  }
+
+  .chat-say {
+    @apply sticky z-10 mt-auto pt-2;
+    bottom: calc(var(--foot, 0rem) + 0.4rem);
+  }
+
+  .chat-say-notice:not(:empty) {
+    @apply mb-1.5 w-fit rounded-full px-3 py-1 text-[0.89rem] text-(--kit-bad);
+    background: var(--kit-card);
+  }
+
+  /* One row with room for a button before the field and one before Send. */
+  .chat-say-box {
+    @apply flex items-end gap-1.5 rounded-[1.75rem] p-1.5;
+
+    .k-material & {
+      background: var(--kit-card);
+    }
+  }
+
+  .chat-say-field {
+    @apply grid min-w-0 flex-1 self-center overflow-y-auto;
+    max-height: min(9.5rem, 30vh);
+
+    & > * {
+      @apply col-start-1 row-start-1 min-w-0 px-3 py-1.5 wrap-anywhere whitespace-pre-wrap;
+      font: inherit;
+    }
+
+    & textarea {
+      @apply resize-none overflow-hidden bg-transparent text-(--kit-ink) outline-none placeholder:text-(--kit-soft);
+    }
+  }
+
+  .chat-say-copy {
+    @apply invisible;
+  }
+
+  .chat-say-send {
+    @apply grid size-11 min-h-[44px] min-w-[44px] flex-none cursor-pointer place-items-center rounded-full text-white;
+    background: var(--kit-key);
+
+    &:disabled {
+      @apply cursor-default text-(--kit-soft);
+      background: var(--kit-fill);
+    }
+  }
+
   .chat-jump {
     @apply pointer-events-none sticky z-10 h-0;
-    bottom: calc(var(--foot, 0rem) + 1.5rem);
+    bottom: calc(var(--foot, 0rem) + var(--say) + 1.1rem);
 
     & button {
       @apply pointer-events-auto absolute bottom-0 left-1/2 grid size-11 min-h-[44px] min-w-[44px] -translate-x-1/2 cursor-pointer place-items-center rounded-full text-(--kit-ink);
