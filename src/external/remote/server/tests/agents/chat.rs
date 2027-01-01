@@ -63,12 +63,7 @@ fn only_a_live_lease_can_select_an_agent() {
         assert_eq!(status(&browser.post_to("api/chat", &body)), "204");
         assert_eq!(status(&browser.post_to("api/chat", &body)), "409");
         check_history(&mut browser, &mut stream, &body);
-        seed(own, "two", "island");
-        let next = frame(&mut stream, "island-149");
-        assert_eq!(next["agent"], body["agent"]);
-        assert_eq!(next["row"], format!("a{:016x}", opaque("pane:successor")));
-        assert_eq!(next["page"]["items"][0]["kind"], "Handover");
-        assert!(!next.to_string().contains("harbour"));
+        check_handover(own, &mut stream, &body);
         let safety = browser.get("api/safety");
         assert!(safety.contains("watch handover"));
         assert!(!safety.contains("island"));
@@ -76,6 +71,15 @@ fn only_a_live_lease_can_select_an_agent() {
         body["agent"] = Value::Null;
         assert_eq!(status(&browser.post_to("api/chat", &body)), "204");
     });
+}
+
+fn check_handover(own: &Own, stream: &mut Client, body: &Value) {
+    seed(own, "two", "island");
+    let next = frame(stream, "island-149");
+    assert_eq!(next["agent"], body["agent"]);
+    assert_eq!(next["row"], format!("a{:016x}", opaque("pane:successor")));
+    assert_eq!(next["page"]["items"][0]["kind"], "Handover");
+    assert!(!next.to_string().contains("harbour"));
 }
 
 fn open_chat(addr: SocketAddr, browser: &Browser) -> (Client, String) {

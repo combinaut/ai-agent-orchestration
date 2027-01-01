@@ -147,7 +147,11 @@ fn overlap_follows_the_original_until_the_pane_closes() {
     assert!(hub.work().unwrap().changes.is_empty());
     hub.lock().unwrap().present.clear();
     assert_eq!(hub.work().unwrap().changes.len(), 1);
-    assert_eq!(hub.event(device).unwrap().agent, "a1");
+    let event = hub.event(device).unwrap();
+    assert_eq!(event.agent, "a1");
+    assert_eq!(event.row.as_deref(), Some("a1"));
+    hub.lock().unwrap().refreshed = None;
+    assert_eq!(hub.event(device).unwrap().row.as_deref(), Some("a1"));
 }
 
 #[test]

@@ -88,18 +88,7 @@ impl Hub {
         let state = self.lock().ok()?;
         let phone = state.phones.get(&device)?;
         let t = phone.target.as_ref()?;
-        let row = state.current_row(t);
-        let current = row.as_ref().and_then(|_| state.cache.get(&t.generation));
-        let changed = t.changed && current.is_some();
-        let mut page = current.map(|c| c.page.clone()).unwrap_or_else(|| ChatPage {
-            generation: format!("{:x}", t.generation),
-            items: vec![],
-            before: None,
-            status: state.missing(t),
-        });
-        if changed {
-            page::handover(&mut page);
-        }
+        let (row, page) = state.conversation(t);
         Some(ChatEvent {
             lease: phone.lease.clone(),
             epoch: phone.epoch,
@@ -111,12 +100,30 @@ impl Hub {
 }
 
 impl State {
-    fn current_row(&self, t: &Target) -> Option<String> {
-        let b = &self.source(&t.agent).ok()?.binding;
-        if b.role != t.role || b.generation != t.generation {
-            return None;
+    fn conversation(&self, t: &Target) -> (Option<String>, ChatPage) {
+        let destination = self.destination(t);
+        if let Ok(source) = destination
+            && source.binding.generation == t.generation
+            && let Some(capture) = self.cache.get(&t.generation)
+        {
+            let mut page = capture.page.clone();
+            if t.changed {
+                page::handover(&mut page);
+            }
+            return (Some(t.agent.clone()), page);
         }
-        Some(b.agent.clone())
+        let (row, status) = if destination.err() == Some(STALE) {
+            (None, "Agent is gone")
+        } else {
+            (Some(t.agent.clone()), "Waiting for verified history")
+        };
+        let page = ChatPage {
+            generation: format!("{:x}", t.generation),
+            items: vec![],
+            before: None,
+            status: status.into(),
+        };
+        (row, page)
     }
 }
 
