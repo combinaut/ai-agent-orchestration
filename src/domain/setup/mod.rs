@@ -48,12 +48,15 @@ pub(crate) enum Error {
     Io(#[from] io::Error),
 }
 
-pub(crate) const PLUGINS: [&str; 6] = ["todo", "settings", "usage", "update", "quota", "agents"];
+pub(crate) const PLUGINS: [&str; 7] = [
+    "todo", "settings", "usage", "update", "quota", "remote", "agents",
+];
 
 fn plugin(facts: &Facts, name: &str, actions: &mut Vec<Action>) {
     let id = format!("combinaut.{name}");
     let path = facts.layout.repo.join(format!("env/herdr/{name}-plugin"));
-    let enabled = !facts.settings.disabled.contains(name);
+    let enabled =
+        (name != "remote" || cfg!(feature = "remote")) && !facts.settings.disabled.contains(name);
     let source = facts.integration.plugins.get(&id);
     if enabled && source == Some(&format!("local:{}", path.display())) {
         if name == "agents" && retry_sidebar(facts) {

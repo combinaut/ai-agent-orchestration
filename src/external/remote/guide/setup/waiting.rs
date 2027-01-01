@@ -41,7 +41,7 @@ pub(super) fn login(ui: &mut Ui, again: bool) -> io::Result<()> {
             "Finish signing in to Tailscale in your browser.",
             "Esc quit",
         )?;
-        if let Err(error) = sign_in() {
+        if let Err(error) = super::super::panel::check(ui, sign_in)? {
             ui.retry(&error.to_string())?;
         }
     }
@@ -70,10 +70,10 @@ pub(super) fn page(ui: &mut Ui, step: Step, again: bool) -> io::Result<()> {
     let body = format!("{text}\n{url}\nWaiting…");
     ui.draw(title, &body, "o open the page again   Esc quit")?;
     if !again {
-        let _ = browser(url);
+        let _ = super::super::panel::check(ui, move || browser(url))?;
     }
     if ui.wait(Instant::now() + POLL)? == Some('o') {
-        browser(url)?;
+        super::super::panel::check(ui, move || browser(url))??;
     }
     Ok(())
 }

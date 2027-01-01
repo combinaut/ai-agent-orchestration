@@ -141,3 +141,5 @@ fn layout<'a>(
     }
     (text, true)
 }
+
+pub(crate) mod panel;

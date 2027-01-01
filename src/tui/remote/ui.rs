@@ -18,11 +18,12 @@ use std::{
 type Monitor = Box<dyn FnMut(&mut Ui) -> io::Result<()>>;
 
 pub(crate) struct Ui {
+    pub(crate) popup: bool,
     pub(crate) monitor: Option<Monitor>,
     pub(crate) route_warning: Option<String>,
-    blocked: bool,
+    pub(super) blocked: bool,
     screen: window::Screen,
-    terminal: DefaultTerminal,
+    pub(super) terminal: DefaultTerminal,
     pub(crate) stop: Arc<AtomicBool>,
 }
 
@@ -35,6 +36,7 @@ impl Ui {
         let stop = window::signals()?;
         let (screen, terminal) = window::Screen::enter()?;
         Ok(Self {
+            popup: false,
             monitor: None,
             route_warning: None,
             blocked: true,
@@ -71,7 +73,7 @@ impl Ui {
         crossterm::execute!(io::stdout(), crossterm::terminal::EndSynchronizedUpdate)
     }
 
-    fn key(&mut self) -> io::Result<Option<Key>> {
+    pub(crate) fn key(&mut self) -> io::Result<Option<Key>> {
         if self.stop.load(Ordering::Relaxed) || !window::connected() {
             return Err(quit());
         }

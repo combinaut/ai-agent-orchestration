@@ -152,15 +152,18 @@ impl DeviceFile {
         signed_in
     }
 
-    /// Returns the device that left.
-    pub(super) fn remove(&self, name: &DeviceName) -> Result<DeviceId, Error> {
-        let mut left = Err(Error::Unknown);
+    pub(super) fn find(&self, name: &DeviceName) -> Result<DeviceId, Error> {
+        let devices = self.load()?;
+        let found = devices.iter().find(|d| d.name.same(name));
+        found.map(|d| d.id).ok_or(Error::Unknown)
+    }
+
+    pub(super) fn remove(&self, id: DeviceId) -> Result<(), Error> {
         self.change(|devices| {
-            let index = devices.iter().position(|device| device.name.same(name));
-            left = Ok(devices.remove(index.ok_or(Error::Unknown)?).id);
-            Ok(true)
-        })?;
-        left
+            let len = devices.len();
+            devices.retain(|d| d.id != id);
+            Ok(devices.len() != len)
+        })
     }
 
     fn save(&self, stored: &Stored) -> Result<(), Error> {

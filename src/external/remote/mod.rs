@@ -50,7 +50,7 @@ fn code() -> io::Result<Code> {
 }
 
 mod guide;
-pub(crate) use guide::guide;
+pub(crate) use guide::{guide, panel};
 mod tailscale;
 pub(crate) use tailscale::control::watch;
 

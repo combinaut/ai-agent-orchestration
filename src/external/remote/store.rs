@@ -38,6 +38,9 @@ fn refused() -> Error {
 }
 
 fn load(folder: &Folder, sessions: &mut Sessions, now: Stamp) -> io::Result<()> {
+    if folder.identity(super::background::UNREGISTER)?.is_some() {
+        return forget(folder);
+    }
     let Some(kept) = Kept::read(folder)? else {
         return Ok(());
     };

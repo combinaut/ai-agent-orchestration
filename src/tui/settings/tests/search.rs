@@ -104,3 +104,15 @@ fn update_panel_help_names_setup() {
             .contains("orch setup")
     );
 }
+
+#[test]
+fn remote_popup_follows_the_feature() {
+    let rows = super::super::catalog::rows();
+    let remote = rows.iter().find(|r| r.setting.key == "herdr.remote_popup");
+    assert_eq!(remote.is_some(), cfg!(feature = "remote"));
+    if let Some(row) = remote {
+        assert!(row.page == super::super::Page::Panels);
+        assert!(row.name.contains("prefix+shift+m"));
+        assert_eq!(row.setting.default, "1");
+    }
+}

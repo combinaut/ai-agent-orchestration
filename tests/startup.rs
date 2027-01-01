@@ -52,6 +52,7 @@ fn defaults() {
     assert_eq!(
         text.lines().count(),
         include_str!("fixtures/settings/custom.out").lines().count()
+            + usize::from(cfg!(feature = "remote"))
     );
     lines(
         &mut cmd,

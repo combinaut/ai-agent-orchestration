@@ -38,6 +38,10 @@ catalog! { GENERAL;
     Global "models.reviewer_effort" => ORCH_REVIEWER_EFFORT, Kind::Effort, "";
 }
 
+catalog! { REMOTE;
+    Global "herdr.remote_popup" => ORCH_HERDR_REMOTE_POPUP, Kind::Boolean, "1";
+}
+
 catalog! { OPERATIONS;
     Global "remote_control.architects" => ORCH_REMOTE_CONTROL_ARCHITECTS, Kind::Boolean, "1";
     Global "remote.stay_signed_in" => ORCH_REMOTE_STAY_SIGNED_IN, Kind::Stay, "30 days";

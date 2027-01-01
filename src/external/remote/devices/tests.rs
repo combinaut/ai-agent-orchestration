@@ -17,7 +17,8 @@ pub(in crate::external::remote) fn device(seed: u8) -> Device {
 }
 
 pub(in crate::external::remote) fn remove(file: &DeviceFile, name: &str) {
-    file.remove(&name.parse().unwrap()).unwrap();
+    let id = file.find(&name.parse().unwrap()).unwrap();
+    file.remove(id).unwrap();
 }
 
 fn file(home: &TempDir) -> DeviceFile {
