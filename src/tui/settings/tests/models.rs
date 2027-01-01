@@ -123,6 +123,7 @@ fn effort_picker_shows_configurable_values() {
 fn the_time_to_stay_signed_in_is_picked_from_a_list() {
     let (mut app, _home) = setup(Page::Advanced);
     select(&mut app, "remote.stay_signed_in");
+    assert_eq!(app.current().unwrap().section, "Remote");
     app.event(&key(Key::Enter));
     let screen = picture(&mut app, 100, 40);
     for choice in crate::domain::settings::STAYS {

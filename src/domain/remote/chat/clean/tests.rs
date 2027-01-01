@@ -129,12 +129,16 @@ fn code_exceptions_are_limited_to_code() {
 
 #[test]
 fn quoted_search_terms_end_at_the_separator() {
-    for quote in ['\'', '"'] {
-        for command in ["rg", "grep", "sed"] {
-            let text =
-                format!("{command} {quote}password={quote} src\nnext {quote}line{quote}\ndone");
-            assert_eq!(clean(&text), text);
-        }
+    for (command, quote) in [
+        ("rg", '\''),
+        ("rg", '"'),
+        ("grep", '\''),
+        ("grep", '"'),
+        ("sed", '\''),
+        ("sed", '"'),
+    ] {
+        let text = format!("{command} {quote}password={quote} src\nnext {quote}line{quote}\ndone");
+        assert_eq!(clean(&text), text);
     }
 }
 
