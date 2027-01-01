@@ -5,7 +5,7 @@ mod events;
 #[cfg(test)]
 mod tests;
 use super::{
-    ChatItem,
+    Attachment, ChatItem,
     ChatKind::{self, Agent, Command, Diff, Gap, Output, Question, Unknown},
     clean::clean,
 };
@@ -39,13 +39,22 @@ impl Record {
         if text.is_empty() {
             return;
         }
+        self.part(kind, text, call, None);
+    }
+
+    fn part(&mut self, kind: ChatKind, text: &str, call: &Value, attachment: Option<Attachment>) {
         let id = format!("{}-{}", self.offset, self.items.len());
         let call = call.as_str().map(|s| stable_id("call", s));
         self.items.push(ChatItem {
             id,
             kind,
-            text: clean(text, &self.home),
+            text: if attachment == Some(Attachment::File) {
+                file_label(text, &self.home)
+            } else {
+                clean(text, &self.home)
+            },
             call,
+            attachment,
         });
     }
 
@@ -86,6 +95,7 @@ impl Record {
 
     fn block(&mut self, kind: ChatKind, b: &Value) {
         match b["type"].as_str() {
+            _ if self.attach(kind, b, &Value::Null) => (),
             Some("text") => self.message(kind, b["text"].as_str().unwrap_or_default()),
             Some("tool_use") => self.tool(&b["name"], &b["input"], &b["id"]),
             Some("tool_result") => self.output(&b["content"], &b["tool_use_id"]),
@@ -102,6 +112,9 @@ impl Record {
             return self.gap("Output unavailable");
         };
         for block in blocks.iter().take(64) {
+            if self.attach(Output, block, id) {
+                continue;
+            }
             if let Some(s) = block["text"].as_str() {
                 self.output_text(s, id);
             } else {
@@ -148,4 +161,36 @@ impl Record {
         let file = input["file_path"].as_str().unwrap_or_default();
         self.push(Command, format!("{name} {file}").trim(), id);
     }
+
+    fn attach(&mut self, kind: ChatKind, block: &Value, call: &Value) -> bool {
+        let (attachment, text) = match block["type"].as_str() {
+            Some("image" | "input_image" | "output_image" | "image_url") => {
+                (Attachment::Picture, "Picture")
+            }
+            Some("document" | "file" | "input_file" | "output_file") => {
+                (Attachment::File, file_name(block))
+            }
+            _ => return false,
+        };
+        self.part(kind, text, call, Some(attachment));
+        true
+    }
+}
+
+fn file_name(block: &Value) -> &str {
+    [block, &block["file"], &block["source"]]
+        .into_iter()
+        .find_map(|value| {
+            ["filename", "name", "title"]
+                .into_iter()
+                .find_map(|key| value[key].as_str())
+        })
+        .unwrap_or_default()
+}
+
+fn file_label(text: &str, home: &str) -> String {
+    let name = clean(text, home);
+    let leaf = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let start = leaf.char_indices().rev().nth(119).map_or(0, |(i, _)| i);
+    leaf[start..].to_owned()
 }

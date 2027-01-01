@@ -66,7 +66,7 @@ fn unfinished_large_tail_keeps_history_accessible() {
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("sid.jsonl"), line("start") + &"x".repeat(80000)).unwrap();
     let page = src.read(None, None).unwrap().page;
-    assert_eq!(page.items[0].kind, ChatKind::Gap);
+    assert_eq!(page.items, []);
     let cursor = page.before.unwrap();
     assert_eq!(
         src.read(Some(&cursor), None).unwrap().page.items[0].text,
@@ -88,4 +88,33 @@ fn a_shorter_log_starts_a_new_generation() {
     assert_ne!(first.page.generation, next.page.generation);
     assert!(src.read(first.page.before.as_deref(), next.stamp).is_none());
     assert!(src.read(next.page.before.as_deref(), next.stamp).is_some());
+}
+
+#[test]
+fn a_first_picture_has_no_earlier_cursor() {
+    let home = tempfile::tempdir().unwrap();
+    let src = source(home.path(), Runtime::Claude);
+    let dir = home.path().join("projects/demo");
+    fs::create_dir_all(&dir).unwrap();
+    let image = json!({"type":"image","source":{"data":"A".repeat(200_000)}});
+    let row = json!({"sessionId":"sid","type":"user","message":{"content":[image]}});
+    fs::write(dir.join("sid.jsonl"), format!("{row}\n")).unwrap();
+    let page = src.read(None, None).unwrap().page;
+    assert!(page.before.is_none());
+    assert_eq!(
+        serde_json::to_value(&page.items[0]).unwrap()["attachment"],
+        "Picture"
+    );
+}
+
+#[test]
+fn large_attachment_metadata_is_silent() {
+    let home = tempfile::tempdir().unwrap();
+    let src = source(home.path(), Runtime::Claude);
+    let dir = home.path().join("projects/demo");
+    fs::create_dir_all(&dir).unwrap();
+    let row =
+        json!({"sessionId":"sid","type":"attachment","attachment":{"content":"x".repeat(90000)}});
+    fs::write(dir.join("sid.jsonl"), format!("{row}\n")).unwrap();
+    assert_eq!(src.read(None, None).unwrap().page.items, []);
 }

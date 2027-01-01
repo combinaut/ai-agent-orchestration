@@ -10,6 +10,7 @@ export interface Block {
   item: ChatItem;
   run?: Run;
   steps?: ChatItem[];
+  parts?: ChatItem[];
 }
 
 export interface DiffLine {
@@ -32,7 +33,7 @@ export function blocksOf(items: readonly ChatItem[]): Block[] {
     const run = RUNS[item.kind];
 
     if (!run) {
-      blocks.push({ id: item.id, item });
+      addMessage(blocks, item);
     } else if (last?.steps && last.run === run) {
       last.steps.push(item);
     } else {
@@ -45,6 +46,41 @@ export function blocksOf(items: readonly ChatItem[]): Block[] {
   }
 
   return blocks;
+}
+
+/** Item ids are the record offset and the index within that record. */
+const recordOf = ({ id }: ChatItem) => id.replace(/^([0-9]+)-[0-9]+$/, "$1");
+
+function addMessage(blocks: Block[], item: ChatItem) {
+  const last = blocks.at(-1);
+  if (
+    last &&
+    last.item.kind === item.kind &&
+    ["Owner", "Unknown", "Agent"].includes(item.kind) &&
+    recordOf(last.item) === recordOf(item)
+  ) {
+    (last.parts ??= [last.item]).push(item);
+  } else {
+    blocks.push({ id: item.id, item });
+  }
+}
+
+export function linesOf(items: readonly ChatItem[]) {
+  const lines: { item: ChatItem; count: number }[] = [];
+  for (const item of items) {
+    const last = lines.at(-1);
+    if (
+      last?.item.attachment === "Picture" &&
+      item.attachment === "Picture" &&
+      last.item.call === item.call &&
+      recordOf(last.item) === recordOf(item)
+    ) {
+      last.count++;
+    } else {
+      lines.push({ item, count: 1 });
+    }
+  }
+  return lines;
 }
 
 /** Puts the results of a call behind the first step of that call. */

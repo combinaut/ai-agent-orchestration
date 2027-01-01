@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { diffLines, stepsText } from "#app/chat/blocks.ts";
+import { diffLines, linesOf, stepsText } from "#app/chat/blocks.ts";
+import ChatAttachment from "#app/chat/ChatAttachment.vue";
 import ChatFold from "#app/chat/ChatFold.vue";
 import { visible } from "#app/chat/inline.ts";
 import type { ChatItem } from "#app/types/ChatItem.ts";
@@ -36,7 +37,7 @@ const changed = computed(() => {
       </template>
     </template>
     <pre
-      v-for="step in steps"
+      v-for="{ item: step, count } in linesOf(steps)"
       :key="step.id"
       class="chat-pre kit-sideways"
       :class="`chat-${step.kind.toLowerCase()}`"
@@ -44,6 +45,6 @@ const changed = computed(() => {
       :aria-label="nameOf(step)"
       tabindex="0"
       :data-item="step.id"
-    ><template v-if="step.kind === 'Diff'"><span v-for="(line, at) in diffLines(visible(step.text))" :key="at" class="chat-line" :class="`chat-${line.tone}`">{{ line.text }}</span></template><template v-else>{{ visible(step.text) }}</template></pre>
+    ><chat-attachment v-if="step.attachment" :item="step" :count="count" /><template v-else-if="step.kind === 'Diff'"><span v-for="(line, at) in diffLines(visible(step.text))" :key="at" class="chat-line" :class="`chat-${line.tone}`">{{ line.text }}</span></template><template v-else>{{ visible(step.text) }}</template></pre>
   </chat-fold>
 </template>

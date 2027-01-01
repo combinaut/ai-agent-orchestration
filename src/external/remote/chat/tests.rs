@@ -1,6 +1,7 @@
 mod large;
 mod lookup;
 mod messages;
+mod pictures;
 use super::*;
 use crate::domain::remote::{
     agents::AgentState,

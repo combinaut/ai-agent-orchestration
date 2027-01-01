@@ -25,6 +25,12 @@ impl Limits {
         }
     }
 
+    pub(super) fn single(self, page: &mut ChatPage, row: Record) {
+        let mut budget = self.output;
+        self.prepend(page, row, &mut budget, &mut HashMap::new());
+        page.items.reverse();
+    }
+
     fn prepend(
         &self,
         page: &mut ChatPage,
@@ -38,7 +44,7 @@ impl Limits {
         let size = serde_json::to_vec(&row.items).map_or(self.output + 1, |v| v.len());
         if size > self.output || row.items.len() > self.items {
             row.items.clear();
-            row.gap("Large step unavailable");
+            row.gap(super::large::TOO_LARGE);
             row.delivery = None;
             return self.prepend(page, row, budget, deliveries);
         }

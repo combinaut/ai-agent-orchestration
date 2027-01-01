@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { type Block, blocksOf } from "#app/chat/blocks.ts";
+import { type Block, blocksOf, linesOf } from "#app/chat/blocks.ts";
+import ChatAttachment from "#app/chat/ChatAttachment.vue";
 import ChatEvents from "#app/chat/ChatEvents.vue";
 import ChatInline from "#app/chat/ChatInline.vue";
 import ChatNow from "#app/chat/ChatNow.vue";
@@ -135,7 +136,10 @@ onBeforeUnmount(() => chat.rest());
         :data-item="block.id"
       >
         <span class="sr-only">You:</span>
-        <chat-inline :text="block.item.text" />
+        <template v-for="{ item, count } in linesOf(block.parts ?? [block.item])" :key="item.id">
+          <chat-attachment v-if="item.attachment" :item="item" :count="count" />
+          <span v-else class="block"><chat-inline :text="item.text" /></span>
+        </template>
       </div>
       <p
         v-else-if="block.item.kind === 'Gap' || block.item.kind === 'Handover'"
@@ -148,7 +152,10 @@ onBeforeUnmount(() => chat.rest());
       <div v-else :class="`chat-${block.item.kind.toLowerCase()}`" :data-item="block.id">
         <p v-if="LABELS[block.item.kind]" class="chat-label">{{ LABELS[block.item.kind] }}</p>
         <span v-else class="sr-only">{{ row.name }}:</span>
-        <chat-prose :text="block.item.text" />
+        <template v-for="{ item, count } in linesOf(block.parts ?? [block.item])" :key="item.id">
+          <chat-attachment v-if="item.attachment" :item="item" :count="count" />
+          <chat-prose v-else :text="item.text" />
+        </template>
       </div>
     </template>
     <p v-if="talk?.behind" class="chat-between" role="status">
