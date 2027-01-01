@@ -89,6 +89,7 @@ impl Source {
                 continue;
             }
             let mut row = Record::new(offset);
+            row.home = self.home.clone();
             self.project(line, &mut row);
             records += 1;
             if records > 512 || !limits.prepend(page, row, &mut budget, &mut deliveries) {

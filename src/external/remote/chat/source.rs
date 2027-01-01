@@ -61,6 +61,7 @@ fn claude(base: &Path, sid: &str) -> Option<File> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Source {
+    pub home: std::sync::Arc<str>,
     pub binding: Binding,
     pub root: PathBuf,
 }

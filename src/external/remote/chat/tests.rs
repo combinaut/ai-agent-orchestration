@@ -19,6 +19,7 @@ fn source(home: &std::path::Path, runtime: Runtime) -> Source {
         state: AgentState::Working,
     };
     Source {
+        home: home.to_str().unwrap().into(),
         root: home.canonicalize().unwrap(),
         binding,
     }

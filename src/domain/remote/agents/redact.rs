@@ -30,7 +30,7 @@ pub(in crate::domain::remote) fn redact_label(raw: &str) -> String {
     mask_tokens(label)
 }
 
-fn mask_tokens(label: String) -> String {
+pub(in crate::domain::remote) fn mask_tokens(label: String) -> String {
     static SK: LazyLock<Result<Regex, regex::Error>> =
         LazyLock::new(|| Regex::new(r"(^|[^\pL\d_-])sk-([A-Za-z0-9_-]{16,})"));
     static OTHERS: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {

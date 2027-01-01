@@ -31,6 +31,7 @@ fn add(hub: &Hub, index: u8, role: u8) -> Result<DeviceId> {
     state.sources.insert(
         agent,
         Source {
+            home: std::sync::Arc::default(),
             binding,
             root: "".into(),
         },
