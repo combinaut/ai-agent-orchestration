@@ -36,7 +36,10 @@ impl State {
         if self.refreshed.is_none() {
             return Err(DOWN);
         }
-        if self.sources.contains_key(&t.agent) || self.present.contains(&t.agent) {
+        if self.present.contains(&t.agent) && !self.sources.contains_key(&t.agent) {
+            return Err(DOWN);
+        }
+        if self.sources.contains_key(&t.agent) {
             let current = self.source(&t.agent)?;
             return (current.binding.role == t.role)
                 .then_some(current)

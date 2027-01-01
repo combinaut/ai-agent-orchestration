@@ -1,3 +1,4 @@
+mod pairing;
 use super::super::{BUSY, Id, Instant, Runtime};
 use super::*;
 use crate::domain::remote::{agents::AgentState, chat::Binding};
@@ -125,7 +126,6 @@ fn seed_logs(hub: &Hub, dir: &tempfile::TempDir) {
         fs::write(folder.join("s.jsonl"), format!("{row}\n").repeat(4096)).unwrap();
     }
 }
-
 fn successor(hub: &Hub, agent: &str, generation: u64) {
     let mut state = hub.lock().unwrap();
     let mut source = state.sources.get("a1").unwrap().clone();
@@ -144,6 +144,7 @@ fn overlap_follows_the_original_until_the_pane_closes() {
     assert!(work.changes.is_empty());
     hub.lock().unwrap().sources.remove("a1");
     hub.lock().unwrap().present.insert("a1".into());
+    assert_eq!(hub.event(device).unwrap().row.as_deref(), Some("a1"));
     assert!(hub.work().unwrap().changes.is_empty());
     hub.lock().unwrap().present.clear();
     assert_eq!(hub.work().unwrap().changes.len(), 1);

@@ -18,22 +18,48 @@ impl vte::Perform for Plain {
     }
 }
 
+const VALUE: &str = r#""(?:\\.|[^"\\\n])*(?:"|$)|'(?:[^'\n])*(?:'|$)|(?:\\.|[^\s;|&])+"#;
+const RULES: &[(&str, &str)] = &[
+    (r#"(?:cookie|authorization)["']?\s*[:=]\s*"#, r"[^\n]+"),
+    (r"bearer\s+", r"\S+"),
+    (
+        r#"[\w-]*(?:password|secret|token|(?:api|secret(?:[_-]?access)?|private)[_-]?key)["']?\s*[:=]\s*"#,
+        VALUE,
+    ),
+    (r"--password(?:=|\s+)", VALUE),
+    (r"\bmysql(?:\s+[^;\s|&]+)*?\s+-p", VALUE),
+    (r"[a-z][a-z0-9+.-]*://", r"[^/\s?#@]+:[^/\s?#@]*@"),
+    ("", r"\beyJ[\w-]*\.[\w-]+\.[\w-]+"),
+    ("", r"/(?:Users|home)/[^/\s]+"),
+];
+
+fn hide_value(caps: &regex::Captures<'_>) -> String {
+    let label = &caps[1];
+    let suffix = if label.ends_with("://") { "@" } else { "" };
+    format!("{label}[hidden]{suffix}")
+}
+
 pub(super) fn clean(raw: &str) -> String {
-    static SECRETS: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
-        Regex::new(
-            r#"(?i)(?:bearer\s+|(?:cookie|authorization|[\w-]*(?:password|secret|token|api[_-]?key))["']?\s*[:=]\s*)[^\n]+|/Users/[^/\s]+|/home/[^/\s]+"#,
-        )
+    static SECRETS: LazyLock<Result<Vec<Regex>, regex::Error>> = LazyLock::new(|| {
+        RULES
+            .iter()
+            .map(|(label, value)| Regex::new(&format!("(?im)({label})(?:{value})")))
+            .collect()
     });
     let mut plain = Plain::default();
-    vte::Parser::new().advance(&mut plain, raw.as_bytes());
+    vte::Parser::new().advance(&mut plain, raw.replace("\r\n", "\n").as_bytes());
     let Ok(pattern) = &*SECRETS else {
         return "[hidden]".into();
     };
     if plain.0.contains("PRIVATE KEY") || plain.0.contains("-----BEGIN") {
         return "[hidden]".into();
     }
-    let masked = pattern.replace_all(&plain.0, "[hidden]");
-    redact_label(&masked)
+    for rule in pattern {
+        if rule.is_match(&plain.0) {
+            plain.0 = rule.replace_all(&plain.0, hide_value).into_owned();
+        }
+    }
+    redact_label(&plain.0)
 }
 
 #[test]
@@ -46,10 +72,62 @@ fn masks_after_flattening_and_keeps_readable_lines() {
     );
     assert_eq!(
         clean(&raw),
-        "ok\n[hidden]\n[hidden]\n[hidden]\nhttps://example.org�"
+        "ok\n[hidden]\nBearer [hidden]\npassword=[hidden]\nhttps://example.org�"
     );
     assert_eq!(
         clean("\x1b]8;;https://example.org\x07words\x1b]8;;\x07"),
         "words"
     );
+}
+
+#[test]
+fn credentials_keep_their_labels_and_surrounding_text() {
+    for (input, expected) in [
+        (
+            "AWS_SECRET_ACCESS_KEY=sample ok",
+            "AWS_SECRET_ACCESS_KEY=[hidden] ok",
+        ),
+        ("Cookie: session=sample; other=private", "Cookie: [hidden]"),
+        ("Authorization: Basic sample", "Authorization: [hidden]"),
+        ("/Users/person/src/file", "[hidden]/src/file"),
+        ("mysql -psample", "mysql -p[hidden]"),
+        ("--password=two\\ words end", "--password=[hidden] end"),
+        (
+            "AWS_SECRET_ACCESS_KEY=sample; echo done",
+            "AWS_SECRET_ACCESS_KEY=[hidden]; echo done",
+        ),
+        ("SECRET_KEY=sample", "SECRET_KEY=[hidden]"),
+        ("PRIVATE_KEY='two words'", "PRIVATE_KEY=[hidden]"),
+        (
+            "postgres://user:pass@host/db",
+            "postgres://[hidden]@host/db",
+        ),
+        ("https://user:pass@site", "https://[hidden]@site"),
+        ("--password sample ok", "--password [hidden] ok"),
+        ("--password=sample", "--password=[hidden]"),
+        ("mysql -u root -psample db", "mysql -u root -p[hidden] db"),
+        ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhIn0.signature", "[hidden]"),
+        ("a\r\nb", "a\nb"),
+        (
+            r#"{"client_secret":"sample"}"#,
+            r#"{"client_secret":[hidden]}"#,
+        ),
+    ] {
+        assert_eq!(clean(input), expected);
+    }
+}
+
+#[test]
+fn ordinary_commands_and_identifiers_stay_readable() {
+    for text in [
+        "git log c8bc6b96acb5266350e1482ef4d0701cd1dd5e30",
+        "01941f29-7c00-7000-8000-000000000000",
+        "src/private_key.rs",
+        "https://example.org:8443/path",
+        "mkdir -p dir",
+        "ssh -p 22",
+        "A password is required.",
+    ] {
+        assert_eq!(clean(text), text);
+    }
 }

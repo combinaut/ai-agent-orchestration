@@ -1,4 +1,5 @@
 mod large;
+mod lookup;
 use super::*;
 use crate::domain::remote::{
     agents::AgentState,
@@ -37,12 +38,12 @@ fn ambiguous_and_linked_transcripts_are_unavailable() {
     fs::create_dir_all(&b).unwrap();
     fs::write(a.join("sid.jsonl"), line("first")).unwrap();
     fs::write(b.join("sid.jsonl"), line("second")).unwrap();
-    assert!(src.open().is_none());
+    assert!(src.open().is_err());
     fs::remove_file(a.join("sid.jsonl")).unwrap();
-    assert!(src.open().is_some());
+    assert!(src.open().is_ok());
     fs::rename(b.join("sid.jsonl"), dir.path().join("other")).unwrap();
     symlink(dir.path().join("other"), b.join("sid.jsonl")).unwrap();
-    assert!(src.open().is_none());
+    assert!(src.open().is_err());
 }
 
 #[test]
@@ -119,7 +120,7 @@ fn codex_checks_header_and_ignores_setup_reasoning_and_echoes() {
         .join("\n")
         + "\n";
     fs::write(&file, log.replace("sid", "other")).unwrap();
-    assert!(src.open().is_none());
+    assert!(src.open().is_err());
     fs::write(&file, log).unwrap();
     let page = src.read(None, None).unwrap().page;
     assert_eq!(

@@ -91,7 +91,7 @@ impl Hub {
         id: Id,
         r: ChatEarlier,
     ) -> Result<ChatEvent> {
-        let source = self.reserve(device, id, &r)?;
+        let (source, stamp) = self.reserve(device, id, &r)?;
         let hub = self.clone();
         let guard = Reading(
             hub.clone(),
@@ -101,7 +101,7 @@ impl Hub {
         );
         let job = self.history.run(move || {
             let _guard = guard;
-            let capture = source.read(Some(&r.before), None).ok_or(STALE)?;
+            let capture = source.read(Some(&r.before), stamp).ok_or(STALE)?;
             let mut state = hub.lock()?;
             let phone = state.phone(device, id, &r.lease)?;
             let target = phone.target.as_ref().ok_or(STALE)?;
@@ -125,7 +125,12 @@ impl Hub {
             .map_err(|_| DOWN)??
     }
 
-    fn reserve(&self, device: DeviceId, id: Id, r: &ChatEarlier) -> Result<Source> {
+    fn reserve(
+        &self,
+        device: DeviceId,
+        id: Id,
+        r: &ChatEarlier,
+    ) -> Result<(Source, Option<super::page::Stamp>)> {
         let mut state = self.lock()?;
         let phone = state.phone(device, id, &r.lease)?;
         if phone.epoch != r.epoch || phone.reading || r.before.len() > 48 {
@@ -141,7 +146,8 @@ impl Hub {
             return Err(BUSY);
         }
         state.phone(device, id, &r.lease)?.reading = true;
-        Ok(source)
+        let stamp = state.cache.get(&target.generation).and_then(|c| c.stamp);
+        Ok((source, stamp))
     }
 }
 

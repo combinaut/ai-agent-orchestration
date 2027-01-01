@@ -45,7 +45,7 @@ fn one_stream_loads_all_four_screens_and_then_sends_only_the_changed_one() {
         assert_eq!(data[2]["status"]["kind"], "Live");
 
         count.store(5, Ordering::Relaxed);
-        let next = read_until(&mut stream, "event: todo");
+        let next = read_frame(&mut stream, "todo");
         let (names, data): (Vec<_>, Vec<_>) = events(&next).into_iter().unzip();
         assert_eq!(names, ["todo"]);
         assert_eq!(data[0]["omitted"], 5);

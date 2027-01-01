@@ -2,7 +2,7 @@ use super::*;
 use crate::{domain::remote::chat::opaque, paths::Paths};
 use std::{fs, io::Write};
 
-fn seed(own: &Own, sid: &str, word: &str) -> std::path::PathBuf {
+fn seed(own: &Own, sid: &str, word: &str) {
     let home = own
         .path
         .parent()
@@ -28,7 +28,6 @@ fn seed(own: &Own, sid: &str, word: &str) -> std::path::PathBuf {
     ]}))
     .unwrap();
     own.app.chat.update(&paths, &raw, &snap);
-    file
 }
 
 fn sample() -> AgentsSnapshot {
@@ -60,6 +59,9 @@ fn only_a_live_lease_can_select_an_agent() {
         let (mut stream, lease) = open_chat(addr, &browser);
         body["lease"] = lease.into();
         seed(own, "one", "harbour");
+        let token = std::mem::replace(&mut browser.token, "invalid".into());
+        assert_eq!(status(&browser.post_to("api/chat", &body)), "410");
+        browser.token = token;
         assert_eq!(status(&browser.post_to("api/chat", &body)), "204");
         assert_eq!(status(&browser.post_to("api/chat", &body)), "409");
         check_history(&mut browser, &mut stream, &body);
@@ -84,7 +86,7 @@ fn check_handover(own: &Own, stream: &mut Client, body: &Value) {
 
 fn open_chat(addr: SocketAddr, browser: &Browser) -> (Client, String) {
     let mut stream = open_stream(addr, &browser.cookie);
-    let first = read_until(&mut stream, "event: chat-lease\ndata: ");
+    let first = read_frame(&mut stream, "chat-lease");
     assert!(first.contains("event: machine\n"));
     assert!(!first.contains("event: chat\n"));
     let lease = first
