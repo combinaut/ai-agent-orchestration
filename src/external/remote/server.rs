@@ -68,6 +68,8 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     let (webauthn, host) = webauthn(&site.origin)?;
     let devices = DeviceFile::new(folder.clone(), host);
     let log = Arc::new(Log::new(folder.clone(), MAX_PAGES));
+    log.sweep(super::clock::seconds(), true)
+        .map_err(io::Error::other)?;
     let (auth, code) = auth::Auth::new(webauthn, devices, log.clone(), options.add, clock::now())?;
     let sessions = Store::open(folder, stay, &auth.paired().unwrap_or_default());
     eprintln!("Open {}", site.origin);
@@ -122,7 +124,9 @@ async fn serve_connection(stream: TcpStream, router: Router) {
     if timeout(Duration::from_secs(10), &mut conn).await.is_ok() {
         return;
     }
-    if flag.is_marked() {
+    if flag.uploading() {
+        let _ = timeout(Duration::from_secs(1805), conn).await;
+    } else if flag.is_marked() {
         let _ = timeout(Duration::from_secs(55), conn).await;
     }
 }

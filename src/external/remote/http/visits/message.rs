@@ -1,4 +1,5 @@
 use super::{App, Session, StatusCode as Code, chat::current};
+use crate::external::remote::log::Refusal;
 use crate::{
     domain::remote::{
         DeviceId, Window,
@@ -23,6 +24,16 @@ fn admit(app: &App, device: DeviceId, send: bool) -> Result<(), Code> {
     let mut rates = app.rates.lock().map_err(|_| Code::SERVICE_UNAVAILABLE)?;
     rates.0.retain(|id, _| paired.contains(id));
     rates.check(device, send, clock::now())
+}
+
+pub(super) fn admit_upload(app: &App, device: DeviceId, upload: bool) -> Result<(), Code> {
+    let paired = app.auth.paired()?;
+    let mut rates = app
+        .media_rates
+        .lock()
+        .map_err(|_| Code::SERVICE_UNAVAILABLE)?;
+    rates.0.retain(|id, _| paired.contains(id));
+    rates.check(device, upload, clock::now())
 }
 
 impl Rates {
@@ -58,7 +69,7 @@ fn mailbox_limits_are_per_route() {
     );
 }
 
-fn refuse(code: Code) -> Response {
+pub(super) fn refuse(code: Code) -> Response {
     if code == Code::TOO_MANY_REQUESTS {
         return (code, [("retry-after", "60")]).into_response();
     }
@@ -74,16 +85,27 @@ pub(in crate::external::remote::http) async fn send(
     checked_csrf(&session, &headers).await.map_err(refuse)?;
     let (device, id) = current(&app, &session).await.map_err(refuse)?;
     admit(&app, device, true).map_err(refuse)?;
+    if body.files.len() > 4 {
+        return Err(refuse(Code::PAYLOAD_TOO_LARGE));
+    }
     if !body.valid() {
         return Err(refuse(Code::UNPROCESSABLE_ENTITY));
     }
     let copy = app.clone();
     let work = move || {
-        copy.auth.log.send(device, &body, clock::seconds(), || {
+        copy.auth.log.submit(device, &body, clock::seconds(), || {
             target(&copy, device, id, &body)
         })
     };
-    let sent = app.jobs.run(work).await.and_then(|v| v).map_err(refuse)?;
+    let sent = app
+        .jobs
+        .run(work)
+        .await
+        .map_err(refuse)?
+        .map_err(|e| match e {
+            Refusal::Status(code) => refuse(code),
+            Refusal::Missing(body) => (Code::CONFLICT, Json(body)).into_response(),
+        })?;
     current(&app, &session).await.map_err(refuse)?;
     Ok(Json(activity(&app, sent)))
 }

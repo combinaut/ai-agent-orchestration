@@ -49,6 +49,7 @@ pub(super) fn router(app: App) -> Router {
         .route("/api/activity", post(visits::api::activity))
         .route("/api/safety", get(visits::api::safety))
         .route("/api/chat", post(visits::chat::select))
+        .route("/api/chat/upload", post(visits::upload::handle))
         .route("/api/chat/send", post(visits::message::send))
         .route("/api/chat/sent", post(visits::message::sent))
         .route("/api/chat/earlier", post(visits::chat::earlier))
