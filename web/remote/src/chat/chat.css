@@ -70,7 +70,7 @@
   }
 
   .chat-top {
-    @apply flex min-h-11 items-center text-[0.89rem] text-(--kit-soft);
+    @apply flex min-h-11 items-center text-[0.89rem] wrap-anywhere text-(--kit-soft);
   }
 
   .chat-steps {
