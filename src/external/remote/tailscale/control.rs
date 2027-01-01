@@ -87,7 +87,10 @@ pub(in crate::external::remote) enum ProbeError {
 }
 
 impl Serve {
-    pub(in crate::external::remote) fn probe(host: &str) -> Result<Route, ProbeError> {
+    pub(in crate::external::remote) fn probe(
+        host: &str,
+        login: Option<&str>,
+    ) -> Result<Route, ProbeError> {
         use ProbeError::{Changed, Miss};
         let Status::Ready(id) = status().map_err(Miss)? else {
             return Err(Changed(io::Error::other(
@@ -100,6 +103,11 @@ impl Serve {
                 route::FILE
             ))));
         }
+        if login.is_some_and(|expected| expected != id.login || !id.https) {
+            return Err(Changed(io::Error::other(
+                "Tailscale login or HTTPS changed. Check Tailscale settings.",
+            )));
+        }
         let bytes = command(&["serve", "status", "--json"]).map_err(Miss)?;
         let config = super::serve_config(&bytes).map_err(Miss)?;
         route::read(&config, host).map_err(Changed)
@@ -110,7 +118,7 @@ impl Control for Serve {
     type Guard = Lease;
 
     fn status(&self, host: &str) -> io::Result<Route> {
-        Self::probe(host).map_err(|error| match error {
+        Self::probe(host, None).map_err(|error| match error {
             ProbeError::Changed(e) | ProbeError::Miss(e) => e,
         })
     }
@@ -178,22 +186,5 @@ pub(in crate::external::remote) fn sign_in() -> io::Result<()> {
     browser(url).map_err(|_| io::Error::other("Open Tailscale on this Mac to finish signing in."))
 }
 
-#[test]
-fn bundled_cli_runs_when_path_has_no_launcher() {
-    use std::os::unix::fs::PermissionsExt;
-    let home = tempfile::tempdir().unwrap();
-    let app = home.path().join("Tailscale.app/Contents/MacOS/Tailscale");
-    std::fs::create_dir_all(app.parent().unwrap()).unwrap();
-    assert_eq!(
-        locate(None, &app).unwrap_err().kind(),
-        io::ErrorKind::NotFound
-    );
-    std::fs::write(&app, "#!/bin/sh\necho \"$*\"\n").unwrap();
-    std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let mut cmd = locate(None, &app).unwrap();
-    cmd.env_clear()
-        .env("HOME", home.path())
-        .env("PATH", home.path())
-        .args(["status", "--json"]);
-    assert_eq!(capture(cmd, LIMIT).unwrap(), b"status --json\n");
-}
+#[cfg(test)]
+mod tests;

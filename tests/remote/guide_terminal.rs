@@ -29,17 +29,14 @@ pub(super) struct Guide {
 
 impl Guide {
     pub(super) fn start(home: &Home) -> Self {
+        Self::launch(home.orch(&["--port", "0"]))
+    }
+    pub(super) fn launch(command: subprocess::Exec) -> Self {
         let (mut master, slave) = terminal();
         let before = rustix::termios::tcgetattr(&slave).unwrap();
         let same = || slave.try_clone().unwrap();
-        let child = Popup(
-            home.orch(&["--port", "0"])
-                .stdin(same())
-                .stdout(same())
-                .stderr(same())
-                .start()
-                .unwrap(),
-        );
+        let command = command.stdin(same()).stdout(same()).stderr(same());
+        let child = Popup(command.start().unwrap());
         let view = Screen::ready(&mut master);
         Self {
             child,
@@ -197,4 +194,4 @@ fn hidden_retry_cannot_reopen_a_route() {
     assert_eq!(fs::read_to_string(home.state("pid")).unwrap(), pid);
 }
 #[path = "shutdown.rs"]
-mod shutdown;
+pub(super) mod shutdown;

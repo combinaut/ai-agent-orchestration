@@ -20,12 +20,16 @@ use crate::tui::remote::{Problem, Ui};
 use std::{io, path::PathBuf, sync::Arc};
 use tokio::{net::TcpListener, runtime::Runtime};
 
-mod monitor;
+pub(super) mod control;
+pub(super) mod monitor;
 mod running;
 mod setup;
 
 pub(crate) fn guide(state: PathBuf, runtime: &Runtime, port: u16) -> io::Result<()> {
-    let folder = Folder::open(state)?;
+    let folder = Folder::open(state.clone())?;
+    if super::background::enabled(&folder)? {
+        return control::attached(&folder);
+    }
     let instance = Instance::take(&folder)?.ok_or_else(|| io::Error::other(Error::Running))?;
     route::recover(&folder, &Serve)?;
     let ui = Ui::enter()?;
@@ -33,7 +37,13 @@ pub(crate) fn guide(state: PathBuf, runtime: &Runtime, port: u16) -> io::Result<
     let result = begin(ui, &folder, &instance, runtime, port);
     process::cancel_on(None);
     match result {
-        Ok(()) => Ok(()),
+        Ok(true) => {
+            drop(instance);
+            super::background::on(state, false)?;
+            println!("Sharing in the background. You can close this window.");
+            Ok(())
+        }
+        Ok(false) => Ok(()),
         Err(Error::Io(e)) if e.kind() == io::ErrorKind::Interrupted => Ok(()),
         Err(Error::Damaged(path, _)) => Err(io::Error::other(
             Problem::Damaged(&path.to_string_lossy()).text(),
@@ -51,7 +61,7 @@ fn begin(
     instance: &Instance,
     runtime: &Runtime,
     port: u16,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     let file = DeviceFile::of_any_host(folder.clone());
     let id = setup::setup(&mut ui, &file, instance)?;
     let approved = approve(&mut ui, &id)?;
@@ -60,16 +70,20 @@ fn begin(
         listener.local_addr()?.port(),
         Some((id.host.clone(), id.login)),
     )?;
+    let (app, log) = application(folder, site)?;
+    let result = run(ui, folder, runtime, listener, &app, &approved);
+    shutdown(&app, log);
+    result.map_err(Error::Io)
+}
+
+pub(super) fn application(folder: &Folder, site: Site) -> Result<(App, Arc<Log>), Error> {
     let (rp, host) = webauthn(&site.origin)?;
     let log = Arc::new(Log::new(folder.clone(), MAX_PAGES));
     let devices = DeviceFile::new(folder.clone(), host);
     let (auth, _) = Auth::new(rp, devices, log.clone(), None, clock::now())?;
     let stay = configured_stay().map_err(io::Error::other)?;
     let sessions = Store::open(folder.clone(), stay, &auth.paired().unwrap_or_default());
-    let app = App::new(site, auth, sessions);
-    let result = run(ui, folder, runtime, listener, &app, &approved);
-    shutdown(&app, log);
-    result.map_err(Error::Io)
+    Ok((App::new(site, auth, sessions), log))
 }
 
 fn listen(ui: &mut Ui, runtime: &Runtime, port: u16) -> io::Result<TcpListener> {
@@ -122,7 +136,7 @@ fn run(
     listener: TcpListener,
     app: &App,
     approved: &Route,
-) -> io::Result<()> {
+) -> io::Result<bool> {
     monitor::identity(&app.site)?;
     let port = listener.local_addr()?.port();
     let server = runtime.spawn(accept(listener, http::router(app.clone())));
@@ -144,7 +158,13 @@ fn run(
     })
 }
 
-fn active(ui: &mut Ui, folder: &Folder, app: &App, approved: &Route, port: u16) -> io::Result<()> {
+fn active(
+    ui: &mut Ui,
+    folder: &Folder,
+    app: &App,
+    approved: &Route,
+    port: u16,
+) -> io::Result<bool> {
     ui.draw(
         "Open the private route",
         "Checking the private route…",
@@ -154,7 +174,8 @@ fn active(ui: &mut Ui, folder: &Folder, app: &App, approved: &Route, port: u16) 
     let lease = route::open(folder, &Serve, host, port, approved)?;
     Serve.ready(host, port)?;
     monitor::install(ui, lease, app, port);
-    running::run(ui, app, folder)
+    super::background::remember(folder, &app.site, approved)?;
+    running::run(ui, &control::Window::Here(app), folder)
 }
 
 fn finish(close: impl FnOnce() -> io::Result<()>, stop: impl FnOnce()) -> io::Result<()> {
@@ -171,18 +192,4 @@ fn finish(close: impl FnOnce() -> io::Result<()>, stop: impl FnOnce()) -> io::Re
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn teardown_attempts_route_before_stopping_listener_even_on_error() {
-        let closed = std::cell::Cell::new(false);
-        let result = finish(
-            || {
-                closed.set(true);
-                Err(io::Error::other("off incomplete"))
-            },
-            || assert!(closed.get()),
-        );
-        assert!(result.is_err());
-    }
-}
+mod tests;

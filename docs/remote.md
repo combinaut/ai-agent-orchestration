@@ -14,12 +14,30 @@ at `/Applications/Tailscale.app/Contents/MacOS/Tailscale`.
 For Standalone, go to **Settings → CLI integration → Show me how → Install Now**.
 For the App Store version, put Tailscale in Applications and reopen it.
 
-Keep the window open. Press **a** to add another device or **q** to stop sharing. Your phone stays signed in until the session expires.
+## Keep sharing with the window closed
+
+On the **Remote is on** screen, press **k**. Once the guide confirms, you can
+close the window. The app runs under your account and starts when you log in
+on macOS or Linux. Keep the remote build in place. Setup leaves sharing off.
+
+- Run `orch remote status` to check the address, paired phones and last fault.
+  If Tailscale starts late or the computer wakes up, orch retries automatically.
+  If another service takes the address, check Tailscale Serve and free the address
+  when safe. The background job never opens a browser.
+- Run `orch remote` to reopen the window. Press **a** to add a phone and **q**
+  to close the window. Your phone stays signed in until the session expires.
+- Run `orch remote off` to stop sharing, end sessions and restore the previous
+  private route. Run `orch remote on` to enable background sharing again.
+  Use the guide first to approve replacing a private route.
+
+## Share while the window is open
+
+Leave the guide open and press **q** to stop sharing. Press **a** to add a phone.
 When adding another device, press **Tab** at the name prompt or **b** at the code to go back.
 If the private route stops, press **r** to reopen it. If another service uses the
 address, free it in Tailscale first or quit to leave that service alone.
 To come back later, run `orch remote` again. If the QR code does not fit or `NO_COLOR` is set, open the printed address. Enlarge the window if prompted.
-From another terminal, `orch remote off` ends the sessions and restores the previous private route.
+
 After a crash, run `orch remote` again. If the Mac was renamed, restore the old
 name in Tailscale and run `orch remote off` before renaming it again.
 If you need to keep the new name, inspect Tailscale Serve and the saved

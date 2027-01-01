@@ -99,6 +99,8 @@ impl Plan {
     fn clean(&self, kept: &mut Vec<String>, restoring: bool) -> Result<bool, Error> {
         let skip_services = self.skips_services();
         if !skip_services {
+            #[cfg(feature = "remote")]
+            crate::external::remote::background::uninstall(self.root.join("state/remote"))?;
             self.services(kept)?;
         }
         self.plugins(kept, restoring);

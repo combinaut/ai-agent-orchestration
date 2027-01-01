@@ -55,11 +55,7 @@ impl Ui {
     pub(crate) fn draw(&mut self, title: &str, body: &str, keys: &str) -> io::Result<()> {
         crossterm::execute!(io::stdout(), crossterm::terminal::BeginSynchronizedUpdate)?;
         let (title, body, keys) = if let Some(error) = self.route_warning.as_deref() {
-            (
-                "Cannot check the private route",
-                error,
-                "q switch off   Esc quit",
-            )
+            ("Cannot check the private route", error, "q quit   Esc quit")
         } else {
             (title, body, keys)
         };

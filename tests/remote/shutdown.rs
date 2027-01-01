@@ -68,7 +68,7 @@ fn quit_interrupts_a_stalled_route_check() {
     assert!(home.state("route.json").exists());
 }
 
-fn saved_phone(home: &Home) -> Id {
+pub(in crate::guided) fn saved_phone(home: &Home) -> Id {
     use rustix::time::{ClockId, clock_gettime};
     use serde_json::{Value, json};
     use sha2::{Digest, Sha256};
@@ -97,7 +97,7 @@ fn saved_phone(home: &Home) -> Id {
     id
 }
 
-fn signed_in(home: &Home, id: Id) -> bool {
+pub(in crate::guided) fn signed_in(home: &Home, id: Id) -> bool {
     use std::io::{Read, Write};
 
     let port = fs::read_to_string(home.state("url")).unwrap();

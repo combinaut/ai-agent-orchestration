@@ -9,24 +9,9 @@ use tempfile::TempDir;
 
 const DIRECT: &str = ".local/bin/orch";
 const BREW: &str = "brew/Cellar/orch/1.0/bin/orch";
-const CURL: &str = r#"
-for url; do
-  if [ "$previous" = -o ]; then output=$url; fi
-  previous=$url
-done
-echo "$*" >> "$HOME/calls"
-case "$url" in
-  */releases/latest) printf '%s' '{"tag_name":"v99.0.0","body":"* change one\n- change two"}';;
-  *.sha256) /usr/bin/shasum -a 256 "$HOME/download" || /usr/bin/sha256sum "$HOME/download";;
-  */orch-*) /bin/cat "$HOME/download" > "$output";;
-  *) exit 1;;
-esac"#;
-const NEW: &str = r#"
-case "$1" in
- --version) echo "orch 99.0.0";;
- setup) echo refreshed >> "$HOME/calls";;
- *) exit 1;;
-esac"#;
+#[path = "support/release_scripts.rs"]
+mod scripts;
+use scripts::{CURL, NEW};
 
 struct Kit {
     dir: TempDir,
@@ -198,3 +183,15 @@ mod contention;
 mod outlive;
 #[path = "support/update_transfer.rs"]
 mod transfer;
+
+#[test]
+fn update_check_explains_interrupted_phone_shutdown() {
+    let kit = Kit::new(DIRECT);
+    let state = kit.file(".orch/state/remote");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(state.join("update-paused.json"), "{}").unwrap();
+    let check = kit.run("check", true);
+    let output = String::from_utf8_lossy(&check.stdout);
+    assert!(output.contains("phone app is off because of an update"));
+    assert!(output.contains("orch remote on"));
+}

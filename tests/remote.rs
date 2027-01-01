@@ -184,3 +184,14 @@ fn lock_out_works_with_a_broken_log() {
     assert_eq!(done.code, Some(0), "{}", done.text);
     assert!(!home.run(&["devices"]).text.contains("Phone 1"));
 }
+
+#[test]
+fn status_and_update_leave_background_off_until_enabled() {
+    let home = Home::new();
+    let status = home.run(&["status"]);
+    assert_eq!(status.code, Some(0));
+    assert!(status.text.contains("Remote is off"));
+    assert_eq!(home.run(&["restart-background"]).code, Some(0));
+    assert_eq!(home.run(&["background"]).code, Some(0));
+    assert!(!home.state("background.json").exists());
+}

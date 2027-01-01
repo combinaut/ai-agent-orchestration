@@ -188,3 +188,6 @@ pub(crate) use registration::{host_path, register};
 pub(crate) mod chrome;
 mod paths;
 pub(crate) use paths::repo_path;
+
+#[cfg(feature = "remote")]
+pub(crate) mod remote;
