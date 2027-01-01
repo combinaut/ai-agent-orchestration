@@ -29,7 +29,7 @@ impl Pause {
 
     fn begin(state: PathBuf, pending: &'static str) -> io::Result<Option<Self>> {
         if !state.join(ENABLED).try_exists()?
-            && !state.join("unregister").try_exists()?
+            && !state.join(super::UNREGISTER).try_exists()?
             && !state.join(PAUSED_PHONE).try_exists()?
         {
             return Ok(None);
@@ -46,8 +46,7 @@ impl Pause {
             _control: lock,
         };
         if !active {
-            super::disable(&pause.folder)?;
-            pause.end()?;
+            super::super::commands::finish_off(&pause.folder)?;
             return Ok(None);
         }
         fs::rename(pause.folder.path(ENABLED), pause.folder.path(pending))?;
@@ -85,7 +84,7 @@ impl Pause {
 }
 
 pub(crate) fn uninstall(state: PathBuf) -> io::Result<()> {
-    if let Some(pause) = Pause::begin(state, "unregister")? {
+    if let Some(pause) = Pause::begin(state, super::UNREGISTER)? {
         pause.finish()?;
     }
     Ok(())

@@ -86,6 +86,10 @@ impl Pairing {
         left.as_secs() + u64::from(left.subsec_nanos() != 0)
     }
 
+    pub(crate) fn expired(&self, now: Duration) -> bool {
+        self.open.is_some() && now >= self.expires
+    }
+
     pub(crate) fn close(&mut self) {
         self.open = None;
     }

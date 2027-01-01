@@ -120,10 +120,11 @@ fn popup_exports() {
             )
         })
         .unwrap();
-    assert_eq!(
-        settings.disabled,
-        std::collections::BTreeSet::from(["update", "usage", "quota"])
-    );
+    let mut expected = std::collections::BTreeSet::from(["update", "usage", "quota"]);
+    if cfg!(feature = "remote") {
+        expected.insert("remote");
+    }
+    assert_eq!(settings.disabled, expected);
     settings.overrides(|_| Some("0".into())).unwrap();
     assert!(settings.disabled.contains("todo"));
     assert!(!settings.disabled.contains("settings"));

@@ -33,6 +33,12 @@ enum Action {
 pub(super) struct Options {
     #[command(subcommand)]
     action: Option<Action>,
+    /// Open Remote in Herdr.
+    #[arg(long,conflicts_with_all=["popup","local","port"])]
+    open_popup: bool,
+    /// Show the Remote popup.
+    #[arg(long,conflicts_with_all=["local","port"])]
+    popup: bool,
     /// Serve localhost without Tailscale.
     #[arg(long, hide = true)]
     local: bool,
@@ -46,9 +52,21 @@ pub(super) struct Options {
 
 impl Options {
     pub(super) fn run(self) -> io::Result<ExitCode> {
+        if (self.popup || self.open_popup)
+            && std::env::var_os("HERDR_SOCKET_PATH").is_none_or(|s| s.is_empty())
+        {
+            return Err(io::Error::other("Open Remote inside Herdr."));
+        }
+        if self.open_popup {
+            return Ok(super::open("remote"));
+        }
         let paths = Paths::from_env().map_err(io::Error::other)?;
         let state = paths.orch.state("remote");
         match self.action {
+            None if self.popup && super::interactive() => remote::panel(state)?,
+            None if self.popup => {
+                return Err(io::Error::other("Remote needs a terminal in Herdr."));
+            }
             None => self.serve(state)?,
             Some(Action::On) => {
                 remote::background::on(state, false)?;

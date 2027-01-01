@@ -27,7 +27,13 @@ const ERROR: &str = "tests/fixtures/settings/error.toml";
 fn saved_examples() {
     let good = run(false, &[CUSTOM]);
     assert_eq!(good.status.code(), Some(0));
-    assert_eq!(good.stdout, include_bytes!("fixtures/settings/custom.out"));
+    let expected = include_str!("fixtures/settings/custom.out");
+    #[cfg(feature = "remote")]
+    let expected = expected.replace(
+        "ORCH_HERDR_UPDATE_POPUP=",
+        "ORCH_HERDR_REMOTE_POPUP=1\nORCH_HERDR_UPDATE_POPUP=",
+    );
+    assert_eq!(good.stdout, expected.as_bytes());
     assert_eq!(good.stderr, include_bytes!("fixtures/settings/custom.err"));
     let bad = run(false, &[ERROR]);
     assert_eq!(bad.status.code(), Some(2));

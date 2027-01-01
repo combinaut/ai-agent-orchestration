@@ -28,6 +28,9 @@ pub(super) struct Guide {
 }
 
 impl Guide {
+    pub(super) fn screen(&self) -> &vt100::Screen {
+        self.view.screen()
+    }
     pub(super) fn start(home: &Home) -> Self {
         Self::launch(home.orch(&["--port", "0"]))
     }

@@ -14,6 +14,22 @@ at `/Applications/Tailscale.app/Contents/MacOS/Tailscale`.
 For Standalone, go to **Settings → CLI integration → Show me how → Install Now**.
 For the App Store version, put Tailscale in Applications and reopen it.
 
+## Open Remote in Herdr
+
+After setup with a remote build, press the Herdr prefix and **Shift+M**.
+To remove the popup and shortcut, turn off Remote in **Panels** in
+`orch settings` (`herdr.remote_popup = false`) and run `orch setup`.
+You can also run `orch remote --open-popup` inside Herdr.
+
+- Press **Space** to start sharing in the background. Follow the guide on first use.
+- Press **a**, name the phone and scan the address. If the window is too small
+  for the QR code, open the address below the heading. Type the separate code
+  on the phone. An unused code changes after five minutes. Press **b** to go back.
+- Select a phone with **↑↓**, then press **x** and **y** to lock it out.
+  Last seen uses the live session or the most recent activity in the log preview.
+- Press **r** if Remote needs a restart. **Esc** closes the popup and leaves
+  sharing on. To stop sharing and end all sessions, press **Space** and **y**.
+
 ## Keep sharing with the window closed
 
 On the **Remote is on** screen, press **k**. Once the guide confirms, you can

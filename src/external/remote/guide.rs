@@ -22,6 +22,8 @@ use tokio::{net::TcpListener, runtime::Runtime};
 
 pub(super) mod control;
 pub(super) mod monitor;
+mod panel;
+pub(crate) use panel::panel;
 mod running;
 mod setup;
 
@@ -100,7 +102,8 @@ fn listen(ui: &mut Ui, runtime: &Runtime, port: u16) -> io::Result<TcpListener> 
 fn approve(ui: &mut Ui, id: &Identity) -> io::Result<Route> {
     loop {
         let title = "Open the private route";
-        match Serve.status(&id.host) {
+        let host = id.host.clone();
+        match panel::check(ui, move || Serve.status(&host))? {
             Ok(Route::Free) => {
                 let text = concat!(
                     "? May orch open a private route?\n",

@@ -53,7 +53,10 @@ impl Layer {
                 warnings.push(message);
                 continue;
             }
-            if key == "herdr.settings_popup" {
+            if key == "herdr.settings_popup"
+                || (!cfg!(feature = "remote")
+                    && super::catalog::REMOTE.iter().any(|s| s.key == key))
+            {
                 continue;
             }
             let (env, parsed) =

@@ -1,4 +1,4 @@
-use super::catalog::{GENERAL, OPERATIONS};
+use super::catalog::{GENERAL, OPERATIONS, REMOTE};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Scope {
@@ -40,7 +40,8 @@ pub(crate) fn settings() -> impl Iterator<Item = &'static Setting> {
         .iter()
         .filter_map(|tool| tool.models.as_ref())
         .flat_map(|m| m.pair.iter().chain(m.extra));
-    GENERAL.iter().chain(models).chain(OPERATIONS)
+    let remote = REMOTE.iter().filter(|_| cfg!(feature = "remote"));
+    GENERAL.iter().chain(models).chain(OPERATIONS).chain(remote)
 }
 
 impl Setting {

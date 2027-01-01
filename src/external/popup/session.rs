@@ -87,7 +87,16 @@ const TICK: Duration = Duration::from_millis(50);
 const LIMIT: Duration = Duration::from_secs(5);
 
 pub(crate) fn occupied() -> io::Result<bool> {
-    for name in ["usage", "todo", "settings", "quota", "questions", "update"] {
+    for name in [
+        "usage",
+        "todo",
+        "settings",
+        "quota",
+        "questions",
+        "update",
+        #[cfg(feature = "remote")]
+        "remote",
+    ] {
         let path = record(name)?;
         if path.exists() && live(&path)? {
             return Ok(true);
@@ -104,7 +113,7 @@ pub(crate) fn open_with(name: &str, assignment: Option<&str>) -> io::Result<()> 
     let path = record(name)?;
     let _opening = lock(&path.with_extension("lock"))?;
     if live(&path)? {
-        if matches!(name, "usage" | "update") {
+        if matches!(name, "usage" | "update" | "remote") {
             return Ok(());
         }
         fs::remove_file(&path)?;

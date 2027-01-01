@@ -4,6 +4,14 @@ use std::{
     path::{Path, PathBuf},
 };
 mod integrations;
+const POPUPS: &[&str] = &[
+    "todo",
+    "usage",
+    "quota",
+    "update",
+    #[cfg(feature = "remote")]
+    "remote",
+];
 mod repo;
 pub(crate) use repo::{Conversion, convert};
 pub(crate) use repo::{global, global_legacy};
@@ -79,7 +87,7 @@ impl TomlSettings<'_> {
     }
     fn disabled_popups(&self) -> Result<std::collections::BTreeSet<&'static str>, Error> {
         let mut disabled = std::collections::BTreeSet::new();
-        for name in ["todo", "usage", "quota", "update"] {
+        for &name in POPUPS {
             if !self.flag("herdr", &format!("{name}_popup"), true)? {
                 disabled.insert(name);
             }

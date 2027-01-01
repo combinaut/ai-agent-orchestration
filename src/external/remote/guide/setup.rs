@@ -60,7 +60,8 @@ pub(super) fn setup(
     let mut renamed = None;
     loop {
         let saved = file.host()?;
-        let (step, id) = match check(&saved) {
+        let host = saved.clone();
+        let (step, id) = match super::panel::check(ui, move || check(&host))? {
             Ok(facts) => facts,
             Err(e) => {
                 ui.retry(&e.to_string())?;
@@ -136,7 +137,7 @@ fn keep(ui: &mut Ui, id: &Identity, renamed: &mut Option<String>) -> io::Result<
         &format!("Rename this Mac to {next}?"),
         "Yes, rename it",
     )?;
-    command(&["set", &format!("--hostname={next}")])?;
+    super::panel::check(ui, move || command(&["set", &format!("--hostname={next}")]))??;
     *renamed = Some(host.to_owned());
     Ok(false)
 }
