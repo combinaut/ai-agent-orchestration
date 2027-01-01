@@ -55,6 +55,13 @@ fn device(record: &Record) -> Option<DeviceId> {
 }
 
 impl Sessions {
+    pub(super) fn activity(&self, now: Duration) -> Vec<(DeviceId, u64)> {
+        self.rows
+            .iter()
+            .filter(|row| !row.deadline.is_over(now))
+            .filter_map(|row| Some((row.device?, row.deadline.idle(now).as_secs())))
+            .collect()
+    }
     /// A third session of a device ends its oldest one.
     pub(super) fn create(&mut self, record: &Record, now: Duration) -> bool {
         self.retain(|row| !row.deadline.is_over(now));

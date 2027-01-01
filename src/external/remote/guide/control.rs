@@ -1,11 +1,7 @@
 use super::{App, Folder, clock, http::Progress};
 use crate::domain::remote::DeviceName;
 use serde::{Deserialize, Serialize};
-use std::{
-    io::{self, Read, Write},
-    os::unix::net::UnixStream,
-    time::Duration,
-};
+use std::{cell::RefCell, io, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{UnixListener, UnixStream as Peer},
@@ -30,6 +26,8 @@ pub(super) struct View {
     pub(super) progress: Progress,
     pub(super) remaining: u64,
     pub(super) percent: Option<u32>,
+    pub(super) expired: bool,
+    pub(super) activity: Vec<(crate::domain::remote::DeviceId, u64)>,
     pub(super) code: Option<String>,
 }
 
@@ -58,23 +56,40 @@ fn answer(app: &App, request: Request) -> Result<View, String> {
         progress: app.progress(),
         remaining: app.auth.remaining(clock::now()),
         percent: app.auth.glance().map(|g| g.percent),
+        expired: app.auth.expired(clock::now()),
+        activity: app
+            .sessions
+            .sessions()
+            .map_err(|_| "Cannot read sessions.")?
+            .activity(clock::now()),
         code,
     })
 }
 
 pub(super) enum Window<'a> {
     Here(&'a App),
-    Attached(UnixStream),
+    Attached(Box<Client>),
+}
+
+pub(super) struct Client {
+    runtime: tokio::runtime::Runtime,
+    peer: RefCell<Peer>,
 }
 
 impl Window<'_> {
     pub(super) fn attach(folder: &Folder) -> io::Result<Self> {
-        let socket = UnixStream::connect(folder.path(SOCKET)).map_err(|_| {
-            io::Error::other("Cannot reach the background service. Check orch remote status.")
-        })?;
-        socket.set_read_timeout(Some(LIMIT))?;
-        socket.set_write_timeout(Some(LIMIT))?;
-        Ok(Self::Attached(socket))
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let peer = runtime
+            .block_on(async { timeout(LIMIT, Peer::connect(folder.path(SOCKET))).await? })
+            .map_err(|_| {
+                io::Error::other("Cannot reach the background service. Check orch remote status.")
+            })?;
+        Ok(Self::Attached(Box::new(Client {
+            runtime,
+            peer: RefCell::new(peer),
+        })))
     }
 
     pub(super) fn ask(&self, request: Request) -> io::Result<View> {
@@ -82,21 +97,25 @@ impl Window<'_> {
             Self::Here(app) => return answer(app, request).map_err(io::Error::other),
             Self::Attached(peer) => peer,
         };
-        let result = query(peer, &request).map_err(|_| {
-            io::Error::other("Connection closed. Press Esc, then run orch remote again.")
-        })?;
+        let mut socket = peer.peer.borrow_mut();
+        let result = peer
+            .runtime
+            .block_on(async { timeout(LIMIT, query(&mut socket, &request)).await? })
+            .map_err(|_| {
+                io::Error::other("Connection closed. Press Esc, then run orch remote again.")
+            })?;
         result.map_err(io::Error::other)
     }
 }
 
-fn query(mut peer: &UnixStream, request: &Request) -> io::Result<Result<View, String>> {
+async fn query(peer: &mut Peer, request: &Request) -> io::Result<Result<View, String>> {
     let bytes = serde_json::to_vec(request)?;
-    peer.write_all(&size(&bytes)?)?;
-    peer.write_all(&bytes)?;
+    peer.write_all(&size(&bytes)?).await?;
+    peer.write_all(&bytes).await?;
     let mut header = [0; 2];
-    peer.read_exact(&mut header)?;
+    peer.read_exact(&mut header).await?;
     let mut body = buffer(u16::from_be_bytes(header))?;
-    peer.read_exact(&mut body)?;
+    peer.read_exact(&mut body).await?;
     Ok(serde_json::from_slice(&body)?)
 }
 
@@ -149,10 +168,14 @@ async fn exchange(peer: &mut Peer, app: &App, first: u8) -> io::Result<()> {
     peer.write_all(&bytes).await
 }
 
-pub(super) fn attached(folder: &Folder) -> io::Result<()> {
+pub(super) fn claim(folder: &Folder) -> io::Result<std::fs::File> {
     let lock = folder.open_or_create("window.lock")?;
     lock.try_lock()
         .map_err(|_| io::Error::other("Another guide is open."))?;
+    Ok(lock)
+}
+pub(super) fn attached(folder: &Folder) -> io::Result<()> {
+    let _lock = claim(folder)?;
     let window = Window::attach(folder)?;
     let mut ui = super::Ui::enter()?;
     let state = folder.clone();

@@ -22,6 +22,8 @@ use tokio::{net::TcpListener, runtime::Runtime};
 
 pub(super) mod control;
 pub(super) mod monitor;
+mod panel;
+pub(crate) use panel::panel;
 mod running;
 mod setup;
 

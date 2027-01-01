@@ -128,6 +128,9 @@ impl Auth {
         self.registered.lock().is_ok_and(|saved| *saved == Some(id))
     }
 
+    pub(super) fn expired(&self, now: Duration) -> bool {
+        self.state().is_ok_and(|state| state.pairing.expired(now))
+    }
     pub(super) fn remaining(&self, now: Duration) -> u64 {
         self.state().map_or(0, |state| state.pairing.remaining(now))
     }

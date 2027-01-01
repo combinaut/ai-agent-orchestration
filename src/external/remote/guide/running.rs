@@ -11,45 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-struct Pair {
-    name: DeviceName,
-    code: String,
-    start: Instant,
-}
-
-fn issue(ui: &mut Ui, app: &Window<'_>, back: bool) -> io::Result<Option<Pair>> {
-    let mut initial = "iPhone".to_owned();
-    loop {
-        let hint = "This name appears in the Safety list.";
-        let Some(value) = ui.entry("Name of your phone", hint, &initial, back)? else {
-            return Ok(None);
-        };
-        initial = value;
-        let name = match initial.parse::<DeviceName>() {
-            Ok(name) => name,
-            Err(e) => {
-                ui.retry(&e.to_string())?;
-                continue;
-            }
-        };
-        match make(app, name) {
-            Ok(pair) => return Ok(Some(pair)),
-            Err(e) => ui.retry(&e.to_string())?,
-        }
-    }
-}
-
-fn make(app: &Window<'_>, name: DeviceName) -> io::Result<Pair> {
-    let code = app
-        .ask(Request::Issue(name.as_str().into()))?
-        .code
-        .ok_or_else(|| io::Error::other("No pairing code"))?;
-    Ok(Pair {
-        name,
-        code,
-        start: Instant::now(),
-    })
-}
+mod issue;
+pub(super) use issue::{Pair, issue, make};
 
 fn mark(done: bool) -> char {
     if done { '✔' } else { '○' }
@@ -173,7 +136,7 @@ fn action(
         }
         (Some('n'), Some(active)) if !app.ask(Request::View)?.progress.passkey() => {
             match make(app, active.name.clone()) {
-                Ok(pair) => *current = Some(pair),
+                Ok((pair, _)) => *current = Some(pair),
                 Err(e) => ui.retry(&e.to_string())?,
             }
         }

@@ -1,7 +1,7 @@
 use super::super::{Layout, Settings};
 use super::{Error, PathBuf, read, variable};
 
-const KEYS: [(&str, &str, &str, &str); 3] = [
+const KEYS: [(&str, &str, &str, &str); 4] = [
     ("todo", "to-do", "prefix+t", "to-do list"),
     (
         "settings",
@@ -10,6 +10,7 @@ const KEYS: [(&str, &str, &str, &str); 3] = [
         "orchestration settings",
     ),
     ("usage", "AI usage", "prefix+shift+u", "AI usage"),
+    ("remote", "Remote", "prefix+shift+r", "Remote"),
 ];
 
 fn patch(text: &mut String, spec: (&str, &str, &str, &str), enabled: bool) -> Result<(), Error> {
@@ -98,7 +99,12 @@ fn updated(original: &str, settings: &Settings, stop: Option<&Path>) -> Result<S
         if stop.is_some_and(|p| p.ends_with(format!("{}-plugin", spec.0))) {
             break;
         }
-        patch(&mut text, spec, !settings.disabled.contains(spec.0))?;
+        let enabled = spec.0 != "remote" || cfg!(feature = "remote");
+        patch(
+            &mut text,
+            spec,
+            enabled && !settings.disabled.contains(spec.0),
+        )?;
     }
     Ok(text)
 }

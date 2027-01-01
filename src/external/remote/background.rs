@@ -17,7 +17,7 @@ mod pause;
 pub(crate) use pause::{Pause, uninstall};
 
 const ENABLED: &str = "background.json";
-const APPROVED: &str = "approved.json";
+pub(super) const APPROVED: &str = "approved.json";
 const HEALTH: &str = "health";
 const FAULT: &str = "last-fault";
 
@@ -158,9 +158,13 @@ fn read(folder: &Folder, name: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-pub(super) fn warning(folder: &Folder) -> io::Result<Option<String>> {
+pub(super) fn problem(folder: &Folder) -> io::Result<Option<String>> {
     let health = read(folder, HEALTH)?;
-    Ok((health != "Ready").then(|| {
+    Ok((health != "Ready").then_some(health))
+}
+
+pub(super) fn warning(folder: &Folder) -> io::Result<Option<String>> {
+    Ok(problem(folder)?.map(|health| {
         format!("{health}\nThe background service will retry. Press q to close this window.")
     }))
 }

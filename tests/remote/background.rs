@@ -178,3 +178,6 @@ fn keep(home: &Home) {
     assert_eq!(guide.end(), Some(0));
     assert!(home.state("background.json").exists());
 }
+
+#[path = "background/panel.rs"]
+mod panel;

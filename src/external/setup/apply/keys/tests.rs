@@ -16,6 +16,10 @@ fn disabled_and_edited() {
     let all = updated(original, &settings, None).unwrap();
     assert_eq!(updated(&all, &settings, None).unwrap(), all);
     bindings(&all);
+    assert_eq!(
+        all.contains("combinaut.remote.open"),
+        cfg!(feature = "remote")
+    );
     let edit = all.replace("prefix+shift+s", "prefix+y");
     let fixed = updated(&edit, &settings, None).unwrap();
     assert!(!fixed.contains("prefix+y"));

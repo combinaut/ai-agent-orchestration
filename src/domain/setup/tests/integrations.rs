@@ -106,3 +106,13 @@ fn move_plugin_relinks_without_unlink() {
     assert!(actions.contains(&Action::Plugin(f.layout.repo.join("env/herdr/todo-plugin"))));
     assert!(!actions.contains(&Action::UnlinkPlugin("combinaut.todo".into())));
 }
+
+#[test]
+fn remote_popup_follows_the_build() {
+    let f = fixture();
+    let path = f.layout.repo.join("env/herdr/remote-plugin");
+    assert_eq!(
+        plan(&f).contains(&Action::Plugin(path)),
+        cfg!(feature = "remote")
+    );
+}
