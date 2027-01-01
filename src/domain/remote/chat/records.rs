@@ -1,7 +1,7 @@
 mod agy;
 mod claude;
 mod codex;
-pub(super) mod events;
+mod events;
 #[cfg(test)]
 mod tests;
 use super::{
@@ -48,11 +48,15 @@ impl Record {
     }
 
     fn message(&mut self, kind: ChatKind, text: &str) {
-        if matches!(kind, Unknown | ChatKind::Owner) && self.event(&Value::Null, text) {
+        if kind == Unknown && self.event(&Value::Null, text) {
+            return;
+        }
+        if kind == ChatKind::Owner {
+            self.push(kind, &events::pasted_words(text), &Value::Null);
             return;
         }
         let trimmed = text.trim_start();
-        if matches!(kind, Unknown | ChatKind::Owner)
+        if kind == Unknown
             && ([
                 "<environment_context>",
                 "<system-reminder>",

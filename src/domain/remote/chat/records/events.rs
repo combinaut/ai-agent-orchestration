@@ -1,7 +1,7 @@
 use super::{ChatKind::Event, Record, Value};
 use crate::domain::remote::chat::opaque;
 use regex::Regex;
-use std::sync::LazyLock;
+use std::{borrow::Cow, sync::LazyLock};
 
 #[derive(Clone, Copy)]
 enum Envelope {
@@ -10,19 +10,34 @@ enum Envelope {
 }
 
 fn envelope(text: &str) -> Option<Envelope> {
-    static TAG: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(r"(?i)<\s*/?\s*(task-notification|cross-session-message)").ok()
-    });
-    let tag = TAG.as_ref()?.captures(text)?;
-    Some(if tag[1].eq_ignore_ascii_case("task-notification") {
-        Envelope::Task
-    } else {
-        Envelope::Peer
-    })
+    let text = text.trim();
+    let (tag, rest) = text.strip_prefix('<')?.split_once('>')?;
+    let name = tag.split(char::is_whitespace).next()?;
+    let kind = match name {
+        "task-notification" => Envelope::Task,
+        "cross-session-message" => Envelope::Peer,
+        _ => return None,
+    };
+    let (_, tail) = rest.split_once(&format!("</{name}>"))?;
+    tail.is_empty().then_some(kind)
 }
 
-pub(in crate::domain::remote::chat) fn wrapped(text: &str) -> bool {
-    envelope(text).is_some()
+pub(super) fn pasted_words(text: &str) -> Cow<'_, str> {
+    static TAG: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r"(?s)<pasted_content(?:\s[^<>]*)?>(.*?)</pasted_content>").ok()
+    });
+    strip_tags(TAG.as_ref(), text)
+}
+
+fn artifact_words(text: &str) -> Cow<'_, str> {
+    static TAG: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r"(?s)<artifact-content(?:\s[^<>]*)?>(.*?)</artifact-content>").ok()
+    });
+    strip_tags(TAG.as_ref(), text)
+}
+
+fn strip_tags<'a>(tag: Option<&Regex>, text: &'a str) -> Cow<'a, str> {
+    tag.map_or(Cow::Borrowed(text), |re| re.replace_all(text, "$1"))
 }
 
 fn field<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
@@ -32,14 +47,25 @@ fn field<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     }
     let (_, inner) = rest.split_once('>')?;
     let (body, _) = inner.split_once(&format!("</{tag}>"))?;
-    Some(body.trim()).filter(|s| !s.is_empty() && !wrapped(s))
+    Some(body.trim()).filter(|s| !s.is_empty())
+}
+
+fn plain_peer(text: &str) -> &str {
+    if let Some((header, rest)) = text.split_once(":\n")
+        && header.contains("message")
+        && let Some((body, advice)) = rest.rsplit_once("\n\n")
+        && advice.contains("message")
+    {
+        return body.trim();
+    }
+    text
 }
 
 fn peer(origin: &Value, text: &str) -> (String, String) {
     let name = origin["name"]
         .as_str()
         .map(str::trim)
-        .filter(|s| !s.is_empty() && !wrapped(s));
+        .filter(|s| !s.is_empty());
     let title = name.map_or_else(
         || "Message from another session".into(),
         |s| format!("Message from {s}"),
@@ -48,7 +74,7 @@ fn peer(origin: &Value, text: &str) -> (String, String) {
         .as_str()
         .filter(|s| !s.is_empty())
         .or_else(|| field(text, "cross-session-message"))
-        .unwrap_or_default();
+        .unwrap_or_else(|| plain_peer(text));
     (title, body.into())
 }
 
@@ -83,7 +109,7 @@ impl Record {
         let mut message = title.split_whitespace().collect::<Vec<_>>().join(" ");
         if !body.is_empty() {
             message.push('\n');
-            message.push_str(&body);
+            message.push_str(&artifact_words(&body));
         }
         self.delivery = Some(opaque(&message));
         self.push(Event, &message, &Value::Null);

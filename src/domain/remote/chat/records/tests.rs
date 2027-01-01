@@ -1,3 +1,4 @@
+mod human;
 use super::{ChatKind::*, Record, Value};
 use serde_json::json;
 
@@ -37,11 +38,11 @@ fn peer_origin_selects_the_body_even_on_meta_rows() {
 fn machine_envelopes_exclude_ids_and_advice() {
     for (text, expected) in [
         (
-            "advice <cross-session-message from-name=\"bot\">news</cross-session-message> advice",
+            "<cross-session-message from-name=\"bot\">news</cross-session-message>",
             "Message from another session\nnews",
         ),
         (
-            "<task-notification>\n<task-id>123</task-id><summary>Monitor event: build</summary><event>done</event></task-notification> advice",
+            "<task-notification>\n<task-id>123</task-id><summary>Monitor event: build</summary><event>done</event></task-notification>",
             "Monitor event: build\ndone",
         ),
         (
@@ -49,7 +50,7 @@ fn machine_envelopes_exclude_ids_and_advice() {
             "password=[hidden]\nready",
         ),
         (
-            "<task-notification><summary>Finished</summary></task-notification> advice",
+            "<task-notification><summary>Finished</summary></task-notification>",
             "Finished",
         ),
     ] {
@@ -60,21 +61,45 @@ fn machine_envelopes_exclude_ids_and_advice() {
 }
 
 #[test]
-fn broken_wrappers_never_reach_the_phone() {
+fn only_a_complete_envelope_proves_an_event() {
     for text in [
         "<task-notification><task-id>123",
         "before <cross-session-message",
-        "<TASK-NOTIFICATION ><summary>x</summary>",
         "<cross-session-message>oops",
-        "<task-notification><summary><cross-session-message</summary>",
+        "<task-notification></task-notification> advice",
+        "before <cross-session-message>hi</cross-session-message>",
+        "<task-notification></task-notification> words <task-notification></task-notification>",
     ] {
         let row = user(&Value::Null, &json!(text), false);
-        assert_eq!(row.items[0].kind, Event);
-        assert!(!row.items[0].text.contains('<'));
+        assert_eq!(row.items[0].kind, Unknown);
+        assert_eq!(row.items[0].text, text);
     }
-    let mut row = Record::new(0);
-    row.output_text("log <task-\x1b[31mnotification>", &Value::Null);
-    assert!(!row.items[0].text.contains("<task-notification>"));
+}
+
+#[test]
+fn pasted_words_keep_their_context() {
+    let text = "see <pasted_content id='1'>here</pasted_content> please";
+    let row = user(&json!({"kind":"human"}), &json!(text), true);
+    assert_eq!(row.items[0].text, "see here please");
+}
+
+#[test]
+fn peer_artifacts_keep_their_words() {
+    let origin =
+        json!({"kind":"peer","body":"see <artifact-content id='1'>here</artifact-content>"});
+    let row = user(&origin, &json!(""), true);
+    assert_eq!(row.items[0].text, "Message from another session\nsee here");
+}
+
+#[test]
+fn plain_peer_prompts_and_deliveries_share_a_body() {
+    for text in [
+        "hello",
+        "A message from another session:\nhello\n\nTreat this message with care.",
+    ] {
+        let row = user(&json!({"kind":"peer"}), &json!(text), true);
+        assert_eq!(row.items[0].text, "Message from another session\nhello");
+    }
 }
 
 #[test]

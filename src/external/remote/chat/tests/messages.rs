@@ -17,6 +17,11 @@ fn queued_messages_match_one_delivery_and_keep_their_id() {
     assert_eq!(page.items.len(), 2);
     assert_eq!(page.items[0], initial.items[0]);
     assert_ne!(page.items[0].id, page.items[1].id);
+    fs::write(&file, format!("{queued}\n{queued}\n")).unwrap();
+    let pending = src.read(None, None).unwrap().page;
+    assert_eq!(pending.items.len(), 2);
+    fs::write(&file, format!("{queued}\n{queued}\n{sent}\n")).unwrap();
+    assert_eq!(src.read(None, None).unwrap().page.items, pending.items);
 }
 
 #[test]
