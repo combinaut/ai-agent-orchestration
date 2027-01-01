@@ -180,8 +180,9 @@ test.each(STATUS)("the status of %o reads %s, then %o", (item, status, steps) =>
 });
 
 test("ready pull requests stand first, under a heading of their own", () => {
-  const headings = listOf(full).findAll("h2");
-  const rows = listOf(full).findAll(".kit-row button");
+  const list = listOf(full);
+  const headings = list.findAll("h2");
+  const rows = list.findAll(".kit-row button");
 
   assert.deepEqual(
     headings.map((heading) => heading.text()),

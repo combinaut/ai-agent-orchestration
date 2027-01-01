@@ -52,6 +52,7 @@ class SafetyFeed {
 
   stop() {
     this.isOpen = false;
+    this.late.hold();
     this.abort();
   }
 

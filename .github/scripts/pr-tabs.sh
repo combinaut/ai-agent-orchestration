@@ -14,7 +14,7 @@ pnpm --dir web/remote test
 pnpm --dir web/remote build
 
 files=$(cd web/remote/dist && find . -type f | LC_ALL=C sort | tr '\n' ' ')
-[ "$files" = "./app.css ./app.js ./app.webmanifest ./h180.png ./h192.png ./h512.png ./index.html " ] || {
+[ "$files" = "./app.css ./app.js ./app.webmanifest ./h180.png ./h192.png ./h512.png ./index.html ./licenses.txt " ] || {
   printf 'Unexpected app files: %s\n' "$files" >&2
   exit 1
 }

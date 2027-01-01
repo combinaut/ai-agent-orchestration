@@ -31,3 +31,6 @@ catalog:
   "vitest": "5.0.5"
   "vue": "3.5.44"
   "vue-tsc": "3.3.13"
+
+patchedDependencies:
+  konsta@5.6.0: web/remote/patches/konsta@5.6.0.patch

@@ -49,6 +49,9 @@ pub(crate) struct TodoItem {
     pub id: String,
     pub owner: String,
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub text: Option<String>,
     pub age: Option<String>,
     pub reminder_due: bool,
     pub kind: TodoKind,

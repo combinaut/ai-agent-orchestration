@@ -46,7 +46,7 @@ macro_rules! asset {
     };
 }
 
-static FILES: LazyLock<[(&str, Asset); 6]> = LazyLock::new(|| {
+static FILES: LazyLock<[(&str, Asset); 7]> = LazyLock::new(|| {
     [
         asset!("app.js", "text/javascript; charset=utf-8"),
         asset!("app.css", "text/css; charset=utf-8"),
@@ -54,6 +54,7 @@ static FILES: LazyLock<[(&str, Asset); 6]> = LazyLock::new(|| {
         asset!("h180.png", "image/png"),
         asset!("h192.png", "image/png"),
         asset!("h512.png", "image/png"),
+        asset!("licenses.txt", "text/plain; charset=utf-8"),
     ]
 });
 

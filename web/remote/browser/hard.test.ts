@@ -1,6 +1,6 @@
 import { cutOff, drawnContrast, hiddenTabs, underInset } from "#browser/looks.ts";
 import { LOOKS, onPhone, settled, type Setting, skip } from "#browser/phone.ts";
-import { LONG_OWNER, LONG_TITLE } from "#browser/server.ts";
+import { LONG_OWNER, LONG_TEXT, LONG_TITLE } from "#browser/server.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
@@ -12,6 +12,8 @@ const MORE_SCREENS = new Set(["Machine", "Safety"]);
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).first();
 const scripted = (page: Page, name: string | RegExp) =>
   button(page, name).evaluate((part: HTMLElement) => part.click());
+
+const listOf = (tab: string) => (MORE_SCREENS.has(tab) ? ".kit-push" : ".kit-screen");
 
 async function openTab(page: Page, tab: string) {
   if (MORE_SCREENS.has(tab) && (await page.locator("nav button").count()) === 4) {
@@ -101,6 +103,36 @@ const large = (page: Page) =>
     document.documentElement.style.fontSize = "200%";
   });
 
+const READERS = [
+  { name: "upright", width: 390, height: 844, size: 100 },
+  { name: "upright at 200 %", width: 390, height: 844, size: 200 },
+  { name: "in landscape", width: 844, height: 390, size: 100 },
+  { name: "in landscape at 200 %", width: 844, height: 390, size: 200 },
+];
+
+async function readToTheEnd(page: Page, { width, height, size }: (typeof READERS)[number]) {
+  await page.setViewportSize({ width, height });
+  await page.evaluate((percent) => {
+    document.documentElement.style.fontSize = `${percent}%`;
+  }, size);
+  const card = page.locator(".todo-card");
+  await card.locator("button").tap();
+  assert.ok(!(await card.innerText()).includes(LONG_TEXT), "the list keeps the short title");
+  const text = page.locator("[role=dialog]:not([inert])").getByText(LONG_TEXT, { exact: true });
+  await text.waitFor();
+  await settled(page);
+  const isReached = await text.evaluate((part) => {
+    part.scrollIntoView({ block: "end" });
+    const words = document.createRange();
+    words.selectNodeContents(part);
+    const end = [...words.getClientRects()].findLast((line) => line.width > 1);
+
+    return end && part.contains(document.elementFromPoint(end.right - 2, end.top + end.height / 2));
+  });
+  assert.equal(isReached, true);
+  assert.deepEqual(await cutOff(page), []);
+}
+
 const PUSH_SCREENS = new Set(["Agents", "PRs"]);
 
 async function readLongDetails(page: Page) {
@@ -121,8 +153,10 @@ async function readLongDetails(page: Page) {
 
 async function findsNoCut(page: Page, tab: string) {
   await openTab(page, tab);
-  const list = MORE_SCREENS.has(tab) ? ".kit-push" : ".kit-screen";
-  await page.locator(`${list} .kit-row button`).last().click();
+  await page
+    .locator(`${listOf(tab)} .kit-row button`)
+    .last()
+    .click();
 
   if (PUSH_SCREENS.has(tab)) {
     const push = page.locator(".kit-push");
@@ -177,7 +211,6 @@ async function openWithoutMotion(page: Page) {
 async function visitWithNotch(page: Page) {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.getByText("snoozed on Mac").waitFor();
-  await page.locator(".kit-push").waitFor({ state: "detached" });
   await page.locator(".safe-areas").evaluateAll((parts) => {
     for (const part of parts) {
       if (part instanceof HTMLElement) {
@@ -191,7 +224,10 @@ async function visitWithNotch(page: Page) {
     // oxlint-disable-next-line no-await-in-loop
     await openTab(page, tab);
     // oxlint-disable-next-line no-await-in-loop
-    await page.locator(".kit-row").first().waitFor();
+    await page
+      .locator(`${listOf(tab)} .kit-row`)
+      .first()
+      .waitFor();
     // oxlint-disable-next-line no-await-in-loop
     assert.deepEqual(await underInset(page, 44), [], tab);
   }
@@ -219,6 +255,16 @@ function testTouches(look: Setting["look"], browser: () => Browser) {
   for (const { name, act } of INPUTS) {
     test(`${name} tells the Mac, a scripted scroll does not`, async () => {
       const faults = await onPhone(browser(), setting, (page) => readOn(page, act));
+      assert.deepEqual(faults, []);
+    });
+  }
+}
+
+function testReaders(look: Setting["look"], browser: () => Browser) {
+  const long = { look, width: 390, colorScheme: "light", signedIn: true, mode: "long" } as const;
+  for (const reader of READERS) {
+    test(`an open To do entry can be read to its end ${reader.name}`, async () => {
+      const faults = await onPhone(browser(), long, (page) => readToTheEnd(page, reader));
       assert.deepEqual(faults, []);
     });
   }
@@ -270,6 +316,8 @@ for (const look of ["ios", "android"] as const) {
       const long = { ...setting, mode: "long" } as const;
       assert.deepEqual(await onPhone(browser, long, readLongDetails), []);
     });
+
+    testReaders(look, () => browser);
 
     test("the longest names and 99+ fit in 320 px", async () => {
       const long = { ...setting, mode: "long", width: 320 } as const;

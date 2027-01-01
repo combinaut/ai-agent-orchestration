@@ -10,7 +10,7 @@ interface Move {
   speed?: number;
   /** Seconds of one swing. */
   response?: number;
-  /** 1 stops without a swing past the end. */
+  /** 1 is critical damping. */
   damping?: number;
 }
 

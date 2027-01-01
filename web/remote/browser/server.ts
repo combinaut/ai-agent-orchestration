@@ -10,6 +10,7 @@ import { createServer, type ServerResponse } from "node:http";
 export type DataMode = "full" | "failed" | "long" | "calm";
 
 export const LONG_TITLE = "Keep every word of this title ".repeat(6).slice(0, 160);
+export const LONG_TEXT = `${"Every word of this long text can be read. ".repeat(20)}Should it ship today?`;
 const long = (letters: number) => "w".repeat(letters);
 export const LONG_OWNER = long(48);
 
@@ -24,6 +25,7 @@ const FILES = {
   "h180.png": "image/png",
   "h192.png": "image/png",
   "h512.png": "image/png",
+  "licenses.txt": "text/plain; charset=utf-8",
 };
 
 type Files = Map<string, { bytes: Buffer; tag: string | null; type: string }>;
@@ -79,7 +81,11 @@ function longSnapshots(now: number) {
       ...fullTodo,
       captured_utc: now,
       omitted: 99,
-      questions: fullTodo.questions.map((item) => ({ ...item, title: LONG_TITLE })),
+      questions: fullTodo.questions.map((item) => ({
+        ...item,
+        title: LONG_TITLE,
+        text: LONG_TEXT,
+      })),
     },
     agents: { ...fullAgents, captured_utc: now, others: [named, ...others] },
     prs: { ...fullPrs, captured_utc: now, items: pulls },
@@ -108,8 +114,7 @@ function snapshots(now: number, mode: DataMode) {
   };
 }
 
-function stream(response: ServerResponse, mode: DataMode) {
-  const now = Math.floor(Date.now() / 1000);
+function stream(response: ServerResponse, mode: DataMode, now: number) {
   const events = snapshots(now, mode);
   response.writeHead(200, { "content-type": "text/event-stream" });
 
@@ -154,10 +159,10 @@ function file(response: ServerResponse, path: string, files: Files) {
 function route(
   url: string,
   response: ServerResponse,
-  options: { session: string; mode: DataMode; files: Files },
+  options: { session: string; mode: DataMode; files: Files; nextUtc: () => number },
 ) {
   if (url === "/api/stream") {
-    stream(response, options.mode);
+    stream(response, options.mode, options.nextUtc());
   } else if (url === "/api/session") {
     response.end(options.session);
   } else if (url === "/api/safety") {
@@ -171,15 +176,28 @@ function route(
   }
 }
 
+/** Each call gives a time at least one minute after the last one. */
+function minutesFromNow() {
+  let minutes = 0;
+
+  return () => {
+    const utc = Math.floor(Date.now() / 1000) + 60 * minutes;
+    minutes += 1;
+
+    return utc;
+  };
+}
+
 /** Serves the committed build with sample data on 127.0.0.1. */
 export async function serve(signedIn: boolean, mode: DataMode = "full") {
   const csp = await policy();
   const files = await loadFiles();
   const session = JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300 });
+  const nextUtc = minutesFromNow();
   const server = createServer((request, response) => {
     response.setHeader("content-security-policy", csp);
     response.setHeader("cache-control", "no-store");
-    route(request.url ?? "", response, { session, mode, files });
+    route(request.url ?? "", response, { session, mode, files, nextUtc });
   });
 
   server.maxConnections = 16;

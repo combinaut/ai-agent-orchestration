@@ -1,4 +1,5 @@
 use super::*;
+mod text;
 
 use crate::domain::todo::item::test_row as row;
 

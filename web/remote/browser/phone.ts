@@ -9,11 +9,18 @@ export const LOOKS = {
 export interface Setting {
   look: keyof typeof LOOKS;
   width: number;
+  height?: number;
   colorScheme: "light" | "dark";
   signedIn: boolean;
   mode?: DataMode;
   address?: string;
 }
+
+/** The app shows a list and its detail side by side. */
+export const isWide = ({ width, height = Infinity }: Pick<Setting, "width" | "height">) =>
+  width >= 700 && height >= 500;
+
+const viewportOf = ({ width, height = width < 700 ? 844 : 1180 }: Setting) => ({ width, height });
 
 /** Runs `visit` on the built app and returns every blocked load, script error and console error. */
 export async function onPhone(
@@ -21,11 +28,11 @@ export async function onPhone(
   setting: Setting,
   visit: (page: Page) => Promise<void>,
 ): Promise<string[]> {
-  const { look, width, colorScheme, signedIn, mode = "full", address = "/" } = setting;
+  const { look, colorScheme, signedIn, mode = "full", address = "/" } = setting;
   const server = await serve(signedIn, mode);
   const context = await browser.newContext({
     userAgent: LOOKS[look].userAgent,
-    viewport: { width, height: width < 700 ? 844 : 1180 },
+    viewport: viewportOf(setting),
     deviceScaleFactor: 2,
     hasTouch: true,
     colorScheme,

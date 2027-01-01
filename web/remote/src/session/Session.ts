@@ -71,7 +71,7 @@ export class Session {
     void this.check();
   }
 
-  /** The page is out of view. What it shows stays until the time left is over. */
+  /** The page is out of view. What it shows stays, and a return after the time left clears it. */
   leave() {
     this.isAway.value = true;
     this.visit += 1;
@@ -152,7 +152,6 @@ export class Session {
     }
   }
 
-  /** A report that got lost waits for the next pause to end, so one at most is under way. */
   private async report() {
     this.stopReport();
     this.reportedAt = Date.now();

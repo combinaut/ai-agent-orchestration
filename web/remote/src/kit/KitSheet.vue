@@ -5,7 +5,12 @@ import { opacityOf, placeOf, fade, spring } from "#app/kit/spring.ts";
 import { SheetDrag } from "#app/kit/SheetDrag.ts";
 import { nextTick, onScopeDispose, useId, useTemplateRef, watch } from "vue";
 
-const props = defineProps<{ opened: boolean; title: string }>();
+const props = defineProps<{
+  opened: boolean;
+  title: string;
+  /** The title is a whole text to read. */
+  reading?: boolean;
+}>();
 const emit = defineEmits<{ close: [] }>();
 const heading = useTemplateRef<HTMLElement>("heading");
 const body = useTemplateRef<HTMLElement>("body");
@@ -100,7 +105,13 @@ onScopeDispose(() => dimEdges(false));
       </button>
       <div ref="body" class="kit-sheet-body">
         <slot name="above" />
-        <h2 :id="id" ref="heading" tabindex="-1" class="kit-focus-target kit-sheet-title">
+        <h2
+          :id="id"
+          ref="heading"
+          tabindex="-1"
+          class="kit-focus-target kit-sheet-title"
+          :class="{ 'kit-sheet-reading': reading }"
+        >
           {{ title }}
         </h2>
         <slot />

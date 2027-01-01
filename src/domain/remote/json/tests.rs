@@ -2,10 +2,12 @@ use crate::domain::remote::{
     agents::{self, AgentGroup, AgentRow, AgentState, AiFamily, Role},
     machine::{self, HostMetric},
     prs::{self, PrGate, RawPr},
-    todo::{self, TodoItem, TodoKind},
+    todo,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
+
+mod todos;
 
 const HOSTILE: &str = "</script>\n🦀\"\\";
 
@@ -99,29 +101,6 @@ fn pr_byte_limit_counts_whole_rows_alongside_projection_omissions() {
     let view = decode(&snapshot, 192);
     check_rows(&view, "items", 67, &row.title);
     assert!(view["omitted"].as_u64().unwrap() > 3);
-}
-
-#[test]
-fn todo_counts_dropped_rows_across_sections() {
-    let mut snapshot = todo::empty(1);
-    let row = TodoItem {
-        id: "q".into(),
-        title: HOSTILE.repeat(220),
-        owner: "owner".into(),
-        age: None,
-        reminder_due: false,
-        kind: TodoKind::Question {
-            choices: vec![],
-            in_pane: false,
-            queued: true,
-        },
-    };
-    snapshot.questions = vec![row.clone(); 63];
-    snapshot.stuck.push(row.clone());
-    let view = decode(&snapshot, 96);
-    check_rows(&view, "questions", 64, &row.title);
-    assert_eq!(view["stuck"], json!([]));
-    assert_eq!(view["questions"][0]["kind"]["data"]["queued"], true);
 }
 
 fn architect() -> AgentRow {

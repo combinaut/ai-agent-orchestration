@@ -33,11 +33,11 @@ async function goFeed(
   }
 }
 
-/** Opens the signed-in app on the screen of the feed and sends the initial snapshot, if given. */
 /** Machine and Safety have their rows on a page over More. */
 export const listOf = (app: VueWrapper) =>
   app.find(".kit-push-open .kit-row").exists() ? ".kit-push-open" : ".kit-app";
 
+/** Opens the signed-in app on the screen of the feed and sends the initial snapshot, if given. */
 export async function openFeed<Feed extends keyof Snapshots>(
   feed: Feed,
   wide: boolean,

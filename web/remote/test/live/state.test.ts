@@ -1,4 +1,4 @@
-import { type Pause, UNREADABLE } from "#app/live/pause.ts";
+import { CONNECTING, type Pause, UNREADABLE } from "#app/live/pause.ts";
 import LiveState from "#app/live/LiveState.vue";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
 import assert from "node:assert/strict";
@@ -9,7 +9,6 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 const PAUSE: Pause = { text: "Live updates paused.", reload: false };
-const CONNECTING: Pause = { text: "Connecting…", reload: false, connecting: true };
 const open = (pause?: Pause, dataFrom?: number) => mount(LiveState, { props: { pause, dataFrom } });
 
 test("the bar says how old the rows are, then that they are live again", async () => {

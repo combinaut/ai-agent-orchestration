@@ -1,7 +1,7 @@
 import { afterEach, vi } from "vitest";
 
 export type Reply = Response | Error | "silent" | Promise<Response>;
-export interface Call {
+interface Call {
   path: string;
   csrf: string | null;
   body: unknown;

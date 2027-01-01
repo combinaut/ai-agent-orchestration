@@ -51,6 +51,9 @@ const ASKS = {
   Stuck: "is stuck",
 } as const satisfies Record<TodoKind["kind"], string>;
 
+/** The list shows the title, which can be cut. */
+export const wholeText = ({ title, text }: TodoItem) => text ?? title;
+
 export const fromText = ({ kind, owner }: TodoItem) => `${owner} ${ASKS[kind.kind]}`;
 
 /** The short facts behind the name of who asks. Only a row says here that the answer is queued. */

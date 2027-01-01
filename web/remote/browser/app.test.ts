@@ -7,12 +7,24 @@ import {
   pickedRowGap,
   rootFilled,
 } from "#browser/looks.ts";
-import { leaveAndReturn, LOOKS, onPhone, settled, type Setting, topOf } from "#browser/phone.ts";
+import {
+  isWide,
+  leaveAndReturn,
+  LOOKS,
+  onPhone,
+  settled,
+  type Setting,
+  topOf,
+} from "#browser/phone.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page, Route } from "playwright-core";
 
-const WIDTHS = [390, 820];
+const SIZES = [
+  { width: 390, height: 844 },
+  { width: 820, height: 1180 },
+  { width: 874, height: 402 },
+];
 const SCHEMES = ["light", "dark"] as const;
 
 async function checkLook(page: Page, dark: boolean, headings = true) {
@@ -30,10 +42,11 @@ async function checkLook(page: Page, dark: boolean, headings = true) {
   assert.deepEqual(await cutOff(page), []);
 }
 
-async function openRow(page: Page, { width, colorScheme }: Setting, screen: ScreenCheck) {
+async function openRow(page: Page, setting: Setting, screen: ScreenCheck) {
+  const { colorScheme } = setting;
   await page.getByRole("button", { name: screen.row }).click();
 
-  if (width >= 700) {
+  if (isWide(setting)) {
     await page.locator("section").getByText(screen.detail, { exact: true }).waitFor();
     return;
   }
@@ -55,11 +68,11 @@ async function openRow(page: Page, { width, colorScheme }: Setting, screen: Scre
   await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
 }
 
-async function checkFrameDetails(page: Page, { look, width }: Setting) {
+async function checkFrameDetails(page: Page, setting: Setting) {
   const offsets = await arrowOffsets(page);
   assert.ok(offsets.length > 0 && offsets.every((gap) => gap <= 3), `arrow gaps: ${offsets}`);
 
-  if (look === "ios") {
+  if (setting.look === "ios") {
     const [view, tabs] = [
       await page.locator("main .k-page").first().boundingBox(),
       await page.locator("nav").boundingBox(),
@@ -67,7 +80,7 @@ async function checkFrameDetails(page: Page, { look, width }: Setting) {
     assert.ok(view && tabs && view.y + view.height >= tabs.y + tabs.height - 1);
   }
 
-  if (width >= 700) {
+  if (isWide(setting)) {
     await page.getByRole("button", { name: /Keep the theme/ }).click();
     assert.ok((await pickedRowGap(page)) <= 2);
     const gap = await githubLineGap(page);
@@ -76,7 +89,7 @@ async function checkFrameDetails(page: Page, { look, width }: Setting) {
 }
 
 async function visitScreen(page: Page, setting: Setting, screen: ScreenCheck) {
-  if (screen.viaMore && setting.width < 700) {
+  if (screen.viaMore && !isWide(setting)) {
     await page.locator("nav button").last().click();
     await page.getByRole("button", { name: new RegExp(`^${screen.tab}`) }).click();
   } else if (screen.tab) {
@@ -88,7 +101,7 @@ async function visitScreen(page: Page, setting: Setting, screen: ScreenCheck) {
   await checkLook(page, setting.colorScheme === "dark");
   await openRow(page, setting, screen);
 
-  if (screen.viaMore && setting.width < 700) {
+  if (screen.viaMore && !isWide(setting)) {
     await page.locator(".kit-push button.kit-push-back").click();
     await page
       .getByText("AI usage, Mac health, watchers")
@@ -141,7 +154,7 @@ const SCREENS: ScreenCheck[] = [
 
 async function visitAllScreens(page: Page, setting: Setting) {
   await page.getByText("snoozed on Mac").waitFor();
-  assert.equal(await page.locator("nav button").count(), setting.width < 700 ? 4 : 5);
+  assert.equal(await page.locator("nav button").count(), isWide(setting) ? 5 : 4);
   assert.deepEqual(await hiddenTabs(page), []);
   await checkFrameDetails(page, setting);
 
@@ -263,7 +276,9 @@ const VISITS = [
   { name: "all five screens", signedIn: true, visit: visitAllScreens },
   { name: "sign-in", signedIn: false, visit: visitSignIn },
 ];
-const PAGES = WIDTHS.flatMap((width) => SCHEMES.map((colorScheme) => ({ width, colorScheme })));
+const PAGES = SIZES.flatMap(({ width, height }) =>
+  SCHEMES.map((colorScheme) => ({ width, height, colorScheme })),
+);
 
 function testReturns(look: Setting["look"], browser: () => Browser) {
   const setting = { look, width: 390, colorScheme: "light", signedIn: true } as const;
@@ -314,9 +329,9 @@ for (const look of ["ios", "android"] as const) {
     });
     after(() => browser.close());
 
-    for (const { width, colorScheme } of PAGES) {
+    for (const { width, height, colorScheme } of PAGES) {
       for (const { name, signedIn, visit } of VISITS) {
-        const setting = { look, width, colorScheme, signedIn };
+        const setting = { look, width, height, colorScheme, signedIn };
 
         test(`${name}, ${width} px, ${colorScheme}`, async () => {
           assert.deepEqual(await onPhone(browser, setting, (page) => visit(page, setting)), []);
@@ -332,9 +347,9 @@ for (const look of ["ios", "android"] as const) {
       assert.deepEqual(await onPhone(browser, { ...setting, mode: "calm" }, visitCalm), []);
     });
 
-    for (const width of WIDTHS) {
-      test(`text at double size, ${width} px`, async () => {
-        const setting = { look, width, colorScheme: "light", signedIn: true } as const;
+    for (const size of SIZES) {
+      test(`text at double size, ${size.width} px`, async () => {
+        const setting = { look, ...size, colorScheme: "light", signedIn: true } as const;
         assert.deepEqual(await onPhone(browser, setting, visitLargeText), []);
       });
     }
