@@ -102,10 +102,10 @@ pub(super) fn finish_off(folder: &Folder) -> io::Result<Off> {
     if let Some(_instance) = instance::Instance::take(folder)? {
         super::route::recover(folder, &super::tailscale::control::Serve)?;
     }
-    if folder.identity("log.db")?.is_some() {
-        Log::new(folder.clone(), MAX_PAGES)
-            .cancel_all()
-            .map_err(io::Error::other)?;
+    if folder.identity("log.db")?.is_some()
+        && let Err(error) = Log::new(folder.clone(), MAX_PAGES).cancel_all()
+    {
+        eprintln!("orch: could not cancel pending phone messages: {error}");
     }
     if disabled? && off == Off::Already {
         return Ok(Off::Stopped);
