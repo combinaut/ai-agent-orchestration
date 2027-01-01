@@ -35,13 +35,45 @@ const readers = new Map<string, Reader>([
 export function proseOf(text: string): Prose[] {
   const tokens = markdown.parse(text, {});
   const parts: Prose[] = [];
+  const lines = text.split(/\r\n?|\n/);
 
   if (tokens.some(({ level }) => level >= DEEPEST - 1)) {
     return [{ kind: "text", text }];
   }
 
-  for (const [at, { type }] of tokens.entries()) {
-    readers.get(type)?.(parts, tokens, at);
+  for (const [at, token] of tokens.entries()) {
+    // The parser trims the first line of a paragraph.
+    if (token.level === 1 && token.map && typeAt(tokens, at - 1) === "paragraph_open") {
+      token.content = lines
+        .slice(...token.map)
+        .join("\n")
+        .trimEnd();
+    }
+
+    readers.get(token.type)?.(parts, tokens, at);
+  }
+
+  return /(?:^|\s)\*$/.test(text) ? withStar(parts) : parts;
+}
+
+/** A star at the end may become bold text, so it is no empty entry. */
+function withStar(parts: Prose[]) {
+  const list = parts.at(-1);
+
+  if (list?.kind === "bullets" && list.lines.at(-1) === "") {
+    list.lines.pop();
+
+    if (list.lines.length === 0) {
+      parts.pop();
+    }
+
+    const before = parts.at(-1);
+
+    if (before && "lines" in before && before.lines.at(-1) === "") {
+      before.lines[before.lines.length - 1] = "*";
+    } else {
+      parts.push({ kind: "text", text: "*" });
+    }
   }
 
   return parts;

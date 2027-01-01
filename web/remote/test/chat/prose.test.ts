@@ -1,5 +1,6 @@
 import { inlineOf } from "#app/chat/inline.ts";
 import { proseOf } from "#app/chat/prose.ts";
+import { LINKS, WHOLE } from "#test/chat/links.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
@@ -59,49 +60,12 @@ test.for(["[https://a.example/b](https://a.example/b)", "**https://a.example/b**
   },
 );
 
-const ONE = "https://first.example/a";
-const TWO = "https://second.example/b";
-
-test.for([
-  ["side by side", `[one](${ONE})[two](${TWO})`],
-  ["with a word between", `[one](${ONE}) and [two](${TWO})`],
-  ["in the text of a link", `[${ONE}](${TWO})`],
-  ["as a picture in a link", `[![one](${ONE})](${TWO})`],
-  ["in parentheses", `(${ONE})(${TWO})`],
-  ["in brackets", `[${ONE}][${TWO}]`],
-  ["in angle brackets", `<${ONE}><${TWO}>`],
-  ["in angle brackets in Markdown", `[one](<${ONE}>)[two](<${TWO}>)`],
-  ["bare before Markdown", `${ONE}[two](${TWO})`],
-  ["bare before a picture", `${ONE}![two](${TWO})`],
-  ["with a bar", `|${ONE}|${TWO}|`],
-  ["with a title", `[one](${ONE} "One")[two](${TWO} "Two")`],
-  ["bare before a text of two words", `${ONE}[second site](${TWO})`],
-  ["bare before a picture of two words", `${ONE}![a photo](${TWO})`],
-  ["with a dash", `${ONE}—${TWO}`],
-] as const)("two links %s go to their own hosts", ([, text]) => {
-  assert.deepEqual(addressesIn(text), [ONE, TWO]);
+test.for(LINKS)("%j shows %j", ([text, words, addresses]) => {
+  assert.equal(wordsOf(text), words);
+  assert.deepEqual(addressesIn(text), addresses);
 });
 
-test.for([
-  ONE + TWO,
-  `${ONE},${TWO}`,
-  `${ONE}(${TWO})`,
-  `${ONE},${TWO.toUpperCase()}`,
-  `${ONE},http://second.example/b`,
-])("bare addresses without a space or bar between them are one link: %s", (text) => {
-  assert.deepEqual(inlineOf(text), [{ kind: "link", text }]);
-});
-
-test.for([
-  "https://first.example/a(b)",
-  "https://en.wikipedia.org/wiki/Java_(programming_language)",
-  "https://first.example/a?list[]=1&list[]=2",
-  "https://first.example/a[0]",
-  "https://first.example/_a_/__init__.py",
-  "https://first.example/go?to=https://second.example/b",
-  "https://first.example/web/2020/https://second.example/b",
-  "https://[2001:db8::1]/a",
-])("%s is one link, alone, in a sentence and in Markdown", (address) => {
+test.for(WHOLE)("%s is one link, alone, in a sentence and in Markdown", (address) => {
   for (const text of [address, `See ${address}.`, `(${address})`, `[one](${address}).`]) {
     assert.deepEqual(addressesIn(text), [address], text);
   }
@@ -109,32 +73,88 @@ test.for([
   assert.deepEqual(addressesIn(`[one](${address})[two](${address})`), [address, address]);
 });
 
-test.for([
-  "http://example.org",
-  "javascript:alert(1)",
-  "HTTPS:evil",
-  "https://github.com@evil.example/x",
-  "https://github.com:443@evil.example/x",
-  "[GitHub](https://github.com@evil.example/x)",
-  "[here](http://example.org)",
-  "[here](javascript:alert(1))",
-  "[here](https://exämple.org/a)",
-  "[here](https://example.org/&#x202E;gpj)",
-  "https://exämple.org/a",
-  "https://example.org/ä",
-  "https://example.org/\u202Egpj",
+const PIECES = [
+  ..."[]()!`|*<>,:.@ \n",
+  "](",
+  "![",
+  "**",
+  " ",
+  "https:",
   "https://",
-  "xhttps://example.org",
-])("%s is no link", (text) => {
-  assert.deepEqual(linksIn(text), []);
+  "https://one.example",
+  "https://two.example/b",
+  "https://three.example/c(d)",
+  "http://four.example/e",
+];
+
+/** The same numbers in each run. */
+function* numbers(seed: number) {
+  for (let state = seed; ;) {
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+    yield state / 2 ** 32;
+  }
+}
+
+test("made-up mixes lose no word and link only to what is written", () => {
+  const random = numbers(392);
+  const below = (end: number) => Math.floor((random.next().value ?? 0) * end);
+  let links = 0;
+
+  for (let run = 0; run < 20_000; run += 1) {
+    const text = Array.from({ length: 2 + below(14) }, (_, at) =>
+      below(3) === 0 ? `w${at}w` : PIECES[below(PIECES.length)],
+    ).join("");
+    const shown = wordsOf(text);
+    const lost = (text.match(/w\d+w|\w+\.example/g) ?? []).filter((word) => !shown.includes(word));
+    assert.deepEqual(lost, [], text);
+
+    for (const address of addressesIn(text)) {
+      links += 1;
+      assert.ok(text.includes(address), text);
+      const host = /^https:\/\/([a-z\d.-]+)(?=[/?#]|$|:\d)/.exec(address)?.[1];
+      assert.equal(new URL(address).hostname, host, text);
+      const behind = text.slice(text.indexOf(address) + address.length);
+      assert.ok(address.slice(8).includes("/") || !behind.startsWith("://"), text);
+    }
+  }
+
+  assert.ok(links > 1_000, `${links} links`);
 });
 
 test.for([
   ["an address that is no link", "[here](http://example.org/a)", "here (http://example.org/a)"],
   ["a file", "[src/a.rs](src/a.rs)", "src/a.rs"],
-  ["a hidden character in an address", "[a](b&#x202E;c)", "a (b\uFFFDc)"],
+  ["a hidden character in an address", "[a](b&#x202E;c)", "a (b&#x202E;c)"],
 ] as const)("%s is readable text", ([, text, words]) => {
   assert.deepEqual(inlineOf(text), [{ kind: "text", text: words }]);
+});
+
+test("the indent of the first line stays", () => {
+  const text = "    one\n    two";
+  assert.deepEqual(proseOf(text), [{ kind: "text", text }]);
+  assert.deepEqual(proseOf(`a\r\n\r\n${text}`).at(-1), { kind: "text", text });
+});
+
+test.for([
+  ["*", [{ kind: "text", text: "*" }]],
+  [
+    "a\n\n*",
+    [
+      { kind: "text", text: "a" },
+      { kind: "text", text: "*" },
+    ],
+  ],
+  ["- a\n- *", [{ kind: "bullets", lines: ["a", "*"] }]],
+  ["1. *", [{ kind: "numbers", lines: ["*"], start: 1 }]],
+  [
+    "* a\n*",
+    [
+      { kind: "bullets", lines: ["a"] },
+      { kind: "text", text: "*" },
+    ],
+  ],
+] as const)("a star at the end of %j is no empty entry", ([text, parts]) => {
+  assert.deepEqual(proseOf(text), parts);
 });
 
 test.for(["_a_ __b__ c_d", "~~a~~", "\\*a &lt; <b>", "  a  \n   b\\\nc", "[1]: b", "*a*"])(

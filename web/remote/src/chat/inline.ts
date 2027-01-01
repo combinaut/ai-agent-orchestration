@@ -6,9 +6,11 @@ export interface Inline {
 }
 
 const HIDDEN = /(?![\t\n])\p{Cc}|[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/gu;
-const SCHEME = /(?<!\w)https:/gi;
-/** What stands before such an end is a user and not the host. */
-const ENDS_USER = /[^\s/]*@/y;
+const SCHEME = /(?<!\w)https:\/\//g;
+/** A host with a dot, maybe a port, and no second `://` before the path. */
+const ADDRESS = /^https:\/\/(?![^/]*:\/\/)((?:[a-z\d-]+\.)+[a-z\d-]+)(?::\d+)?([/?#][!-~]*)?$/i;
+/** What stands behind a host alone and makes it a part of another one. */
+const GOES_ON = /^(?:%|[^\s/]*@|[^\s/<>()[\]{}"'`]*:\/\/)/;
 
 /** The forms that are off stay text, as they are written. */
 const markdown = new MarkdownIt().disable([
@@ -19,6 +21,13 @@ const markdown = new MarkdownIt().disable([
   "strikethrough",
 ]);
 markdown.normalizeLink = (address) => address;
+const { parseLinkDestination } = markdown.helpers;
+markdown.helpers.parseLinkDestination = (text, start, max) => {
+  const target = parseLinkDestination(text, start, max);
+  const written = text.slice(start, target.pos);
+
+  return { ...target, str: written.startsWith("<") ? written.slice(1, -1) : written };
+};
 // Names and addresses hold underscores, so these mark nothing.
 markdown.inline.ruler.before("emphasis", "underscore", (state, silent) => {
   if (state.src[state.pos] !== "_") {
@@ -50,65 +59,82 @@ class Line {
   private kind: "text" | "bold" = "text";
   private link?: Token;
   /** The words of the open link. */
-  private label = "";
+  private label?: Line;
+  private readonly isLabel: boolean;
   private readonly readers = new Map<string, (token: Token) => void>([
     ["text", ({ content }) => this.addWords(content)],
-    ["code_inline", ({ content }) => this.addCode(content)],
+    ["code_inline", ({ content }) => this.add("code", content)],
     ["strong_open", () => (this.kind = "bold")],
     ["strong_close", () => (this.kind = "text")],
-    ["link_open", (token) => this.open(token)],
-    ["link_close", () => this.link && this.addTarget(this.label, this.link)],
-    ["image", (token) => this.addPicture(token)],
+    ["image", (token) => this.addTarget(this.labelOf(token.children ?? []), token)],
   ]);
+
+  constructor(isLabel = false) {
+    this.isLabel = isLabel;
+  }
 
   read(tokens: Token[]) {
     for (const token of tokens) {
-      const reader = this.readers.get(token.type);
-
-      if (reader) {
-        reader(token);
+      if (token.type === "link_open") {
+        this.link = token;
+        this.label = this.labelOf([]);
+      } else if (token.type === "link_close") {
+        this.close();
       } else {
-        this.add(this.kind, token.markup);
+        (this.label ?? this).readOne(token);
       }
     }
   }
 
-  private open(token: Token) {
-    this.link = token;
-    this.label = "";
+  private readOne(token: Token) {
+    const reader = this.readers.get(token.type);
+
+    if (reader) {
+      reader(token);
+    } else {
+      this.add(this.kind, token.markup);
+    }
   }
 
-  private addCode(text: string) {
-    this.label += text;
-    this.add("code", text);
+  /** The words of a link or a picture. No address in them is a link. */
+  private labelOf(tokens: Token[]) {
+    const label = new Line(true);
+    label.kind = this.kind;
+    label.read(tokens);
+
+    return label;
   }
 
-  /** A picture is its words and its address. Nothing loads. */
-  private addPicture(token: Token) {
-    this.read(token.children ?? []);
-    this.addTarget(token.content, token);
+  private close() {
+    const { label, link } = this;
+    this.label = undefined;
+
+    if (label && link) {
+      this.addTarget(label, link);
+    }
   }
 
-  /** The whole address stands behind the words that link to it. */
-  private addTarget(label: string, token: Token) {
-    const target = visible(String(token.attrGet("href") ?? token.attrGet("src") ?? ""));
+  /** The whole address stands behind the words that link to it. Nothing loads. */
+  private addTarget({ parts }: Line, token: Token) {
+    const target = String(token.attrGet(token.type === "image" ? "src" : "href"));
     const title = token.attrGet("title");
     const behind = title ? ` "${visible(String(title))}"` : "";
-    const isHttps = isLink(target);
+    const kind = !this.isLabel && isLink(target) ? "link" : "text";
+    const isSame = parts.map(({ text }) => text).join("") === target;
+    const words = isSame && kind === "link" ? [{ kind, text: target } as const] : parts;
+    words.forEach((part) => this.add(part.kind, part.text));
 
-    if ((isHttps ? this.parts.at(-1)?.text : label) === target) {
+    if (isSame) {
       this.add("text", behind);
     } else {
       this.add("text", " (");
-      this.add(isHttps ? "link" : "text", target);
+      this.add(kind, target);
       this.add("text", `${behind})`);
     }
   }
 
   /** Bars separate the cells of a table. */
   private addWords(text: string) {
-    this.label += text;
-
     for (const [at, cell] of text.split("|").entries()) {
       this.add(this.kind, at > 0 ? "|" : "");
       this.addCell(cell);
@@ -118,7 +144,7 @@ class Line {
   private addCell(text: string) {
     let end = 0;
 
-    for (const { index } of text.matchAll(SCHEME)) {
+    for (const { index } of this.isLabel ? [] : text.matchAll(SCHEME)) {
       const address = index < end ? "" : addressAt(text, index);
 
       if (address !== "") {
@@ -145,20 +171,20 @@ class Line {
 /** The link that starts here, or nothing. */
 function addressAt(text: string, start: number) {
   const from = start + "https:".length;
-  const size = markdown.linkify.testSchemaAt(text, "https:", from);
-  const address = text.slice(start, from + size);
-  ENDS_USER.lastIndex = from + size;
+  const end = from + markdown.linkify.testSchemaAt(text, "https:", from);
+  const address = text.slice(start, end);
 
-  return size > 0 && !ENDS_USER.test(text) && isLink(address) ? address : "";
+  return isLink(address, text.slice(end)) ? address : "";
 }
 
-/** The visible text is the whole destination. */
-function isLink(text: string) {
-  if (!/^[!-~]+$/.test(text) || !URL.canParse(text)) {
-    return false;
-  }
+/** Decides for every kind of link. The visible text is the whole destination. */
+function isLink(address: string, behind = "") {
+  const [, host = "", path] = ADDRESS.exec(address) ?? [];
+  const isWhole = path !== undefined || !GOES_ON.test(behind);
 
-  const { protocol, username, password } = new URL(text);
-
-  return protocol === "https:" && username === "" && password === "";
+  return isWhole && isWritten(address) && host !== "" && hostOf(address) === host.toLowerCase();
 }
+
+/** No character of it is an escape or an entity. */
+const isWritten = (address: string) => markdown.utils.unescapeAll(address) === address;
+const hostOf = (address: string) => (URL.canParse(address) ? new URL(address).hostname : "");

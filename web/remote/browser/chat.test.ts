@@ -3,6 +3,7 @@ import { cutOff } from "#browser/looks.ts";
 import { leaveAndReturn, LOOKS, onPhone, settled, type Setting, topOf } from "#browser/phone.ts";
 import type { Mac } from "#browser/server.ts";
 import { full } from "#test/agents/sample.ts";
+import { LINKS } from "#test/chat/links.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
@@ -158,6 +159,7 @@ async function holdsForTurns(page: Page) {
 
   await readUp(page);
   const first = await firstWords(page);
+  assert.ok(first, "no words at the line");
   await page.setViewportSize(SIDEWAYS);
   await page.waitForTimeout(200);
   assert.equal(await firstWords(page), first);
@@ -322,6 +324,58 @@ async function namesTheAi(page: Page, mac: Mac) {
   assert.deepEqual(faults, []);
 }
 
+async function keepsTheAiShort(page: Page, mac: Mac) {
+  const { coordinator } = full;
+  assert.ok(coordinator);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "310%";
+  });
+  const model = `claude-${"opus-".repeat(20)}`;
+  mac.chat.tell(
+    "agents",
+    JSON.stringify({ ...full, rev: 99, coordinator: { ...coordinator, model } }),
+  );
+  const line = page.locator(".kit-push-open .chat-ai", { hasText: "opus-opus" });
+  await line.waitFor();
+  const rows = await line.evaluate(
+    (part) => part.getBoundingClientRect().height / parseFloat(getComputedStyle(part).lineHeight),
+  );
+  assert.equal(Math.round(rows), 2);
+}
+
+async function opensWhatItShows(page: Page, mac: Mac) {
+  const asked: string[] = [];
+  await page.context().route(/^https:/, (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ body: "" });
+  });
+  const items = LINKS.map(([text], at) => said(`link${at}`, text));
+  mac.chat.send({ items, generation: "links" });
+  const links = page.locator(".chat a");
+  const targets = LINKS.flatMap(([, , addresses]) => addresses);
+  await page.waitForFunction(
+    (count) => document.querySelectorAll(".chat a").length === count,
+    targets.length,
+  );
+  assert.deepEqual(
+    (await links.allTextContents()).map((text) => text.trim()),
+    targets,
+  );
+
+  for (const [at, target] of targets.entries()) {
+    /* oxlint-disable no-await-in-loop */
+    const opened = page.context().waitForEvent("page");
+    await links.nth(at).evaluate((link) => (link as HTMLAnchorElement).click());
+    const other = await opened;
+    await other.waitForURL(/^https:/);
+    await other.close();
+    assert.equal(asked.at(-1), new URL(target).href.replace(/#.*/, ""));
+    /* oxlint-enable no-await-in-loop */
+  }
+
+  assert.equal(asked.length, targets.length);
+}
+
 async function staysCalm(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const moving = await page
@@ -366,6 +420,8 @@ const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[]
   { name: "it opens at the end and follows it", visit: follows },
   { name: "a reader holds the place until Jump to now", visit: holds },
   { name: "the bar names the AI in full", visit: namesTheAi },
+  { name: "a long AI takes two lines", visit: keepsTheAiShort },
+  { name: "each link opens the address it shows", visit: opensWhatItShows },
   { name: "a run opens and closes under the finger", visit: holdsForFolds },
   { name: "an event opens under the finger and stays", visit: holdsForEvents },
   { name: "a turn keeps the end and the place", visit: holdsForTurns },

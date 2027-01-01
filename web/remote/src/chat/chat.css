@@ -195,7 +195,7 @@
         }
 
         & .chat-ai {
-          @apply wrap-anywhere whitespace-normal;
+          @apply line-clamp-2 wrap-anywhere whitespace-normal;
         }
 
         & .kit-bar-state {

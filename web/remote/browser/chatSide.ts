@@ -119,7 +119,7 @@ export class ChatSide {
     this.page = { ...this.page, ...more };
 
     if (this.chosen?.agent) {
-      this.stream?.write(`event: chat\ndata: ${JSON.stringify(this.eventOf(this.page))}\n\n`);
+      this.tell("chat", JSON.stringify(this.eventOf(this.page)));
     }
   }
 
