@@ -159,6 +159,9 @@ const prefixWidth = (name: Locator) =>
     return width;
   });
 
+const connectingIn = (page: Page, place: string) =>
+  page.locator(`${place} .kit-bar-state`).getByText("Connecting…").filter({ visible: true });
+
 /** The name stays readable, uncovered and in place while a slow check shows its word. */
 async function keepsName(page: Page, open: string, name: Locator) {
   const place = await wordsOf(name);
@@ -174,10 +177,7 @@ async function keepsName(page: Page, open: string, name: Locator) {
     await route.continue();
   });
   await leaveAndReturn(page, 0);
-  const word = page
-    .locator(`${open} .kit-bar-state`)
-    .getByText("Connecting…")
-    .filter({ visible: true });
+  const word = connectingIn(page, open);
   await word.waitFor();
   await settled(page);
   assert.deepEqual(await wordsOf(name), place);
