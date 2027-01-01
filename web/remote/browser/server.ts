@@ -171,7 +171,7 @@ function route(
   }
 }
 
-/** Each call gives a time one minute after the last one. */
+/** Each call gives a time at least one minute after the last one. */
 function minutesFromNow() {
   let minutes = 0;
 
