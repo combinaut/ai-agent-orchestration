@@ -1,4 +1,12 @@
-import { keep, type Kept, KEY, LIMITS, type Message, readKept } from "#app/chat/draft.ts";
+import {
+  keep,
+  type Kept,
+  KEY,
+  LIMITS,
+  type Message,
+  readKept,
+  storedText,
+} from "#app/chat/draft.ts";
 import type { ChatSend } from "#app/types/ChatSend.ts";
 import type { ChatSent } from "#app/types/ChatSent.ts";
 import { ref } from "vue";
@@ -44,7 +52,8 @@ export class Outbox {
   readonly notices = ref<Record<string, string>>({});
   private readonly hooks: Hooks;
   private generation = 0;
-  private isStored = true;
+  /** The storage after the last change of this tab. */
+  private stored = storedText();
   private isSending = false;
   private retries = 0;
   private retryTimer?: ReturnType<typeof setTimeout>;
@@ -314,12 +323,15 @@ export class Outbox {
   }
 
   private change(work: (kept: Kept) => void) {
-    if (this.isStored) {
+    const now = this.stored === undefined ? undefined : storedText();
+
+    // The same words in a new object would draw the whole page again.
+    if (now !== undefined && now !== this.stored) {
       this.kept.value = readKept();
     }
 
     work(this.kept.value);
-    this.isStored = keep(this.kept.value);
+    this.stored = keep(this.kept.value);
   }
 }
 

@@ -28,6 +28,15 @@ const isMessage = (message: Partial<Message> | null) =>
   [message?.id, message?.seat, message?.text].every((part) => typeof part === "string") &&
   ["sending", "sent", "read", "not_sent"].includes(message?.state ?? "");
 
+/** The storage as it is. None stands for a closed storage. */
+export function storedText(): string | null | undefined {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Reads the drafts and the messages that this phone keeps. */
 export function readKept(): Kept {
   try {
@@ -43,14 +52,15 @@ export function readKept(): Kept {
   }
 }
 
-/** A full or closed storage keeps nothing over a reload. Returns false then. */
-export function keep(kept: Kept): boolean {
+/** A full or closed storage keeps nothing over a reload. Returns what it holds now. */
+export function keep(kept: Kept): string | undefined {
   try {
-    localStorage.setItem(KEY, JSON.stringify(kept));
+    const text = JSON.stringify(kept);
+    localStorage.setItem(KEY, text);
 
-    return true;
+    return text;
   } catch {
-    return false;
+    return undefined;
   }
 }
 

@@ -3,6 +3,7 @@ import { type Address, Outbox } from "#app/chat/outbox.ts";
 import type { ChatSend } from "#app/types/ChatSend.ts";
 import type { ChatSent } from "#app/types/ChatSent.ts";
 import assert from "node:assert/strict";
+import { watch } from "vue";
 import { afterEach, beforeEach, test, vi } from "vitest";
 
 beforeEach(() => {
@@ -333,4 +334,24 @@ test("the oldest draft leaves when there are too many", () => {
 
   assert.equal(box.draftOf("a0"), "");
   assert.equal(box.draftOf("a1"), "x");
+});
+
+test("an answer without news changes nothing on the page", async () => {
+  const { box, asks } = open();
+  say(box);
+  await wait();
+  let changes = 0;
+  watch(box.kept, () => (changes += 1), { deep: true, flush: "sync" });
+  await wait(9_000);
+  assert.equal(asks.length, 3);
+  assert.equal(changes, 0);
+});
+
+test("typing leaves the messages as they are", async () => {
+  const { box } = open();
+  say(box);
+  await wait();
+  const { messages } = box.kept.value;
+  box.write("a", "Draft");
+  assert.equal(box.kept.value.messages, messages);
 });
