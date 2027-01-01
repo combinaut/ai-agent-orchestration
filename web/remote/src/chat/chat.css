@@ -414,6 +414,10 @@
       @apply min-w-0;
     }
 
+    .chat > .chat-say {
+      position: static;
+    }
+
     .chat > .kit-banner {
       @apply mx-0;
     }

@@ -6,12 +6,14 @@ import KitIcon from "#app/kit/KitIcon.vue";
 import { computed, useId } from "vue";
 
 /** The message box of one agent. */
-const { outbox, agent, name, after } = defineProps<{
+const { outbox, agent, name, after, gone } = defineProps<{
   outbox: Outbox;
   agent: string;
   name: string;
   /** The last item of the conversation. */
   after?: string;
+  /** Words can wait in the field, but nobody can get them. */
+  gone?: boolean;
 }>();
 const emit = defineEmits<{ sent: [] }>();
 
@@ -24,7 +26,7 @@ const notice = computed(() => outbox.notices.value[agent]);
 const { fit } = useKeyboard();
 
 function send() {
-  if (outbox.send(agent, after)) {
+  if (!gone && outbox.send(agent, after)) {
     emit("sent");
   }
 }
@@ -45,7 +47,7 @@ function send() {
         type="submit"
         class="chat-say-send"
         aria-label="Send"
-        :disabled="text.trim() === ''"
+        :disabled="gone || text.trim() === ''"
         @pointerdown.prevent
       >
         <kit-icon name="up" />

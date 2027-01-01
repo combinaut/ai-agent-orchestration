@@ -219,11 +219,11 @@ onBeforeUnmount(() => chat.rest());
       </button>
     </div>
     <chat-say
-      v-if="gone === undefined || outbox.draftOf(row.id) !== ''"
       :outbox="outbox"
       :agent="row.id"
       :name="row.name"
       :after="last"
+      :gone="gone !== undefined"
       @sent="goToNow"
     />
   </section>
