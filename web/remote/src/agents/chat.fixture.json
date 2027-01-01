@@ -2,6 +2,7 @@
   "lease": "demo",
   "epoch": 1,
   "agent": "a0123456789abcdef",
+  "row": "a0123456789abcdef",
   "page": {
     "generation": "demo",
     "items": [

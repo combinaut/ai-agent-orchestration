@@ -114,6 +114,7 @@ impl Hub {
             }
             Ok(ChatEvent {
                 agent,
+                row: Some(source.binding.agent),
                 epoch: r.epoch,
                 lease: r.lease,
                 page: capture.page,
