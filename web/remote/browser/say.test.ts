@@ -7,6 +7,7 @@ import type { Browser, Page } from "playwright-core";
 
 const PAGE = ".k-page:has(> .chat)";
 const PHONE = { width: 393, height: 852 };
+type Clip = { x: number; y: number; width: number; height: number };
 const SHAPES = {
   phone: PHONE,
   sideways: { width: 852, height: 393 },
@@ -71,7 +72,7 @@ const boxOf = async (page: Page, selector: string) => {
   return { ...box, bottom: box.y + box.height, right: box.x + box.width };
 };
 
-/** The browser reports a refused or cut answer as an error. */
+/** The browser reports a refused or cut answer as an error, and so the style that a screenshot adds. */
 const LOUD = new Set([
   "a busy Mac ends in Not sent, and the button sends the same id",
   "a lost reply makes no second message",
@@ -84,6 +85,8 @@ const LOUD = new Set([
   "two open tabs that send one draft make one message",
   "a Mac that takes no messages gives the words back and ends no agent",
   "a full storage says so, and the draft stays over the lock screen",
+  "no chat text shines through the box, the jump button or the gap above the tabs",
+  "the jump button stands just above the tabs when the box does not float",
 ]);
 
 /** The Mac puts another session into the seat of the open agent. */
@@ -238,7 +241,8 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await field(page).fill("Half a tho");
     await other.reload();
     await openChat(other);
-    assert.equal(await field(other).inputValue(), "Half a tho");
+    // The browser brings the words of one tab to the other with a delay.
+    await other.waitForFunction(() => document.querySelector("textarea")?.value === "Half a tho");
 
     for (const text of ["Hello", "Again"]) {
       // oxlint-disable-next-line no-await-in-loop
@@ -366,11 +370,32 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await assertGap(page, ".chat-say-box");
   },
 
+  "no chat text shines through the box, the jump button or the gap above the tabs": async (
+    page,
+  ) => {
+    await scrollBack(page);
+    const box = await boxOf(page, ".chat-say-box");
+    const tabs = await boxOf(page, ".kit-tabs");
+    const { x, y, width, height } = box;
+    await assertSolid(page, { x: x + 28, y: y + 2, width: width - 56, height: height - 4 });
+    await assertSolid(page, {
+      x: 0,
+      y: box.bottom,
+      width: PHONE.width,
+      height: tabs.y - box.bottom,
+    });
+    await assertSolid(page, await middleOfJump(page));
+  },
+
   "the jump button stands just above the tabs when the box does not float": async (page) => {
     await page.evaluate(() => (document.documentElement.style.fontSize = "310%"));
     await settled(page);
     await scrollBack(page);
     await assertGap(page, ".kit-tabs");
+    const arrow = await boxOf(page, ".chat-jump svg");
+    const key = await boxOf(page, ".chat-jump button");
+    assert.ok(arrow.x > key.x && arrow.right < key.right && arrow.bottom < key.bottom, "arrow");
+    await assertSolid(page, await middleOfJump(page));
   },
 
   "very big text leaves field and Send in reach": async (page) => {
@@ -389,6 +414,37 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
 async function scrollBack(page: Page) {
   await page.locator(PAGE).evaluate((box) => box.scrollTo(0, 120));
   await jump(page).waitFor();
+}
+
+/** The square inside the round button. */
+async function middleOfJump(page: Page) {
+  const key = await jump(page).boundingBox();
+  assert.ok(key, "jump");
+  const edge = key.width * 0.2;
+
+  return {
+    x: key.x + edge,
+    y: key.y + edge,
+    width: key.width - 2 * edge,
+    height: key.height - 2 * edge,
+  };
+}
+
+/** A part of the screen looks the same with and without the chat text behind it. */
+async function assertSolid(page: Page, clip: Clip) {
+  const texts = page.locator(".chat > :not(.chat-foot)");
+  const show = (visibility: string) =>
+    texts.evaluateAll((all, value) => {
+      for (const one of all as HTMLElement[]) {
+        one.style.visibility = value;
+      }
+    }, visibility);
+  const look = () => page.screenshot({ clip });
+  const withText = await look();
+  await show("hidden");
+  const without = await look();
+  await show("");
+  assert.ok(withText.equals(without), `text shines through at ${clip.y}`);
 }
 
 /** The gap between the jump button and the part below it. */

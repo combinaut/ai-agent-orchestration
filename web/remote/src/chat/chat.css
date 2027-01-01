@@ -244,6 +244,15 @@
     @apply sticky bottom-0 z-10 mt-auto;
     --gap: 10px;
     padding-top: var(--gap);
+
+    /* The chat fades out behind the box and stays out of sight down to the end of the page. */
+    &::before {
+      @apply pointer-events-none absolute inset-x-0 -z-10;
+      content: "";
+      top: 0;
+      bottom: calc(var(--foot, 0rem) * -1 - 0.4rem);
+      background: linear-gradient(transparent, var(--kit-ground) 2rem);
+    }
   }
 
   .chat-say-notice:not(:empty) {
@@ -254,10 +263,13 @@
   /* One row with room for a button before the field and one before Send. */
   .chat-say-box {
     @apply flex items-end gap-1.5 rounded-[1.75rem] p-1.5;
+  }
 
-    .k-material & {
-      background: var(--kit-card);
-    }
+  /* Words behind them never show through. */
+  .chat-say-box.kit-glass,
+  .chat-jump .kit-glass {
+    background: var(--kit-card);
+    backdrop-filter: none;
   }
 
   .chat-say-field {
@@ -301,7 +313,6 @@
     }
 
     .k-material & button {
-      background: var(--kit-card);
       box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
     }
   }
@@ -417,6 +428,10 @@
 
     .chat-foot {
       @apply contents;
+
+      &::before {
+        content: none;
+      }
     }
 
     .chat-say {
@@ -440,6 +455,10 @@
         /* The page has a padding of 0.5rem here. */
         bottom: calc(var(--gap) - 0.5rem);
         margin-left: calc(50% - 22px);
+      }
+
+      & svg {
+        @apply size-[24px]!;
       }
 
       & .chat-old {
