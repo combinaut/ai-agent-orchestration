@@ -159,3 +159,33 @@ fn bindings(all: &str) {
     assert!(!all.contains("combinaut.update"));
     assert!(!all.replace("\r\n", "").contains('\n'));
 }
+
+#[test]
+fn popup_keys_leave_herdr_defaults_free() {
+    // Herdr v0.9.5, src/config/model.rs, KeysConfig::default.
+    let defaults = "? s shift+n shift+g shift+w shift+d w g q shift+r o c shift+t p n \
+        1 2 3 4 5 6 7 8 9 shift+x shift+p e [ h j k l shift+h shift+j shift+k shift+l \
+        tab shift+tab v minus x z r b";
+    let mut taken = defaults
+        .split_whitespace()
+        .collect::<std::collections::BTreeSet<_>>();
+    for (id, _, key, _) in KEYS {
+        assert!(
+            taken.insert(key.strip_prefix("prefix+").unwrap()),
+            "{id}: {key}"
+        );
+    }
+}
+
+#[cfg(feature = "remote")]
+#[test]
+fn remote_popup_setting_and_override() {
+    let mut settings = Settings::parse("file".into(), "herdr.remote_popup=false").unwrap();
+    let all = updated("", &Settings::default(), None).unwrap();
+    let off = updated(&all, &settings, None).unwrap();
+    assert!(!off.contains("combinaut.remote.open"));
+    settings
+        .overrides(|k| (k == "ORCH_HERDR_REMOTE_POPUP").then(|| "1".into()))
+        .unwrap();
+    assert_eq!(updated(&off, &settings, None).unwrap(), all);
+}

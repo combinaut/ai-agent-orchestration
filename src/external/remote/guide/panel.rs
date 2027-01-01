@@ -24,14 +24,18 @@ const TICK: Duration = Duration::from_secs(1);
 
 pub(crate) fn panel(state: PathBuf) -> io::Result<()> {
     let folder = Folder::open(state)?;
-    let _lock = super::control::claim(&folder)?;
     let _session = Session::register("remote")?;
     let mut ui = Ui::enter()?;
-    let mut panel = Panel {
+    ui.popup = true;
+    let _lock = match super::control::claim(&folder) {
+        Ok(lock) => lock,
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => return busy(&mut ui),
+        Err(e) => return Err(e),
+    };
+    let panel = Panel {
         folder,
         window: None,
         current: None,
-        selected: 0,
         notice: String::new(),
     };
     match panel.drive(&mut ui) {
@@ -44,19 +48,10 @@ struct Panel {
     folder: Folder,
     window: Option<Window<'static>>,
     current: Option<Pair>,
-    selected: usize,
     notice: String,
 }
 
 impl Panel {
-    fn drive(&mut self, ui: &mut Ui) -> io::Result<()> {
-        loop {
-            let page = self.poll()?;
-            let next = Instant::now() + TICK;
-            self.input(ui, &page, next)?;
-        }
-    }
-
     fn poll(&mut self) -> io::Result<Page> {
         let active = background::enabled(&self.folder)?;
         let running = instance::running(&self.folder)?;
@@ -102,18 +97,29 @@ impl Panel {
         if view.progress.signed() {
             self.current = None;
         }
-        if let (Some(pair), Some(window)) = (&mut self.current, &self.window) {
-            let mut seconds = view.remaining;
-            if view.expired {
-                (*pair, seconds) = running::make(window, pair.name.clone())?;
+        let (Some(pair), Some(window)) = (&mut self.current, &self.window) else {
+            return self.list(view);
+        };
+        let mut seconds = view.remaining;
+        if view.expired {
+            match running::make(window, pair.name.clone()) {
+                Ok(next) => (*pair, seconds) = next,
+                Err(error) => {
+                    self.current = None;
+                    self.notice = format!("Could not renew the code. {error}");
+                    return self.list(view);
+                }
             }
-            return Ok(Page::adding(
-                &view.origin,
-                &pair.code,
-                seconds,
-                view.progress.passkey(),
-            ));
         }
+        Ok(Page::adding(
+            &view.origin,
+            &pair.code,
+            seconds,
+            view.progress.passkey(),
+        ))
+    }
+
+    fn list(&self, view: &View) -> io::Result<Page> {
         let mut page = phones::live(&self.folder, view)?;
         if !self.notice.is_empty() {
             page.note.push('\n');
@@ -122,3 +128,26 @@ impl Panel {
         Ok(page)
     }
 }
+
+#[cfg(test)]
+mod tests;
+
+fn busy(ui: &mut Ui) -> io::Result<()> {
+    loop {
+        ui.message(
+            "Remote",
+            "Close the other Remote window first.",
+            "any key close",
+        )?;
+        match ui.key() {
+            Ok(None) => (),
+            Ok(Some(_)) => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(()),
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+mod work;
+pub(super) use work::check;
+use work::work;

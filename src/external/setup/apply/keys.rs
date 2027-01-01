@@ -10,7 +10,7 @@ const KEYS: [(&str, &str, &str, &str); 4] = [
         "orchestration settings",
     ),
     ("usage", "AI usage", "prefix+shift+u", "AI usage"),
-    ("remote", "Remote", "prefix+shift+r", "Remote"),
+    ("remote", "Remote", "prefix+shift+m", "Remote"),
 ];
 
 fn patch(text: &mut String, spec: (&str, &str, &str, &str), enabled: bool) -> Result<(), Error> {

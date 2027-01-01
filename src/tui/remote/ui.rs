@@ -18,6 +18,7 @@ use std::{
 type Monitor = Box<dyn FnMut(&mut Ui) -> io::Result<()>>;
 
 pub(crate) struct Ui {
+    pub(crate) popup: bool,
     pub(crate) monitor: Option<Monitor>,
     pub(crate) route_warning: Option<String>,
     pub(super) blocked: bool,
@@ -35,6 +36,7 @@ impl Ui {
         let stop = window::signals()?;
         let (screen, terminal) = window::Screen::enter()?;
         Ok(Self {
+            popup: false,
             monitor: None,
             route_warning: None,
             blocked: true,

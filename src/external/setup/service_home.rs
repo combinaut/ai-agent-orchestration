@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Clone)]
 pub(crate) struct Fixture {
     pub(crate) home: PathBuf,
     pub(crate) executable: PathBuf,
@@ -56,4 +57,14 @@ fn installed_executable() -> io::Result<PathBuf> {
 
 pub(crate) fn inject(fixture: Fixture) {
     assert!(FIXTURE.with(|slot| slot.set(fixture).is_ok()));
+}
+
+#[cfg(feature = "remote")]
+pub(crate) fn inherit() -> impl FnOnce() {
+    let fixture = FIXTURE.with(|slot| slot.get().cloned());
+    move || {
+        if let Some(fixture) = fixture {
+            inject(fixture);
+        }
+    }
 }

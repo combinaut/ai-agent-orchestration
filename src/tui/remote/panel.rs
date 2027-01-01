@@ -116,7 +116,9 @@ fn message(f: &mut Frame<'_>, title: &str, body: &str, keys: &str) -> bool {
         || Line::from(keys).width() > usize::from(area.width)
     {
         f.render_widget(ratatui::widgets::Clear, f.area());
-        f.render_widget("Make the window bigger.", f.area());
+        let first = body.lines().next().unwrap_or_default();
+        let compact = format!("{title}\n{first}\nMake the window bigger.");
+        f.render_widget(Paragraph::new(compact).wrap(Wrap { trim: false }), f.area());
         return false;
     }
     f.render_widget(content, area);
@@ -156,7 +158,15 @@ impl Ui {
     }
 
     pub(crate) fn show(&mut self, page: &Page, selected: usize) -> io::Result<()> {
-        self.paint(|f| page.draw(f, selected))
+        let monochrome = page.pairing.is_some() && self.qr_size()? == (0, 0);
+        if monochrome {
+            crossterm::style::force_color_output(true);
+        }
+        let result = self.paint(|f| page.draw(f, selected));
+        if monochrome {
+            crossterm::style::force_color_output(false);
+        }
+        result
     }
 
     pub(crate) fn message(&mut self, title: &str, body: &str, keys: &str) -> io::Result<()> {

@@ -2,7 +2,7 @@ use super::{DeviceName, Instant, Request, Ui, Window, io};
 pub(in crate::external::remote::guide) struct Pair {
     pub(in crate::external::remote::guide) name: DeviceName,
     pub(in crate::external::remote::guide) code: String,
-    pub(super) start: Instant,
+    pub(in crate::external::remote::guide) start: Instant,
 }
 
 pub(in crate::external::remote::guide) fn issue(
@@ -12,18 +12,10 @@ pub(in crate::external::remote::guide) fn issue(
 ) -> io::Result<Option<Pair>> {
     let mut initial = "iPhone".to_owned();
     loop {
-        let hint = "This name appears in the Safety list.";
-        let Some(value) = ui.entry("Name of your phone", hint, &initial, back)? else {
+        let Some(name) = name(ui, &initial, back)? else {
             return Ok(None);
         };
-        initial = value;
-        let name = match initial.parse::<DeviceName>() {
-            Ok(name) => name,
-            Err(e) => {
-                ui.retry(&e.to_string())?;
-                continue;
-            }
-        };
+        name.as_str().clone_into(&mut initial);
         match make(app, name) {
             Ok((pair, _)) => return Ok(Some(pair)),
             Err(e) => ui.retry(&e.to_string())?,
@@ -47,4 +39,23 @@ pub(in crate::external::remote::guide) fn make(
         },
         view.remaining,
     ))
+}
+
+pub(in crate::external::remote::guide) fn name(
+    ui: &mut Ui,
+    initial: &str,
+    back: bool,
+) -> io::Result<Option<DeviceName>> {
+    let mut initial = initial.to_owned();
+    loop {
+        let hint = "This name appears in the Safety list.";
+        let Some(value) = ui.entry("Name of your phone", hint, &initial, back)? else {
+            return Ok(None);
+        };
+        initial = value;
+        match initial.parse::<DeviceName>() {
+            Ok(name) => return Ok(Some(name)),
+            Err(e) => ui.retry(&e.to_string())?,
+        }
+    }
 }

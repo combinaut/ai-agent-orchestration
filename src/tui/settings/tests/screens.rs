@@ -81,6 +81,11 @@ fn page_screens() {
     ];
     for (page, name) in PAGES.map(|(page, _)| page).into_iter().zip(names) {
         app.visit(page);
+        let name = if cfg!(feature = "remote") && page == Page::Panels {
+            "Panels_remote"
+        } else {
+            name
+        };
         insta::assert_snapshot!(name, picture(&mut app, 94, 28));
     }
 }

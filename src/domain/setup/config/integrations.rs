@@ -25,7 +25,7 @@ impl Settings {
                 .filter(|h| value.is_empty() || value.split(',').any(|p| p == h.provider()))
                 .collect();
         }
-        for name in ["todo", "usage", "update", "quota"] {
+        for &name in super::POPUPS {
             let key = format!("ORCH_HERDR_{}_POPUP", name.to_ascii_uppercase());
             match read(&key).as_deref() {
                 Some("0") => {

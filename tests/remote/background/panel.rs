@@ -31,6 +31,11 @@ fn switch_and_restart() {
     panel.wait("sign in again");
     assert!(fs::metadata(calls).unwrap().len() > first);
     assert!(home.state("background.json").exists());
+    panel.key(b'n');
+    panel.wait("r restart");
+    assert!(home.state("background.json").exists());
+    panel.key(b' ');
+    panel.wait("sign in again");
     panel.key(b'y');
     panel.wait("Remote is off");
     assert!(!home.state("background.json").exists());
@@ -46,17 +51,22 @@ fn pair_and_remove() {
     keep(&home);
     let _job = Popup(home.orch(&["background"]).start().unwrap());
     wait(&home, "Remote is on");
-    let mut panel = Guide::launch(fixture(&home).arg("--popup"));
+    let mut panel = Guide::launch(fixture(&home).arg("--popup").env("NO_COLOR", "1"));
     panel.wait("signed in");
     panel.key(b'a');
     panel.wait("Tab back");
     panel.key(b'\r');
     panel.wait("https://mac.demo.ts.net/pair");
+    camera(panel.screen());
     panel.key(b'b');
     panel.wait("x lock out");
     panel.key(b'x');
     panel.wait("Lock out Phone 1?");
+    panel.key(b'n');
+    panel.wait("x lock out");
     assert!(signed_in(&home, cookie));
+    panel.key(b'x');
+    panel.wait("Lock out Phone 1?");
     panel.key(b'y');
     panel.wait("No phones");
     assert!(!signed_in(&home, cookie));
@@ -131,4 +141,40 @@ fn herdr_opens_one_window() {
     assert!(!home.state("token").exists());
     panel.key(b'q');
     assert_eq!(panel.end(), Some(0));
+}
+
+fn camera(screen: &vt100::Screen) {
+    for paper in [0, 255] {
+        let image = raster(screen, paper);
+        let mut scanner = quircs::Quirc::default();
+        let mut found = scanner
+            .identify(440, 224, &image)
+            .flatten()
+            .filter_map(|c| c.decode().ok());
+        assert!(found.any(|qr| qr.payload == b"https://mac.demo.ts.net/pair"));
+    }
+}
+
+#[path = "input.rs"]
+mod input;
+
+fn raster(screen: &vt100::Screen, paper: u8) -> Vec<u8> {
+    let mut image = Vec::new();
+
+    for i in 0..28_u16 * 8 * 110 {
+        let (x, y) = (i % 110, i / 110);
+        let cell = screen.cell(y / 8, x).unwrap();
+        let ink = matches!(
+            (cell.contents(), y % 8),
+            ("█", _) | ("▀", 0..4) | ("▄", 4..)
+        );
+        let color = if ink { cell.fgcolor() } else { cell.bgcolor() };
+        let value = match color {
+            vt100::Color::Rgb(r, _, _) => r,
+            _ if ink => 255 - paper,
+            _ => paper,
+        };
+        image.extend([value; 4]);
+    }
+    image
 }

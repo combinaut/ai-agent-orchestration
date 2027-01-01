@@ -66,3 +66,23 @@ fn pixel(c: &Cell, y: usize) -> u8 {
         _ => 255,
     }
 }
+
+#[test]
+fn compact_panel_keeps_state_and_address() {
+    let mut term = Terminal::new(TestBackend::new(50, 14)).unwrap();
+    let page = Page {
+        mode: Mode::Ready,
+        address: URL.into(),
+        phones: vec![Phone {
+            name: "Phone".parse().unwrap(),
+            detail: "signed in".into(),
+        }],
+        ..Page::default()
+    };
+    term.draw(|f| {
+        page.draw(f, 0);
+    })
+    .unwrap();
+    let screen = text(term.backend().buffer());
+    assert!(screen.contains("Remote is on") && screen.contains(URL));
+}

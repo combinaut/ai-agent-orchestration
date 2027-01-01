@@ -93,6 +93,9 @@ pub(crate) struct Screen(vt100::Parser);
 
 #[allow(dead_code)]
 impl Screen {
+    pub(crate) fn screen(&self) -> &vt100::Screen {
+        self.0.screen()
+    }
     #[track_caller]
     pub(crate) fn ready(master: &mut File) -> Self {
         let mut parser = vt100::Parser::new(ROWS, COLS, 0);

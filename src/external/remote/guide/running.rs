@@ -12,7 +12,7 @@ use std::{
 };
 
 mod issue;
-pub(super) use issue::{Pair, issue, make};
+pub(super) use issue::{Pair, issue, make, name};
 
 fn mark(done: bool) -> char {
     if done { '✔' } else { '○' }

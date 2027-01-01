@@ -16,7 +16,9 @@ For the App Store version, put Tailscale in Applications and reopen it.
 
 ## Open Remote in Herdr
 
-After setup with a remote build, press the Herdr prefix and **Shift+R**.
+After setup with a remote build, press the Herdr prefix and **Shift+M**.
+To remove the popup and shortcut, turn off Remote in **Panels** in
+`orch settings` (`herdr.remote_popup = false`) and run `orch setup`.
 You can also run `orch remote --open-popup` inside Herdr.
 
 - Press **Space** to start sharing in the background. Follow the guide on first use.

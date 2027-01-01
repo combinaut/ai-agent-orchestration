@@ -9,6 +9,12 @@ const PANELS: &[(&str, &str, &str)] = &[
     ("AI usage", "herdr.usage_popup", "popup (prefix+shift+u)"),
     ("AI usage", "herdr.usage_auto_refresh", "auto refresh"),
     ("AI usage", "herdr.quota_popup", "quota warning"),
+    #[cfg(feature = "remote")]
+    (
+        "Other popups",
+        "herdr.remote_popup",
+        "Remote (prefix+shift+m)",
+    ),
     ("Other popups", "herdr.update_popup", "new version"),
 ];
 const MODELS: &[(&str, &str, &str)] = &[

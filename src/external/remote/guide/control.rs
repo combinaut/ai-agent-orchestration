@@ -167,11 +167,14 @@ async fn exchange(peer: &mut Peer, app: &App, first: u8) -> io::Result<()> {
     peer.write_all(&size(&bytes)?).await?;
     peer.write_all(&bytes).await
 }
-
 pub(super) fn claim(folder: &Folder) -> io::Result<std::fs::File> {
     let lock = folder.open_or_create("window.lock")?;
-    lock.try_lock()
-        .map_err(|_| io::Error::other("Another guide is open."))?;
+    lock.try_lock().map_err(|error| match error {
+        std::fs::TryLockError::WouldBlock => {
+            io::Error::new(io::ErrorKind::WouldBlock, "Another guide is open.")
+        }
+        std::fs::TryLockError::Error(error) => error,
+    })?;
     Ok(lock)
 }
 pub(super) fn attached(folder: &Folder) -> io::Result<()> {

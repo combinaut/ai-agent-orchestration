@@ -30,6 +30,7 @@ descriptions! {
         "Warns when a weekly or 5-hour AI quota is below 25% and may run out before reset.",
         WATCHER_POPUP
     ),
+    "herdr.remote_popup" => ("Enables the Remote popup and its keyboard shortcut.", INSTALL),
     "herdr.update_popup" => (
         "Shows a popup when a new orchestrator version is ready.",
         WATCHER_POPUP
