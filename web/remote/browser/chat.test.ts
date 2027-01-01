@@ -416,6 +416,43 @@ async function holdsForReturns(page: Page, mac: Mac) {
   assert.equal(await jump(page).count(), 1);
 }
 
+const SMALL_VIEWS = [
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+];
+
+const shownItems = (page: Page) =>
+  page
+    .locator(`${PAGE} [data-item]`)
+    .evaluateAll((items) => items.map((item) => item.getAttribute("data-item")));
+
+async function showsFirstWords(page: Page, mac: Mac) {
+  const first = ["one", "two", "three"].map((id) => said(id, id));
+  mac.chat.page = { ...mac.chat.page, generation: "first", items: [], before: null };
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "310%";
+  });
+  await page.getByRole("button", { name: "Agents", exact: true }).tap();
+  await page.locator(".kit-row button").first().tap();
+  await page.locator(".chat-now").waitFor();
+  await settled(page);
+  await nextFrames(page);
+  await scrollBy(page, -500);
+  await nextFrames(page);
+  assert.ok((await fromEnd(page)) > 12, "the empty page scrolls");
+
+  for (const items of [first, [...first, said("four", "four")]]) {
+    /* oxlint-disable no-await-in-loop */
+    mac.chat.send({ items });
+    await page.waitForTimeout(200);
+    const ids = items.map(({ id }) => id);
+    assert.deepEqual(await shownItems(page), ids);
+    assert.ok((await fromEnd(page)) <= 1);
+    assert.equal(await jump(page).count(), 0);
+    /* oxlint-enable no-await-in-loop */
+  }
+}
+
 const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[] = [
   { name: "it opens at the end and follows it", visit: follows },
   { name: "a reader holds the place until Jump to now", visit: holds },
@@ -448,6 +485,13 @@ for (const look of ["ios", "android"] as const) {
           await openChat(page);
           await visit(page, mac);
         });
+        assert.deepEqual(faults, []);
+      });
+    }
+
+    for (const view of SMALL_VIEWS) {
+      test(`the first words are followed after a scroll at ${view.width} px`, async () => {
+        const faults = await onPhone(browser, { ...setting, ...view }, showsFirstWords);
         assert.deepEqual(faults, []);
       });
     }

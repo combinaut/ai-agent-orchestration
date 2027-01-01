@@ -101,8 +101,9 @@ export class Keeper {
   private note() {
     const { page, chat } = this.options;
     const left = page.scrollHeight - page.clientHeight - page.scrollTop;
+    const isAtEnd = left < END_PX && !chat.talk.value?.behind;
 
-    if (left < END_PX && !chat.talk.value?.behind) {
+    if (isAtEnd || this.items().length === 0) {
       this.save({ isFollowing: true });
     } else {
       this.hold();

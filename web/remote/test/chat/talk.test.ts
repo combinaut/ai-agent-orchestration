@@ -53,6 +53,13 @@ test("a new session replaces the conversation, and waits for a reader", () => {
   assert.equal(held.before, null);
 });
 
+test.for(["g1", "g2"])("the first words after an empty page are fresh, from %s", (generation) => {
+  const empty = withLatest(undefined, pageOf([]), false);
+  const first = pageOf(items("a", "b"), { generation, before: "p0" });
+
+  assert.deepEqual(withLatest(empty, first, true), withLatest(undefined, first, false));
+});
+
 test("at the end the oldest items leave, up to where a page began", () => {
   let talk = withLatest(undefined, pageOf(many(2_000, 20), { before: "p2000" }), false);
 

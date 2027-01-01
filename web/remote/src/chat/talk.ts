@@ -58,6 +58,10 @@ export function withLatest(talk: Talk | undefined, page: ChatPage, isReading: bo
     return talk;
   }
 
+  if (talk.items.length === 0) {
+    return fresh(page);
+  }
+
   if (talk.generation !== page.generation) {
     return isReading ? { ...talk, before: null, behind: "session" } : fresh(page);
   }
