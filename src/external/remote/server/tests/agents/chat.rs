@@ -54,29 +54,12 @@ fn only_a_live_lease_can_select_an_agent() {
         let mut body =
             json!({"lease":"expired","epoch":1,"agent":sample().coordinator.unwrap().id});
         assert_eq!(status(&browser.post_to("api/chat", &body)), "409");
-        let mut stream = open_stream(addr, &browser.cookie);
-        let first = read_until(&mut stream, "event: chat-lease\ndata: ");
-        assert!(first.contains("event: machine\n"));
-        assert!(!first.contains("event: chat\n"));
-        body["lease"] = first
-            .split_once("event: chat-lease\ndata: ")
-            .unwrap()
-            .1
-            .lines()
-            .next()
-            .unwrap()
-            .into();
+        let (mut stream, lease) = open_chat(addr, &browser);
+        body["lease"] = lease.into();
         seed(own, "one", "harbour");
         assert_eq!(status(&browser.post_to("api/chat", &body)), "204");
         assert_eq!(status(&browser.post_to("api/chat", &body)), "409");
-        let latest = frame(&mut stream, "harbour-149");
-        let earlier = json!({"lease":body["lease"],"epoch":1,"before":latest["page"]["before"]});
-        let response = browser.post_to("api/chat/earlier", &earlier);
-        assert_eq!(status(&response), "200");
-        assert_eq!(
-            json_body(&response)["page"]["items"][0]["text"],
-            "harbour-0"
-        );
+        check_history(&mut browser, &mut stream, &body);
         seed(own, "two", "island");
         let next = frame(&mut stream, "island-149");
         assert_eq!(next["page"]["items"][0]["kind"], "Handover");
@@ -88,4 +71,35 @@ fn only_a_live_lease_can_select_an_agent() {
         body["agent"] = Value::Null;
         assert_eq!(status(&browser.post_to("api/chat", &body)), "204");
     });
+}
+
+fn open_chat(addr: SocketAddr, browser: &Browser) -> (Client, String) {
+    let mut stream = open_stream(addr, &browser.cookie);
+    let first = read_until(&mut stream, "event: chat-lease\ndata: ");
+    assert!(first.contains("event: machine\n"));
+    assert!(!first.contains("event: chat\n"));
+    let lease = first
+        .split_once("event: chat-lease\ndata: ")
+        .unwrap()
+        .1
+        .lines()
+        .next()
+        .unwrap();
+    (stream, lease.into())
+}
+
+fn check_history(browser: &mut Browser, stream: &mut Client, body: &Value) {
+    let latest = frame(stream, "harbour-149");
+    let mut earlier = json!({"lease":body["lease"],"epoch":9,"before":latest["page"]["before"]});
+    assert_eq!(
+        status(&browser.post_to("api/chat/earlier", &earlier)),
+        "409"
+    );
+    earlier["epoch"] = 1.into();
+    let response = browser.post_to("api/chat/earlier", &earlier);
+    assert_eq!(status(&response), "200");
+    assert_eq!(
+        json_body(&response)["page"]["items"][0]["text"],
+        "harbour-0"
+    );
 }

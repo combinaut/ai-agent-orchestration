@@ -1,7 +1,8 @@
+mod agy;
 mod codex;
 use super::{
     ChatItem,
-    ChatKind::{self, *},
+    ChatKind::{self, Agent, Command, Diff, Gap, Output, Question, Unknown},
     clean::clean,
 };
 use crate::domain::remote::todo::stable_id;
@@ -21,7 +22,7 @@ impl Record {
     }
 
     pub(crate) fn gap(&mut self, text: &str) {
-        self.push(Gap, text, &Value::Null)
+        self.push(Gap, text, &Value::Null);
     }
 
     fn push(&mut self, kind: ChatKind, text: &str, call: &Value) {
@@ -55,10 +56,10 @@ impl Record {
             self.message(kind, text);
         } else if let Some(blocks) = content.as_array() {
             for block in blocks.iter().take(64) {
-                self.block(kind, block)
+                self.block(kind, block);
             }
             if blocks.len() > 64 {
-                self.gap("More blocks unavailable")
+                self.gap("More blocks unavailable");
             }
         }
     }
@@ -72,7 +73,7 @@ impl Record {
         } else {
             kind
         };
-        self.push(kind, text, &Value::Null)
+        self.push(kind, text, &Value::Null);
     }
 
     fn block(&mut self, kind: ChatKind, b: &Value) {
@@ -97,9 +98,9 @@ impl Record {
         };
         for block in blocks.iter().take(64) {
             if let Some(s) = block["text"].as_str() {
-                self.push(Output, s, id)
+                self.push(Output, s, id);
             } else {
-                self.gap("Output unavailable")
+                self.gap("Output unavailable");
             }
         }
     }
@@ -126,6 +127,6 @@ impl Record {
             return self.push(Diff, &diff, id);
         }
         let file = input["file_path"].as_str().unwrap_or_default();
-        self.push(Command, format!("{name} {file}").trim(), id)
+        self.push(Command, format!("{name} {file}").trim(), id);
     }
 }

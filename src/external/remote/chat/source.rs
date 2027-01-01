@@ -70,6 +70,13 @@ impl Source {
     pub(super) fn open(&self) -> Option<File> {
         match self.binding.runtime {
             Runtime::Claude => claude(&self.root, &self.binding.session),
+            Runtime::Agy => {
+                let mut dir = root(&self.root)?;
+                for name in ["brain", &self.binding.session, ".system_generated", "logs"] {
+                    dir = directory(&dir, name)?;
+                }
+                regular(&dir, "transcript_full.jsonl")
+            }
             Runtime::Codex => codex::locate(&self.root, &self.binding.session),
         }
     }

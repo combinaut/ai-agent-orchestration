@@ -101,6 +101,7 @@ impl Source {
         };
         match self.binding.runtime {
             Runtime::Claude => row.claude(&value, &self.binding.session),
+            Runtime::Agy => row.agy(&value),
             Runtime::Codex => row.codex(&value),
         }
     }
@@ -114,7 +115,7 @@ fn boundary(file: &File, cursor: &str, generation: &str, len: u64) -> Option<u64
     }
     let mut byte = [0];
     file.read_exact_at(&mut byte, offset - 1).ok()?;
-    (byte == [b'\n']).then_some(offset)
+    (byte == *b"\n").then_some(offset)
 }
 
 fn truncated(page: &mut ChatPage, offset: u64, end: u64) {

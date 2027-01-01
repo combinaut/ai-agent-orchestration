@@ -1,6 +1,9 @@
 #[cfg(test)]
 mod tests;
-use super::*;
+use super::{
+    Arc, Auth, ChatEvent, ChatPage, DeviceId, Duration, Event, HashSet, Hub, Result, STALE, Source,
+    State, Target, chat, page,
+};
 use chat::Action;
 
 impl Hub {
@@ -33,7 +36,7 @@ impl Hub {
                 continue;
             }
             if b.generation != t.generation {
-                work.changes.push((device, t.clone()))
+                work.changes.push((device, t.clone()));
             }
             if seen.insert(b.generation) {
                 work.logs.push((
@@ -45,10 +48,10 @@ impl Hub {
         Ok(work)
     }
 
-    fn store(&self, source: Source, capture: Option<page::Capture>) -> Result<()> {
+    fn store(&self, source: &Source, capture: Option<page::Capture>) -> Result<()> {
         let mut state = self.lock()?;
         let b = &source.binding;
-        if state.source(&b.agent)? != &source || !state.active().contains(&b.generation) {
+        if state.source(&b.agent)? != source || !state.active().contains(&b.generation) {
             return Err(STALE);
         }
         let mut next = capture.unwrap_or_else(|| {
@@ -69,7 +72,7 @@ impl Hub {
         Ok(())
     }
 
-    fn handover(&self, auth: &Auth, device: DeviceId, old: Target) -> Result<()> {
+    fn handover(&self, auth: &Auth, device: DeviceId, old: &Target) -> Result<()> {
         let mut next = old.clone();
         let source = self.lock()?.source(&old.agent)?.clone();
         if source.binding.role != old.role {
@@ -83,7 +86,7 @@ impl Hub {
             return Err(STALE);
         }
         let phone = state.phones.get_mut(&device).ok_or(STALE)?;
-        if phone.target.as_ref() != Some(&old) {
+        if phone.target.as_ref() != Some(old) {
             return Err(STALE);
         }
         phone.target = Some(next);
@@ -101,7 +104,7 @@ impl Hub {
             status: "Waiting for verified history".into(),
         });
         if t.changed {
-            page::handover(&mut page)
+            page::handover(&mut page);
         }
         Some(ChatEvent {
             lease: phone.lease.clone(),
@@ -138,14 +141,14 @@ impl Work {
 impl Hub {
     fn tick(&self, work: Work, auth: &Auth) {
         for event in work.ends {
-            auth.note(event)
+            auth.note(event);
         }
         for (source, stamp) in work.logs {
             let capture = source.read(None, stamp);
-            let _ = self.store(source, capture);
+            let _ = self.store(&source, capture);
         }
         for (device, target) in work.changes {
-            let _ = self.handover(auth, device, target);
+            let _ = self.handover(auth, device, &target);
         }
     }
 }

@@ -85,7 +85,7 @@ fn claude_joins_parallel_steps_and_omits_private_blocks() {
     ]);
     let row = json!({"type":"assistant","sessionId":"sid","message":{"content":blocks}});
     record.claude(&row, "other");
-    assert!(record.items.is_empty());
+    assert_eq!(record.items, vec![]);
     record.claude(&row, "sid");
     assert_eq!(record.items.len(), 4);
     assert_ne!(record.items[0].call, record.items[1].call);
@@ -110,7 +110,12 @@ fn codex_checks_header_and_ignores_setup_reasoning_and_echoes() {
         json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"work"}}),
         json!({"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"text":"Ready"}]}}),
     ];
-    let log = rows.iter().map(|r| format!("{r}\n")).collect::<String>();
+    let log = rows
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
     fs::write(&file, log.replace("sid", "other")).unwrap();
     assert!(src.open().is_none());
     fs::write(&file, log).unwrap();
@@ -123,4 +128,56 @@ fn codex_checks_header_and_ignores_setup_reasoning_and_echoes() {
         ["pwd", "work", "Ready"]
     );
     assert_eq!(page.items[0].call, page.items[1].call);
+}
+
+#[test]
+fn agy_shows_the_request_and_planner_without_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = source(dir.path(), Runtime::Agy);
+    let folder = dir.path().join("brain/sid/.system_generated/logs");
+    fs::create_dir_all(&folder).unwrap();
+    let rows = [
+        json!({"type":"USER_INPUT","content":"<USER_REQUEST>Check</USER_REQUEST><META>private</META>"}),
+        json!({"type":"SYSTEM_MESSAGE","content":"private"}),
+        json!({"type":"PLANNER_RESPONSE","content":"Checking","tool_calls":[{"name":"read","args":{"file_path":"main.rs"}}]}),
+    ];
+    let log = rows
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    fs::write(folder.join("transcript_full.jsonl"), log).unwrap();
+    let page = src.read(None, None).unwrap().page;
+    assert_eq!(
+        page.items
+            .iter()
+            .map(|i| i.text.as_str())
+            .collect::<Vec<_>>(),
+        ["Check", "Checking", "read main.rs"]
+    );
+}
+
+#[test]
+fn partial_lines_wait_and_an_oversized_step_has_a_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = source(dir.path(), Runtime::Claude);
+    let a = dir.path().join("projects/a");
+    fs::create_dir_all(&a).unwrap();
+    let file = a.join("sid.jsonl");
+    fs::write(&file, line("first") + line("unfinished").trim_end()).unwrap();
+    let page = src.read(None, None).unwrap().page;
+    assert_eq!(page.items.len(), 1);
+    let large = line(&"x".repeat(131_072)) + &line("next");
+    fs::write(&file, large).unwrap();
+    let page = src.read(None, None).unwrap().page;
+    assert_eq!(page.items[0].text, "next");
+    let before = page.before.unwrap();
+    assert_eq!(
+        src.read(Some(&before), None).unwrap().page.items[0].kind,
+        ChatKind::Gap
+    );
+    fs::rename(&file, a.join("old")).unwrap();
+    fs::write(&file, line("another")).unwrap();
+    assert!(src.read(Some(&before), None).is_none());
 }

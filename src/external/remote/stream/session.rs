@@ -20,7 +20,7 @@ pub(super) struct SessionStream {
     lease: StreamLease,
     tx: mpsc::Sender<super::Pending>,
     deadline: Instant,
-    keepalive: tokio::time::Interval,
+    keepalive: Instant,
     chat_tick: tokio::time::Interval,
     last_chat: Option<String>,
     sent: [Option<u64>; push::LIVE.len()],
@@ -43,7 +43,7 @@ impl SessionStream {
             lease,
             tx,
             deadline: now + lifetime,
-            keepalive: tokio::time::interval_at(now + KEEPALIVE, KEEPALIVE),
+            keepalive: now + KEEPALIVE,
             chat_tick: tokio::time::interval(Duration::from_secs(1)),
             last_chat: None,
             sent: [None; push::LIVE.len()],
@@ -114,11 +114,10 @@ impl SessionStream {
 
     async fn wait_event(&mut self) -> bool {
         tokio::select! {
-            _ = self.chat_tick.tick()=>self.push_chat().await,
+            _ = self.chat_tick.tick()=>self.on_tick().await,
             () = self.tx.closed() => false,
             changed = self.lease.lockout.changed() => self.on_lockout(changed.is_ok()).await,
             changed = self.lease.updates.changed() => self.on_update(changed.is_ok()).await,
-            _ = self.keepalive.tick() => self.on_keepalive().await,
         }
     }
 
@@ -139,7 +138,14 @@ impl SessionStream {
         self.push_changed(&published).await
     }
 
-    async fn on_keepalive(&self) -> bool {
+    async fn on_tick(&mut self) -> bool {
+        if Instant::now() < self.keepalive {
+            return self.push_chat().await;
+        }
+        self.keepalive = Instant::now() + KEEPALIVE;
+        if !self.push_chat().await {
+            return false;
+        }
         self.check_or_lock().await && self.send(Bytes::from_static(b": \n\n")).await
     }
 
@@ -189,6 +195,6 @@ impl SessionStream {
 
 impl Drop for SessionStream {
     fn drop(&mut self) {
-        self.app.chat.disconnect(self.device)
+        self.app.chat.disconnect(self.device);
     }
 }

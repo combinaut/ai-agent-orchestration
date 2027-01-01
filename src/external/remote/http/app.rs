@@ -46,15 +46,9 @@ fn collect_all(readings: &mut Readings, now_utc: u64, include_medium: bool) -> C
         .as_ref()
         .and_then(|v| Some((v, NameFormat::settings(v).ok()?)));
     let settings = config.as_ref().map(|(v, _)| *v);
-    let (agents, raw) = collect_agents(
-        &paths,
-        settings,
-        now_utc,
-        &mut readings.todo.pane_checks,
-        &readings.chat,
-    );
+    let (agents, raw) = collect_agents(&paths, settings, now_utc, readings);
     if agents.is_err() {
-        readings.chat.clear()
+        readings.chat.clear();
     }
     let todo = readings.todo.collect(&paths, config, raw, now_utc);
     let settings = settings.ok_or_else(|| readings.todo.settings_error(now_utc));
@@ -100,7 +94,7 @@ impl App {
         }
         Self {
             progress: Arc::default(),
-            chat: Default::default(),
+            chat: crate::external::remote::chat::Hub::default(),
             site: Arc::new(site),
             auth: Arc::new(auth),
             jobs: Jobs::default(),
@@ -157,8 +151,7 @@ fn collect_agents(
     paths: &Paths,
     values: Option<&crate::domain::settings::Values>,
     now: u64,
-    checks: &mut todo::PaneChecks,
-    chat: &crate::external::remote::chat::Hub,
+    readings: &mut Readings,
 ) -> (
     Result<crate::domain::remote::agents::AgentsSnapshot, String>,
     Option<todo::Live>,
@@ -166,8 +159,8 @@ fn collect_agents(
     let Some(mut collector) = values.map(|values| Collector::configured(paths, values)) else {
         return (Err("Settings unavailable".into()), None);
     };
-    collector.chat = Some(chat.clone());
-    match collector.collect_with_raw(now, checks) {
+    collector.chat = Some(readings.chat.clone());
+    match collector.collect_with_raw(now, &mut readings.todo.pane_checks) {
         Ok((snap, raw)) => (Ok(snap), Some(raw)),
         Err(err) => (Err(err), None),
     }

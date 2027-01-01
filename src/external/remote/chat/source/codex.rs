@@ -29,11 +29,11 @@ impl Scan<'_> {
     fn visit(&mut self, dir: &File, depth: u8) -> Option<()> {
         for entry in Dir::read_from(dir).ok()? {
             let entry = entry.ok()?;
+            self.left = self.left.checked_sub(1)?;
             let name = entry.file_name().to_str().ok()?;
             if name.starts_with('.') {
                 continue;
             }
-            self.left = self.left.checked_sub(1)?;
             self.entry(dir, depth, name)?;
         }
         Some(())

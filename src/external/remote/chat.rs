@@ -41,6 +41,7 @@ struct State {
     refreshed: Option<Instant>,
     cache: HashMap<u64, page::Capture>,
     ends: Vec<Event>,
+    fetching: HashSet<(u64, String)>,
 }
 
 struct Phone {
@@ -83,6 +84,10 @@ impl Hub {
             .map(|(id, binding)| {
                 let root = match binding.runtime {
                     Runtime::Claude => paths.claude.root().to_owned(),
+                    Runtime::Agy => std::env::var_os("AGY_HOME").map_or_else(
+                        || paths.claude.home().join(".gemini/antigravity-cli"),
+                        std::path::PathBuf::from,
+                    ),
                     Runtime::Codex => std::env::var_os("CODEX_HOME").map_or_else(
                         || paths.claude.home().join(".codex"),
                         std::path::PathBuf::from,
@@ -129,7 +134,7 @@ impl Hub {
     pub(super) fn disconnect(&self, device: DeviceId) {
         if let Ok(mut state) = self.lock() {
             if let Some(target) = state.phones.remove(&device).and_then(|p| p.target) {
-                state.end(device, target);
+                state.end(device, &target);
             }
             state.prune();
         }
@@ -160,12 +165,12 @@ impl State {
 
     fn prune(&mut self) {
         let active = self.active();
-        self.cache.retain(|key, _| active.contains(key))
+        self.cache.retain(|key, _| active.contains(key));
     }
 
-    fn end(&mut self, device: DeviceId, t: Target) {
+    fn end(&mut self, device: DeviceId, t: &Target) {
         if self.ends.len() < 32 {
-            self.ends.push(t.audit(device, chat::Action::End))
+            self.ends.push(t.audit(device, chat::Action::End));
         }
     }
 

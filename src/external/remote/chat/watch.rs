@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Auth, BUSY, ChatEarlier, ChatEvent, ChatSelection, DOWN, DeviceId, Duration, HashSet, Hub, Id,
+    Instant, ROLES, Result, STALE, Source, Target, chat,
+};
 use chat::Action;
 
 impl Hub {
@@ -15,11 +18,11 @@ impl Hub {
             return Err(STALE);
         }
         if request.agent.is_some() {
-            admit(&mut phone.selected)?
+            admit(&mut phone.selected)?;
         }
         phone.epoch = request.epoch;
         if let Some(old) = phone.target.take() {
-            state.end(device, old)
+            state.end(device, &old);
         }
         state.prune();
         let Some(agent) = request.agent else {
@@ -36,7 +39,7 @@ impl Hub {
         auth.write(target.audit(device, Action::Open))?;
         let result = self.install(device, id, &request.lease, request.epoch, target.clone());
         if result.is_err() {
-            auth.note(target.audit(device, Action::Denied))
+            auth.note(target.audit(device, Action::Denied));
         }
         result
     }
@@ -53,6 +56,9 @@ impl Hub {
         let binding = &state.source(&target.agent)?.binding;
         if binding.generation != target.generation {
             return Err(STALE);
+        }
+        if state.ends.len() >= 24 {
+            return Err(BUSY);
         }
         let roles: HashSet<_> = state
             .phones
@@ -78,7 +84,12 @@ impl Hub {
     ) -> Result<ChatEvent> {
         let source = self.reserve(device, id, &r)?;
         let hub = self.clone();
-        let guard = Reading(hub.clone(), device, r.lease.clone());
+        let guard = Reading(
+            hub.clone(),
+            device,
+            r.lease.clone(),
+            (source.binding.generation, r.before.clone()),
+        );
         let job = self.history.run(move || {
             let _guard = guard;
             let capture = source.read(Some(&r.before), None).ok_or(STALE)?;
@@ -111,16 +122,20 @@ impl Hub {
         if source.binding.generation != target.generation {
             return Err(STALE);
         }
+        if !state.fetching.insert((target.generation, r.before.clone())) {
+            return Err(BUSY);
+        }
         state.phone(device, id, &r.lease)?.reading = true;
         Ok(source)
     }
 }
 
-struct Reading(Hub, DeviceId, String);
+struct Reading(Hub, DeviceId, String, (u64, String));
 impl Drop for Reading {
     fn drop(&mut self) {
-        if let Ok(mut state) = self.0.lock()
-            && let Some(p) = state.phones.get_mut(&self.1)
+        let Ok(mut state) = self.0.lock() else { return };
+        state.fetching.remove(&self.3);
+        if let Some(p) = state.phones.get_mut(&self.1)
             && p.lease == self.2
         {
             p.reading = false;
@@ -134,4 +149,13 @@ fn admit(last: &mut Option<Instant>) -> Result<()> {
     }
     *last = Some(Instant::now());
     Ok(())
+}
+
+#[test]
+fn one_selection_per_second_recovers_at_the_boundary() {
+    let mut last = None;
+    admit(&mut last).unwrap();
+    assert_eq!(admit(&mut last), Err(BUSY));
+    last = Instant::now().checked_sub(Duration::from_secs(1));
+    admit(&mut last).unwrap();
 }

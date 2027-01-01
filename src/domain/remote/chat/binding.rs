@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 pub(crate) enum Runtime {
     Claude,
     Codex,
+    Agy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,7 +38,14 @@ pub(crate) fn roster(raw: &Snapshot, snap: &AgentsSnapshot) -> HashMap<String, B
         let Some(row) = snap.all_rows().find(|r| r.id == id) else {
             continue;
         };
-        if let Some(binding) = bind(agent, row) {
+        if let Some(mut binding) = bind(agent, row) {
+            let owner = raw
+                .workspaces
+                .iter()
+                .find(|w| w.workspace_id == text(agent, "workspace_id"))
+                .map_or("", |w| text(&w.tokens, "owner"));
+            binding.role = opaque(&format!("{}:{owner}", binding.role));
+            binding.generation = opaque(&format!("{}:{owner}", binding.generation));
             entries.insert(id, binding);
         }
     }
@@ -53,6 +61,7 @@ fn bind(agent: &serde_json::Value, row: &agents::AgentRow) -> Option<Binding> {
     let runtime = match text(agent, "agent") {
         "claude" => Runtime::Claude,
         "codex" => Runtime::Codex,
+        "agy" | "gemini" => Runtime::Agy,
         _ => return None,
     };
     let role = match row.role {
@@ -104,7 +113,7 @@ fn known_runtimes_bind_only_to_safe_sessions() {
         band: 1,
         model: None,
     };
-    for runtime in ["claude", "codex"] {
+    for runtime in ["claude", "codex", "agy"] {
         let raw =
             |sid: &str| json!({"workspace_id":"w","agent":runtime,"agent_session":{"value":sid}});
         assert!(bind(&raw("sid"), &row).is_some(), "{runtime}");

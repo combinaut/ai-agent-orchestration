@@ -1,3 +1,4 @@
+use super::super::{BUSY, Id, Instant, Runtime};
 use super::*;
 use crate::domain::remote::{agents::AgentState, chat::Binding};
 
@@ -42,7 +43,7 @@ fn eight_phones_share_one_log_read_and_release_it() {
     assert_eq!(hub.work().unwrap().logs.len(), 1);
     assert_eq!(add(&hub, 9, 1), Err(BUSY));
     for d in phones {
-        hub.disconnect(d)
+        hub.disconnect(d);
     }
     assert!(hub.work().unwrap().logs.is_empty());
 }
@@ -54,7 +55,7 @@ fn fifth_role_waits_for_a_departure() {
         add(&hub, i, i).unwrap();
     }
     for i in 5..9 {
-        assert_eq!(add(&hub, i, i), Err(BUSY))
+        assert_eq!(add(&hub, i, i), Err(BUSY));
     }
     assert_eq!(hub.work().unwrap().logs.len(), 4);
     hub.disconnect(DeviceId::from_random([1; 16]));
@@ -74,7 +75,7 @@ fn occupant_swap_discards_an_inflight_read() {
         .unwrap()
         .binding
         .role = 9;
-    assert_eq!(hub.store(source, None), Err(STALE));
+    assert_eq!(hub.store(&source, None), Err(STALE));
     assert!(hub.work().unwrap().logs.is_empty());
-    assert!(hub.event(device).unwrap().page.items.is_empty());
+    assert_eq!(hub.event(device).unwrap().page.items, vec![]);
 }

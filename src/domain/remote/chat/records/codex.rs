@@ -1,4 +1,4 @@
-use super::*;
+use super::{Agent, Record, Unknown, Value};
 
 impl Record {
     pub(crate) fn codex(&mut self, row: &Value) {
@@ -17,11 +17,11 @@ impl Record {
                     .as_str()
                     .and_then(|s| serde_json::from_str(s).ok())
                     .unwrap_or_default();
-                self.tool(&p["name"], &input, id)
+                self.tool(&p["name"], &input, id);
             }
             Some("custom_tool_call") => self.tool(&p["name"], &p["input"], id),
             Some("function_call_output" | "custom_tool_call_output") => {
-                self.output(&p["output"], id)
+                self.output(&p["output"], id);
             }
             _ => (),
         }
