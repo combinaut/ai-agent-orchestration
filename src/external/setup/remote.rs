@@ -42,9 +42,12 @@ impl Job {
     }
 
     pub(crate) fn start(&self) -> io::Result<()> {
-        let exe = service_home::executable()?;
+        self.start_at(&service_home::executable()?)
+    }
+
+    pub(crate) fn start_at(&self, exe: &Path) -> io::Result<()> {
         let path = std::env::var("PATH").map_err(io::Error::other)?;
-        let text = render(&exe, &self.root, &path, cfg!(target_os = "macos"))?;
+        let text = render(exe, &self.root, &path, cfg!(target_os = "macos"))?;
         let old = publish::optional(&self.file)?;
         if text == old {
             return self.control(Mode::Register);

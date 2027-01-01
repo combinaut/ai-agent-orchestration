@@ -30,6 +30,7 @@ use std::{
 use subprocess::{Exec, Redirection};
 use swap::{swap, verify};
 
+pub(crate) const PAUSED_PHONE: &str = "update-paused.json";
 pub(crate) const CURRENT: &str = "Orchestrator is up to date.";
 const UNKNOWN: &str = "Unknown orch installation. Use Homebrew or get.sh. Nothing changed.";
 const CHECK_SECONDS: u64 = 10;
@@ -176,7 +177,11 @@ fn complete(
     progress: impl Fn(&str),
 ) -> io::Result<Option<(Release, PathBuf)>> {
     #[cfg(feature = "remote")]
-    phone::restart(&binary)?;
+    if phone::restart(&binary).is_err() {
+        progress(
+            "Orch was updated but the phone app is off, so run orch remote on to turn it back on.",
+        );
+    }
     finish_refresh(&binary, &release.tag_name, progress)?;
     if pending.exists() {
         fs::remove_file(pending)?;

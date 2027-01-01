@@ -29,7 +29,7 @@ pub(super) fn swap(
     if identity()? != original {
         return Err(io::Error::other("Installation changed while downloading."));
     }
-    super::install::replace(|| persist(temp, exe, release, progress), progress)
+    super::install::replace(exe, || persist(temp, exe, release, progress), progress)
 }
 
 fn persist(

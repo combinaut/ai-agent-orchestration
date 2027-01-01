@@ -7,6 +7,8 @@ use std::{
 };
 use subprocess::{Exec, Redirection};
 
+const USAGE_ERROR: i32 = 2;
+
 fn state() -> io::Result<PathBuf> {
     Ok(Paths::from_env()
         .map_err(io::Error::other)?
@@ -15,28 +17,26 @@ fn state() -> io::Result<PathBuf> {
 }
 
 pub(super) fn replace(
+    launcher: &Path,
     install: impl FnOnce() -> io::Result<PathBuf>,
     progress: &impl Fn(&str),
 ) -> io::Result<PathBuf> {
-    let pause = Pause::begin(state()?).map_err(|error| {
-        io::Error::other(format!(
-            "Cannot stop the phone app: {error}. Check orch remote status and retry the update."
-        ))
-    })?;
+    let pause = Pause::update(state()?)?;
     let Some(pause) = pause else { return install() };
     let binary = match install() {
         Ok(binary) => binary,
-        Err(error) => return Err(pause.rollback(error)),
+        Err(error) => return Err(pause.rollback(launcher, error)),
     };
     let probe = Exec::cmd(&binary)
         .args(["remote", "--help"])
         .stdin(Redirection::Null);
-    let result = capture_command(probe, Duration::from_secs(5))?;
-    if result.status.success() {
-        pause.enable()?;
-    } else {
+    let unsupported = capture_command(probe, Duration::from_secs(5))
+        .is_ok_and(|result| result.status.code() == Some(USAGE_ERROR));
+    if unsupported {
         pause.finish()?;
         progress("The phone app is not part of this release and is now off.");
+    } else {
+        pause.enable()?;
     }
     Ok(binary)
 }

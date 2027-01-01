@@ -183,3 +183,15 @@ mod contention;
 mod outlive;
 #[path = "support/update_transfer.rs"]
 mod transfer;
+
+#[test]
+fn update_check_explains_interrupted_phone_shutdown() {
+    let kit = Kit::new(DIRECT);
+    let state = kit.file(".orch/state/remote");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(state.join("update-paused.json"), "{}").unwrap();
+    let check = kit.run("check", true);
+    let output = String::from_utf8_lossy(&check.stdout);
+    assert!(output.contains("phone app is off because of an update"));
+    assert!(output.contains("orch remote on"));
+}

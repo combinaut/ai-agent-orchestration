@@ -30,7 +30,7 @@ fn release_without_remote_restores_the_route_and_keeps_phones() {
     let home = setup();
     let cookie = saved_phone(&home);
     let _job = running(&home);
-    let release = scripts::NEW.replace(
+    let release = scripts::NEW.replace("*) exit 1", "*) exit 2").replace(
         "echo \"orch 99.0.0\"",
         r#"read -r proxy < "$HOME/.orch/state/remote/proxy"
     [ "$proxy" = old ] || exit 1
@@ -92,13 +92,21 @@ fn failed_verification_registers_the_job_again() {
         &std::env::current_exe().unwrap(),
         &scripts::NEW.replace("99.0.0", "1.0.0"),
     );
-    let out = account_cli(&home, exe)
+    let out = account_cli(&home, exe.clone())
         .args(["update", "apply"])
         .capture()
         .unwrap();
     assert!(!out.exit_status.success());
     assert!(home.state("background.json").exists());
     let calls = fs::read_to_string(home.state("../../../calls")).unwrap();
+    let unit = if cfg!(target_os = "macos") {
+        "../../../Library/LaunchAgents/orch.remote.plist"
+    } else {
+        "../../../.config/systemd/user/orch.remote.service"
+    };
+    let text = fs::read_to_string(home.state(unit)).unwrap();
+    assert!(text.contains(exe.to_str().unwrap()));
+    assert!(!text.contains("(deleted)"));
     assert!(calls.matches("kickstart").count() >= 2 || calls.matches("restart").count() >= 2);
 }
 
@@ -121,3 +129,6 @@ case "$1" in"#,
     let calls = fs::read_to_string(home.state("../../../calls")).unwrap();
     assert_eq!(calls.matches("remote restart-background").count(), 1);
 }
+
+#[path = "recovery.rs"]
+mod recovery;

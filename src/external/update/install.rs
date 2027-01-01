@@ -14,7 +14,11 @@ pub(super) fn install_release(
         }
         Method::Brew => {
             progress("Running brew upgrade orch...");
-            replace(|| brew::upgrade(install, release), progress)
+            let launcher = install
+                .root
+                .as_ref()
+                .map_or_else(|| install.exe.clone(), |root| root.join("bin/orch"));
+            replace(&launcher, || brew::upgrade(install, release), progress)
         }
     }
 }
@@ -24,6 +28,7 @@ pub(super) use super::phone::replace;
 
 #[cfg(not(feature = "remote"))]
 pub(super) fn replace(
+    _launcher: &std::path::Path,
     install: impl FnOnce() -> io::Result<PathBuf>,
     _progress: &impl Fn(&str),
 ) -> io::Result<PathBuf> {

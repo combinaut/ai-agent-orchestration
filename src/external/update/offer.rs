@@ -34,6 +34,19 @@ impl Offer {
             manual.extend(self.notice);
             self.notice = Some(manual.join("\n"));
         }
+        let paused = super::locks::folder()?
+            .join("remote")
+            .join(super::PAUSED_PHONE);
+        if paused.is_file() {
+            let notice = if cfg!(feature = "remote") {
+                "The phone app is off because of an update. Run orch remote on to turn it back on."
+            } else {
+                "The phone app is off because of an update. Install a build with phone support, then run orch remote on."
+            };
+            let mut lines = vec![notice.to_owned()];
+            lines.extend(self.notice);
+            self.notice = Some(lines.join("\n"));
+        }
         Ok(self)
     }
 

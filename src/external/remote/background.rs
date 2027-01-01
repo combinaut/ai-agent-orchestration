@@ -6,7 +6,7 @@ use super::{
     site::Site,
     tailscale::{Status, control::status},
 };
-use crate::external::{publish::remove_if_exists, setup::remote::Job};
+use crate::external::{publish::remove_if_exists, setup::remote::Job, update::PAUSED_PHONE};
 use serde::{Deserialize, Serialize};
 use std::{fs::File, io, path::PathBuf};
 
@@ -82,6 +82,9 @@ pub(super) fn control(folder: &Folder) -> io::Result<File> {
 pub(crate) fn on(state: PathBuf, restart: bool) -> io::Result<()> {
     let folder = Folder::open(state)?;
     let _control = control(&folder)?;
+    if !restart {
+        pause::resume(&folder)?;
+    }
     let active = enabled(&folder)?;
     if !active && restart {
         return Ok(());
@@ -110,6 +113,8 @@ pub(super) fn disable(folder: &Folder) -> io::Result<bool> {
     let pending = folder.path("unregister");
     if enabled(folder)? {
         std::fs::rename(folder.path(ENABLED), &pending)?;
+    } else if folder.path(PAUSED_PHONE).try_exists()? {
+        std::fs::rename(folder.path(PAUSED_PHONE), &pending)?;
     } else if !pending.try_exists()? {
         return Ok(false);
     }
@@ -129,6 +134,9 @@ pub(crate) fn summary(state: PathBuf) -> io::Result<String> {
         (true, true, _) => format!("unavailable. {health}"),
         (true, false, _) => "enabled but not running. Run orch remote on.".into(),
         (false, true, _) => "on in a window".into(),
+        (false, false, _) if folder.path(PAUSED_PHONE).try_exists()? => {
+            "off because of an update. Run orch remote on to turn it back on.".into()
+        }
         (false, false, _) => "off".into(),
     };
     let fault = read(&folder, FAULT)?;

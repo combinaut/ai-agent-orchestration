@@ -1,27 +1,46 @@
-use super::{ENABLED, Folder, Instance, Job, control, enabled};
+use super::{ENABLED, Folder, Instance, Job, PAUSED_PHONE, control, enabled};
 use crate::external::remote::{instance, route, tailscale::control::Serve};
 use std::{
     fs::{self, File},
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
+pub(super) fn resume(folder: &Folder) -> io::Result<()> {
+    if !enabled(folder)? && folder.identity(PAUSED_PHONE)?.is_some() {
+        fs::rename(folder.path(PAUSED_PHONE), folder.path(ENABLED))?;
+    }
+    Ok(())
+}
+
 pub(crate) struct Pause {
+    pending: &'static str,
     folder: Folder,
     job: Job,
     _control: File,
 }
 
 impl Pause {
-    pub(crate) fn begin(state: PathBuf) -> io::Result<Option<Self>> {
-        if !state.join(ENABLED).try_exists()? && !state.join("unregister").try_exists()? {
+    pub(crate) fn update(state: PathBuf) -> io::Result<Option<Self>> {
+        Self::begin(state, PAUSED_PHONE).map_err(|_| {
+            io::Error::other("Could not stop the phone app for the update. Check orch remote status before retrying.")
+        })
+    }
+
+    fn begin(state: PathBuf, pending: &'static str) -> io::Result<Option<Self>> {
+        if !state.join(ENABLED).try_exists()?
+            && !state.join("unregister").try_exists()?
+            && !state.join(PAUSED_PHONE).try_exists()?
+        {
             return Ok(None);
         }
         let folder = Folder::open(state)?;
         let lock = control(&folder)?;
+        resume(&folder)?;
         let active = enabled(&folder)?;
         let job = Job::current()?;
         let pause = Self {
+            pending,
             folder,
             job,
             _control: lock,
@@ -31,9 +50,11 @@ impl Pause {
             pause.end()?;
             return Ok(None);
         }
-        fs::rename(pause.folder.path(ENABLED), pause.folder.path("unregister"))?;
+        fs::rename(pause.folder.path(ENABLED), pause.folder.path(pending))?;
         if let Err(error) = pause.job.stop().and_then(|()| pause.end()) {
-            return Err(pause.rollback(error));
+            pause.enable()?;
+            pause.job.start()?;
+            return Err(error);
         }
         Ok(Some(pause))
     }
@@ -46,25 +67,25 @@ impl Pause {
     }
 
     pub(crate) fn finish(self) -> io::Result<()> {
-        crate::external::publish::remove_if_exists(&self.folder.path("unregister"))
+        crate::external::publish::remove_if_exists(&self.folder.path(self.pending))
     }
 
     pub(crate) fn enable(&self) -> io::Result<()> {
-        fs::rename(self.folder.path("unregister"), self.folder.path(ENABLED))
+        fs::rename(self.folder.path(self.pending), self.folder.path(ENABLED))
     }
 
-    pub(crate) fn rollback(self, error: io::Error) -> io::Error {
-        match self.enable().and_then(|()| self.job.start()) {
+    pub(crate) fn rollback(self, launcher: &Path, error: io::Error) -> io::Error {
+        match self.enable().and_then(|()| self.job.start_at(launcher)) {
             Ok(()) => error,
-            Err(restore) => io::Error::other(format!(
-                "{error}. Cannot restart the phone app: {restore}. Run orch remote on."
+            Err(_) => io::Error::other(format!(
+                "{error}. To restart the phone app, run orch remote on."
             )),
         }
     }
 }
 
 pub(crate) fn uninstall(state: PathBuf) -> io::Result<()> {
-    if let Some(pause) = Pause::begin(state)? {
+    if let Some(pause) = Pause::begin(state, "unregister")? {
         pause.finish()?;
     }
     Ok(())
