@@ -180,11 +180,7 @@ test("handovers, questions and messages of unknown origin carry their name", asy
   ]);
   const text = chat().text();
 
-  for (const words of [
-    /Handover\s*Session two\./,
-    /Question\s*Which one\?/,
-    /Message\s*Hello/,
-  ]) {
+  for (const words of [/Handover\s*Session two\./, /Question\s*Which one\?/, /Message\s*Hello/]) {
     assert.match(text, words);
   }
 });
