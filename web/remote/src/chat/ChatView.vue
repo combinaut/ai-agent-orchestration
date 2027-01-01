@@ -78,7 +78,7 @@ function follow() {
   }
 }
 
-watch(() => [row.id, opened, gone], follow, { immediate: true });
+watch([() => row.id, () => opened, () => gone], follow, { immediate: true });
 onBeforeUnmount(() => chat.rest());
 </script>
 
@@ -127,7 +127,6 @@ onBeforeUnmount(() => chat.rest());
         <chat-prose :text="block.item.text" />
       </div>
     </template>
-    <p v-if="talk && blocks.length === 0" class="chat-between">No messages yet.</p>
     <p v-if="talk?.behind" class="chat-between" role="status">
       <strong>{{ BEHIND[talk.behind] }}</strong>
       <span>Jump to now to see what came after.</span>

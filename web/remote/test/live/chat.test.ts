@@ -364,3 +364,26 @@ test("an event without a row is damaged", () => {
   assert.equal(chat.talk.value, undefined);
   assert.notEqual(chat.trouble.value, undefined);
 });
+
+test.for([true, false])(
+  "an empty page before the first read keeps the words, following: %s",
+  (isFollowing) => {
+    const { chat, send } = open();
+    const unread = { generation: "binding", items: [], before: null, status: "Waiting" };
+    chat.lease("lease-1");
+    chat.watch("work-1");
+    send(eventOf(page("a", "b")));
+    chat.place = { isFollowing };
+
+    chat.lease("lease-2");
+    send(eventOf(unread, { lease: "lease-2" }));
+    assert.equal(ids(chat), "a b");
+    assert.equal(chat.talk.value?.behind, undefined);
+    assert.equal(chat.status.value, "Waiting");
+    chat.goToNow();
+    assert.equal(ids(chat), "a b");
+
+    send(eventOf(page("b", "c"), { lease: "lease-2" }));
+    assert.equal(ids(chat), "a b c");
+  },
+);

@@ -51,6 +51,7 @@ export class ChatSide {
     }
 
     if (!this.isSlow) {
+      this.sendUnread();
       this.send();
     }
   }
@@ -60,6 +61,15 @@ export class ChatSide {
 
     if (this.chosen?.agent) {
       this.stream?.write(`event: chat\ndata: ${JSON.stringify(this.eventOf(this.page))}\n\n`);
+    }
+  }
+
+  /** The Mac takes a choice before it has read the log. */
+  private sendUnread() {
+    const unread = { generation: "unread", items: [], before: null, status: "Waiting" };
+
+    if (this.chosen?.agent) {
+      this.tell("chat", JSON.stringify(this.eventOf(unread)));
     }
   }
 

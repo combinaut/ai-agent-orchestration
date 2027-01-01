@@ -24,6 +24,11 @@ export function withLatest(talk: Talk | undefined, page: ChatPage, isReading: bo
     return fresh(page);
   }
 
+  // The Mac sends an empty page until it has read the log.
+  if (page.items.length === 0) {
+    return talk;
+  }
+
   if (talk.generation !== page.generation) {
     return isReading ? { ...talk, before: null, behind: "session" } : fresh(page);
   }
@@ -32,7 +37,7 @@ export function withLatest(talk: Talk | undefined, page: ChatPage, isReading: bo
     return isReading ? { ...talk, items: updated(talk.items, page.items) } : fresh(page);
   }
 
-  return page.items.length === 0 ? talk : joined(talk, page, isReading);
+  return joined(talk, page, isReading);
 }
 
 function joined(talk: Talk, page: ChatPage, isReading: boolean): Talk {

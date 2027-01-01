@@ -294,6 +294,29 @@ test("a list that the Mac cannot read does not call the agent gone", async () =>
   assert.equal(line(chat()), "The Mac cannot see its agents now.");
 });
 
+test("a new list with the same agent asks for nothing again", async () => {
+  const { mac, newest, tell } = await openChat();
+  const relist = async () => {
+    newest().send("agents", structuredClone(full));
+    await flushPromises();
+  };
+  await tell({});
+  await relist();
+  assert.equal(mac.sent("/api/chat").length, 1);
+
+  newest().sendText("chat", "{");
+  await relist();
+  await new Promise((done) => setTimeout(done, 1_200));
+  assert.equal(mac.sent("/api/chat").length, 1);
+});
+
+test("an agent whose log is not read yet has no empty conversation", async () => {
+  const { show, chat } = await openChat();
+  await show([], { status: "Waiting for verified history", generation: "" });
+  assert.doesNotMatch(chat().text(), /No messages yet/);
+  assert.equal(line(chat()), "Waiting for verified history");
+});
+
 test("a damaged event is named and the words stay", async () => {
   const { newest, show, chat } = await openChat();
   await show([item("a", "Agent", "Good words")]);

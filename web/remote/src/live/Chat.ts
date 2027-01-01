@@ -148,7 +148,7 @@ export class Chat {
     this.isAsking = false;
     this.retries = 0;
     this.trouble.value = undefined;
-    this.newest = event.page;
+    this.newest = event.page.items.length === 0 ? this.newest : event.page;
     this.row.value = event.row;
     this.agent = event.row ?? this.agent;
     this.talk.value = withLatest(this.talk.value, event.page, !this.place.isFollowing);
