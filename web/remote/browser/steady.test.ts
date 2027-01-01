@@ -134,10 +134,10 @@ const wordsOf = (part: Locator) =>
   part.evaluate((one) => {
     const range = document.createRange();
     range.selectNodeContents(one);
-    const { left, right: end, top, bottom, width } = range.getBoundingClientRect();
+    const { left, right: end, top, bottom } = range.getBoundingClientRect();
     const right = Math.min(end, one.getBoundingClientRect().right);
 
-    return { left, right, top, bottom, share: (right - left) / width };
+    return { left, right, top, bottom, end };
   });
 
 type Box = Record<"left" | "right" | "top" | "bottom", number>;
@@ -148,13 +148,26 @@ const areApart = (one: Box, other: Box) =>
   one.top >= other.bottom ||
   one.bottom <= other.top;
 
-/** The fonts of the engines differ in width, so a long name may end in an ellipsis. */
-const READABLE_SHARE = 0.5;
+const prefixWidth = (name: Locator) =>
+  name.evaluate((title) => {
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;white-space:nowrap;width:max-content";
+    probe.textContent = "Coordi…";
+    title.append(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return width;
+  });
 
 /** The name stays readable, uncovered and in place while a slow check shows its word. */
 async function keepsName(page: Page, open: string, name: Locator) {
   const place = await wordsOf(name);
-  assert.ok(place.share >= READABLE_SHARE, `${place.share} of the name shows`);
+  if (open === PUSH_OPEN) {
+    assert.equal(await name.textContent(), "Coordinator");
+    assert.ok(place.right - place.left >= (await prefixWidth(name)), "Coordi… fits");
+  } else {
+    assert.equal(place.right, place.end, "the full name fits");
+  }
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
   await page.route("**/api/session", async (route) => {
     await held;
@@ -412,11 +425,9 @@ async function edgesFollow(page: Page) {
   assert.equal(new Set(dimmed).size, 1);
   assert.notEqual(dimmed[0], light[0]);
 
+  const beforeDark = await page.evaluate(() => document.body.style.backgroundColor);
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForFunction(
-    (old) => document.body.style.backgroundColor !== old,
-    await page.evaluate(() => document.body.style.backgroundColor),
-  );
+  await page.waitForFunction((old) => document.body.style.backgroundColor !== old, beforeDark);
   const dark = await edgeColors(page);
   assert.equal(new Set(dark).size, 1);
   assert.notEqual(dark[0], dimmed[0]);

@@ -61,3 +61,15 @@ test("a slide that the browser ends opens nothing, and the next tap counts", asy
   await app.findAll("nav button")[1]?.trigger("click", { detail: 1 });
   assert.deepEqual(picked, ["agents"]);
 });
+
+test("a second finger leaves the first slide in control of the pill", async () => {
+  const { app, picked, point } = openTabs();
+  const pill = app.get<HTMLElement>(".kit-pill").element;
+  await point("pointerdown", 40);
+  await point("pointermove", 70);
+  assert.equal(pill.style.transform, "translateX(30px)");
+  await app.get(".kit-tabs-in").trigger("pointerdown", { pointerId: 2, isPrimary: false });
+  await point("pointerup", 70);
+  assert.equal(pill.style.transform, "translateX(0%)");
+  assert.deepEqual(picked, []);
+});

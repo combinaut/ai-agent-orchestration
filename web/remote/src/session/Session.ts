@@ -152,7 +152,6 @@ export class Session {
     }
   }
 
-  /** A report that got lost waits for the next pause to end, so one at most is under way. */
   private async report() {
     this.stopReport();
     this.reportedAt = Date.now();

@@ -1,5 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
+import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { strictTemplates } from "./build/strictTemplates.ts";
@@ -15,6 +16,14 @@ export default defineConfig({
       template: { compilerOptions: { hoistStatic: false, nodeTransforms: [strictTemplates] } },
     }),
     tailwindcss(),
+    {
+      name: "tailwind-license",
+      apply: "build",
+      writeBundle() {
+        const license = readFileSync(path("node_modules/tailwindcss/LICENSE"), "utf8");
+        appendFileSync(path("dist/licenses.txt"), `\n## tailwindcss (MIT)\n\n${license}`);
+      },
+    },
   ],
   build: {
     outDir: path("dist"),
