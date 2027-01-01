@@ -35,3 +35,23 @@ fn back_revokes_the_code_and_keeps_the_session() {
         assert_eq!(status(&browser.get("api/safety")), "200");
     });
 }
+
+#[test]
+fn progress_tracks_login_page_registration_and_sign_in() {
+    run(|addr, own| {
+        get(addr, "", HOST, "");
+        assert!(own.app.progress().wrong);
+        let mut browser = Browser::open(addr);
+        assert_eq!(status(&browser.get("pair")), "200");
+        assert!(own.app.progress().page);
+        let options = json_body(&browser.post(&json!({"pair":own.code})));
+        let key: Value = phone(1).register(&options);
+        browser.post(&json!({"register":key}));
+        assert!(own.app.progress().passkey());
+        assert!(!own.app.progress().signed());
+        let options = json_body(&browser.post(&json!("login")));
+        let answer: Value = phone(1).sign(challenge(&options), 1, VERIFIED);
+        browser.post(&json!({"verify": answer}));
+        assert!(own.app.progress().signed());
+    });
+}
