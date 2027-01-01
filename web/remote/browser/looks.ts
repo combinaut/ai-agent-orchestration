@@ -14,8 +14,8 @@ export const hiddenTabs = (page: Page) =>
         const gaps = [left, top, innerWidth - right, innerHeight - bottom];
         const points = [left + 4, (left + right) / 2, right - 4];
 
-        const badge = tab.querySelector(".kit-count") ?? tab;
-        const { left: start, right: end } = badge.getBoundingClientRect();
+        const dot = tab.querySelector(".kit-alert-dot") ?? tab;
+        const { left: start, right: end } = dot.getBoundingClientRect();
         gaps.push(tab.clientWidth + 1 - tab.scrollWidth, start - left, right - end);
 
         return (

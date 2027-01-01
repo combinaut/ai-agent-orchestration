@@ -178,7 +178,9 @@ async function findsNoCut(page: Page, tab: string) {
 
 async function visitNarrow(page: Page) {
   await page.getByText("snoozed on Mac").waitFor();
-  assert.match(await page.locator("nav button").first().innerText(), /99\+/);
+  const todo = page.locator("nav button").first();
+  assert.doesNotMatch(await todo.innerText(), /\d/);
+  assert.ok(await todo.locator(".kit-alert-dot").isVisible());
   assert.deepEqual(await hiddenTabs(page), []);
 
   for (const tab of TABS) {
@@ -319,7 +321,7 @@ for (const look of ["ios", "android"] as const) {
 
     testReaders(look, () => browser);
 
-    test("the longest names and 99+ fit in 320 px", async () => {
+    test("the longest names and tab dots fit in 320 px", async () => {
       const long = { ...setting, mode: "long", width: 320 } as const;
       assert.deepEqual(await onPhone(browser, long, visitNarrow), []);
     });

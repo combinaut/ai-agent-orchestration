@@ -69,7 +69,7 @@ async function checkTabs(page: Page) {
   assert.ok(y >= PHONE.height - 72 && height <= 48, `tabs from ${y}, ${height} px high`);
   assert.deepEqual(await hiddenTabs(page), []);
 
-  for (const name of [/^To do 3 open$/, /^Agents$/, /^PRs$/, /^More/]) {
+  for (const name of [/^To do has open items$/, /^Agents$/, /^PRs$/, /^More/]) {
     // oxlint-disable-next-line no-await-in-loop
     assert.equal(await page.locator("nav").getByRole("button", { name }).count(), 1, `${name}`);
   }
@@ -78,7 +78,7 @@ async function checkTabs(page: Page) {
     .locator(".kit-tab-label")
     .evaluateAll((labels) => labels.map((label) => label.getBoundingClientRect().width));
   assert.deepEqual(widths, [1, 1, 1, 1]);
-  assert.equal(await page.locator("nav .kit-count").isVisible(), true);
+  assert.equal(await page.locator("nav .kit-alert-dot").count(), 2);
 }
 
 async function visitColumn(page: Page) {

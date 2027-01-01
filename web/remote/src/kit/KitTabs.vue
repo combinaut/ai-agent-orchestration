@@ -8,8 +8,7 @@ export interface Tab<Of extends string> {
   name: Of;
   label: string;
   icon: IconName;
-  count?: number;
-  alert?: boolean;
+  alert?: string;
 }
 
 const SLIDE_AFTER_PX = 9;
@@ -25,7 +24,6 @@ const over = ref<Name>();
 let finger: { id: number; startX: number } | undefined;
 let slid = false;
 
-const countText = (count: number) => (count > 99 ? "99+" : String(count));
 const indexOf = (name: Name) => tabs.findIndex((tab) => tab.name === name);
 const isOn = (name: Name) => name === (over.value ?? active);
 
@@ -135,17 +133,11 @@ function onClick(event: MouseEvent) {
             <path class="kit-tab-cut" :d="filledIcons[tab.icon]?.cut" />
           </svg>
         </span>
-        <span class="kit-tab-label">
-          {{ tab.label }}
-          <span v-if="tab.alert" class="sr-only">needs attention</span>
-        </span>
-        <span v-if="tab.count" class="kit-count-place">
-          <span class="kit-count">
-            {{ countText(tab.count) }}
-            <span class="sr-only">open</span>
-          </span>
-        </span>
-        <span v-else-if="tab.alert" class="kit-alert-dot" aria-hidden="true" />
+        <span class="kit-tab-label">{{ tab.label }}</span>
+        <template v-if="tab.alert">
+          <span class="sr-only">{{ tab.alert }}</span>
+          <span class="kit-alert-dot" aria-hidden="true" />
+        </template>
       </button>
     </div>
   </nav>
