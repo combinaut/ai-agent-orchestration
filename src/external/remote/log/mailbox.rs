@@ -12,7 +12,7 @@ pub(super) fn migrate(db: &Transaction<'_>) -> Result<()> {
         "CREATE TABLE messages(
             id TEXT PRIMARY KEY,device TEXT NOT NULL,role INTEGER NOT NULL,text TEXT,
             state TEXT NOT NULL,why TEXT,session TEXT,wakes INTEGER NOT NULL,woken INTEGER,
-            made INTEGER NOT NULL,changed INTEGER NOT NULL,round INTEGER NOT NULL DEFAULT 0,digest BLOB
+            made INTEGER NOT NULL,changed INTEGER NOT NULL,round INTEGER NOT NULL DEFAULT 0,digest BLOB,delivered INTEGER NOT NULL DEFAULT 0
         ) STRICT;
         PRAGMA user_version=2;",
     )
@@ -112,7 +112,7 @@ fn accept(
         insert(db, &device, role, body, digest.as_slice(), now)?;
     } else if body.again {
         db.execute(
-            "UPDATE messages SET wakes=0,woken=NULL,round=?2,changed=?2
+            "UPDATE messages SET wakes=0,delivered=0,woken=NULL,round=?2,changed=?2
                     WHERE id=?1 AND state='waiting' AND round<=?2-600",
             (&body.id, now),
         )?;

@@ -162,7 +162,7 @@ async fn sign_out(
     let (jobs, store) = (app.jobs.clone(), app.sessions.clone());
     let end = move || {
         let kept = store.keep();
-        app.auth.write(Event::SignedOut(device))?;
+        app.auth.note(Event::SignedOut(device));
         kept.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
     };
     jobs.run_later(end).await??;

@@ -13,7 +13,7 @@ use axum::{
     http::HeaderMap,
     response::{IntoResponse, Response},
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 #[derive(Default)]
 pub(in crate::external::remote::http) struct Rates(HashMap<DeviceId, (Window, Window)>);
@@ -22,14 +22,40 @@ fn admit(app: &App, device: DeviceId, send: bool) -> Result<(), Code> {
     let paired = app.auth.paired()?;
     let mut rates = app.rates.lock().map_err(|_| Code::SERVICE_UNAVAILABLE)?;
     rates.0.retain(|id, _| paired.contains(id));
-    let windows = rates
-        .0
-        .entry(device)
-        .or_insert_with(|| (Window::new(12, 60), Window::new(60, 60)));
-    let rate = if send { &mut windows.0 } else { &mut windows.1 };
-    rate.allow(clock::now())
-        .then_some(())
-        .ok_or(Code::TOO_MANY_REQUESTS)
+    rates.check(device, send, clock::now())
+}
+
+impl Rates {
+    fn check(&mut self, device: DeviceId, send: bool, now: Duration) -> Result<(), Code> {
+        let windows = self
+            .0
+            .entry(device)
+            .or_insert_with(|| (Window::new(12, 60), Window::new(60, 60)));
+        let rate = if send { &mut windows.0 } else { &mut windows.1 };
+        rate.allow(now).then_some(()).ok_or(Code::TOO_MANY_REQUESTS)
+    }
+}
+
+#[test]
+fn mailbox_limits_are_per_route() {
+    let mut rates = Rates::default();
+    let device = DeviceId::from_random([1; 16]);
+    let refused = Err(Code::TOO_MANY_REQUESTS);
+    for i in 0..24 {
+        let expected = if i < 12 { Ok(()) } else { refused };
+        assert_eq!(rates.check(device, true, Duration::ZERO), expected);
+    }
+    for i in 0..120 {
+        let expected = if i < 60 { Ok(()) } else { refused };
+        assert_eq!(rates.check(device, false, Duration::ZERO), expected);
+    }
+    for send in [true, false] {
+        assert_eq!(rates.check(device, send, Duration::from_secs(60)), Ok(()));
+    }
+    assert_eq!(
+        refuse(Code::TOO_MANY_REQUESTS).headers()["retry-after"],
+        "60"
+    );
 }
 
 fn refuse(code: Code) -> Response {
@@ -59,7 +85,7 @@ pub(in crate::external::remote::http) async fn send(
     };
     let sent = app.jobs.run(work).await.and_then(|v| v).map_err(refuse)?;
     current(&app, &session).await.map_err(refuse)?;
-    Ok(Json(sent))
+    Ok(Json(activity(&app, sent)))
 }
 
 pub(in crate::external::remote::http) async fn sent(
@@ -83,7 +109,9 @@ pub(in crate::external::remote::http) async fn sent(
         .map_err(refuse)?
         .map_err(|_| refuse(Code::SERVICE_UNAVAILABLE))?;
     current(&app, &session).await.map_err(refuse)?;
-    Ok(Json(sent))
+    Ok(Json(
+        sent.into_iter().map(|row| activity(&app, row)).collect(),
+    ))
 }
 
 fn target(
@@ -109,4 +137,9 @@ fn target(
     let paths = Paths::from_env().map_err(|_| Code::SERVICE_UNAVAILABLE)?;
     peers::route(&paths, &binding).ok_or(Code::FAILED_DEPENDENCY)?;
     Ok(binding.role)
+}
+
+fn activity(app: &App, row: ChatSent) -> ChatSent {
+    use crate::domain::remote::agents::AgentState;
+    row.activity(|role| matches!(app.chat.holder(role), Ok(Some(agent)) if agent.state == AgentState::Working))
 }

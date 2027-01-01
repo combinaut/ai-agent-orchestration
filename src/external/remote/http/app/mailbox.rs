@@ -75,7 +75,7 @@ impl Mailbox {
             return false;
         }
         if peers::send(paths, &peer, &row.id) {
-            let _ = app.auth.log.woken(&row.id, clock::seconds());
+            let _ = app.auth.log.woken(row, clock::seconds());
         }
         true
     }

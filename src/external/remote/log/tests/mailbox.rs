@@ -63,7 +63,10 @@ fn busy_retry_and_handover() {
     let row = h.log.waiting(2).unwrap().remove(0);
     assert!(row.due(2, "one", false));
     assert!(h.log.claim(&row, "one", 2).unwrap());
-    h.log.woken(&row.id, 2).unwrap();
+    h.log.woken(&row, 2).unwrap();
+    let sent = h.log.send(id(), &b, 3, || panic!()).unwrap();
+    assert_eq!(sent.waits, Some(Wait::Wake));
+    assert_eq!(sent.activity(|role| role == 7).waits, Some(Wait::Busy));
     let log = Log::new(Folder::open(h.path.clone()).unwrap(), MAX_PAGES);
     let row = log.waiting(901).unwrap().remove(0);
     assert!(!row.due(901, "one", false));
@@ -72,10 +75,7 @@ fn busy_retry_and_handover() {
         Some(Wait::Late)
     );
     b.again = true;
-    assert_ne!(
-        log.send(id(), &b, 902, || panic!()).unwrap().waits,
-        Some(Wait::Late)
-    );
+    assert_eq!(log.send(id(), &b, 902, || panic!()).unwrap().waits, None);
     check_successor(&log, &b);
 }
 
@@ -91,9 +91,9 @@ fn check_successor(log: &Log, b: &ChatSend) {
 #[test]
 fn waiting_limits_and_expiration() {
     let h = home(MAX_PAGES);
-    for n in 0..32 {
+    for n in 0..64 {
         let result = h.log.send(id(), &body(n), 1, || Ok(n / 8));
-        assert_eq!(result.is_ok(), n % 8 < 4);
+        assert_eq!(result.is_ok(), n < 32 && n % 8 < 4);
     }
     assert_eq!(
         h.log.send(id(), &body(33), 1, || Ok(6)),
@@ -175,4 +175,20 @@ fn missing_role_and_off_cancel_unread_rows() {
     for id in ids {
         assert!(h.log.take(&id, None, 62).unwrap().is_none());
     }
+}
+
+#[test]
+fn failed_attempts_count_without_reporting_delivery() {
+    let h = home(MAX_PAGES);
+    let b = body(1);
+    let send = |now| h.log.send(id(), &b, now, || Ok(7)).unwrap();
+    assert_eq!(send(1).waits, None);
+    for now in [2, 32, 212] {
+        let row = h.log.waiting(now).unwrap().remove(0);
+        assert!(row.due(now, "one", true));
+        assert!(h.log.claim(&row, "one", now).unwrap());
+        assert_eq!(send(now).waits, None);
+    }
+    assert!(!h.log.waiting(600).unwrap()[0].due(600, "one", true));
+    assert_eq!(send(601).waits, Some(Wait::Late));
 }

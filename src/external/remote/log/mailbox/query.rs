@@ -20,13 +20,14 @@ impl Log {
 pub(super) fn one(db: &Transaction<'_>, device: &str, id: &str, now: i64) -> Result<ChatSent> {
     let row = db
         .query_row(
-            "SELECT state,why,wakes,round,changed FROM messages WHERE device=?1 AND id=?2",
+            "SELECT state,why,delivered,round,changed,role FROM messages WHERE device=?1 AND id=?2",
             (device, id),
             |r| decode(r, id, now),
         )
         .optional()?;
     Ok(row.unwrap_or_else(|| ChatSent {
         id: id.into(),
+        pending_role: None,
         state: State::Unknown,
         why: None,
         waits: None,
@@ -48,16 +49,18 @@ fn decode(r: &rusqlite::Row<'_>, id: &str, now: i64) -> Result<ChatSent> {
         None => None,
         _ => return Err(rusqlite::Error::InvalidQuery),
     };
-    let wakes: u8 = r.get(2)?;
+    let delivered: bool = r.get(2)?;
     let round: i64 = r.get(3)?;
-    let waits = (state == State::Sent).then_some(if now.saturating_sub(round) >= 600 {
-        Wait::Late
-    } else if wakes == 0 {
-        Wait::Busy
+    let pending_role = (state == State::Sent).then_some(r.get::<_, i64>(5)?.cast_unsigned());
+    let waits = if pending_role.is_none() {
+        None
+    } else if now.saturating_sub(round) >= 600 {
+        Some(Wait::Late)
     } else {
-        Wait::Wake
-    });
+        delivered.then_some(Wait::Wake)
+    };
     Ok(ChatSent {
+        pending_role,
         id: id.into(),
         state,
         why,

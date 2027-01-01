@@ -22,6 +22,8 @@ pub(crate) struct ChatIds {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct ChatSent {
+    #[serde(skip)]
+    pub pending_role: Option<u64>,
     pub id: String,
     pub state: State,
     pub waits: Option<Wait>,
@@ -55,6 +57,15 @@ pub(crate) enum Why {
     Ended,
     SignedOut,
     Expired,
+}
+
+impl ChatSent {
+    pub(crate) fn activity(mut self, working: impl FnOnce(u64) -> bool) -> Self {
+        if self.waits != Some(Wait::Late) && self.pending_role.is_some_and(working) {
+            self.waits = Some(Wait::Busy);
+        }
+        self
+    }
 }
 
 pub(crate) fn valid_id(id: &str) -> bool {

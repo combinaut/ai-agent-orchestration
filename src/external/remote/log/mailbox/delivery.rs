@@ -58,8 +58,14 @@ impl Log {
         })
     }
 
-    pub(in crate::external::remote) fn woken(&self, id: &str, now: i64) -> Result<(), Error> {
-        self.mailbox(|db| audit(db, id, MessageEvent::Woken, now))
+    pub(in crate::external::remote) fn woken(&self, row: &Waiting, now: i64) -> Result<(), Error> {
+        self.mailbox(|db| {
+            db.execute(
+                "UPDATE messages SET delivered=1 WHERE id=?1 AND round=?2 AND state='waiting'",
+                (&row.id, row.round),
+            )?;
+            audit(db, &row.id, MessageEvent::Woken, now)
+        })
     }
 
     pub(in crate::external::remote) fn take(

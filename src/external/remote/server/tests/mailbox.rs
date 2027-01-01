@@ -1,3 +1,4 @@
+use super::browser::ORIGIN;
 use super::*;
 
 const SEND: &str = "api/chat/send";
@@ -44,9 +45,7 @@ fn mailbox_refuses_bad_fields_before_selection() {
             body[key] = json!(value);
             assert_eq!(status(&phone.post_to(SEND, &body)), "422", "{key}");
         }
-        let mut body = message();
-        body["text"] = json!("x".repeat(65536));
-        assert_eq!(status(&phone.post_to(SEND, &body)), "413");
+        oversized(own, &phone);
         for n in [0, 32] {
             assert_eq!(
                 status(&phone.post_to(SENT, &json!({"ids":vec![ID;n]}))),
@@ -54,32 +53,6 @@ fn mailbox_refuses_bad_fields_before_selection() {
             );
         }
     });
-}
-
-#[test]
-fn mailbox_limits_are_per_route() {
-    run(|addr, own| {
-        let mut phone = Browser::signed_in(addr, own);
-        phone.reload();
-        for (path, body, count, code) in [
-            (SEND, message(), 12, "409"),
-            (SENT, json!({"ids":vec![ID;16]}), 60, "200"),
-        ] {
-            check_rate(&mut phone, path, &body, count, code);
-        }
-    });
-}
-
-fn check_rate(phone: &mut Browser, path: &str, body: &Value, count: usize, code: &str) {
-    for i in 0..count * 2 {
-        let reply = phone.post_to(path, body);
-        if i < count {
-            assert_eq!(status(&reply), code);
-        } else {
-            assert_eq!(status(&reply), "429");
-            assert!(reply.to_lowercase().contains("retry-after:"));
-        }
-    }
 }
 
 #[test]
@@ -101,4 +74,20 @@ fn mailbox_lost_reply_retries_without_a_stream_and_sign_out_cancels() {
         assert_eq!(status(&phone.post_to("signout", &json!({}))), "200");
         assert_eq!(log.take(ID, None, clock::seconds()).unwrap(), None);
     });
+}
+
+fn oversized(own: &Own, phone: &Browser) {
+    use hyper::service::Service;
+    let service = TowerToHyperService::new(http::router(own.app.clone()));
+    let request = hyper::Request::post(format!("/{SEND}"))
+        .header("host", HOST)
+        .header("origin", ORIGIN)
+        .header("tailscale-user-login", "owner@example.org")
+        .header("cookie", &phone.cookie)
+        .header("x-csrf", &phone.token)
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(vec![b'x'; 65536]))
+        .unwrap();
+    let result = tokio::runtime::Handle::current().block_on(service.call(request));
+    assert_eq!(result.unwrap().status(), 413);
 }
