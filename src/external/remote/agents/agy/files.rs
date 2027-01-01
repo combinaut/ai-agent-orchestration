@@ -49,24 +49,36 @@ pub(super) fn lookup(pid: u32, root: &Path, end: Instant) -> Result<Option<Strin
     let path = std::path::PathBuf::from(format!("/proc/{pid}"));
     let now = Instant::now();
     let limit = timeout(end, now).ok_or(())?;
-    Ok(proc_session(&path, root, now + limit))
+    Ok(proc_session(&path, root, now + limit, std::fs::read_link))
 }
 
 #[cfg(any(test, target_os = "linux"))]
-pub(super) fn proc_session(path: &Path, root: &Path, end: Instant) -> Option<String> {
+pub(super) fn proc_session(
+    path: &Path,
+    root: &Path,
+    end: Instant,
+    mut read_link: impl FnMut(std::path::PathBuf) -> std::io::Result<std::path::PathBuf>,
+) -> Option<String> {
     use std::fs;
     let command = path.join("comm");
     if fs::read(&command).ok()? != b"agy\n" {
         return None;
     }
     let mut remaining: usize = 1024 * 1024;
-    let paths = fs::read_dir(path.join("fd")).ok()?.map(|entry| {
+    let paths = fs::read_dir(path.join("fd")).ok()?.filter_map(|entry| {
         if Instant::now() >= end {
-            return None;
+            return Some(None);
         }
-        let target = fs::read_link(entry.ok()?.path()).ok()?;
-        remaining = remaining.checked_sub(target.as_os_str().len() + 1)?;
-        Some(target)
+        let target = match entry.and_then(|entry| read_link(entry.path())) {
+            Ok(target) => target,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(_) => return Some(None),
+        };
+        let Some(left) = remaining.checked_sub(target.as_os_str().len() + 1) else {
+            return Some(None);
+        };
+        remaining = left;
+        Some(Some(target))
     });
     let session = unique_lock(paths, root)?;
     (Instant::now() < end && fs::read(command).ok()? == b"agy\n").then_some(session)

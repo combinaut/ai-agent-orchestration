@@ -106,32 +106,6 @@ fn command_time_is_charged_to_one_poll() {
 }
 
 #[test]
-fn proc_requires_readable_descriptors_and_agy_command() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path();
-    let end = Instant::now() + BUDGET;
-    let read = || proc_session(path, Path::new("/root"), end);
-    assert_eq!(read(), None);
-    std::fs::write(path.join("comm"), "agy\n").unwrap();
-    assert_eq!(read(), None);
-    std::fs::create_dir(path.join("fd")).unwrap();
-    let link = |id, fd: &str| {
-        std::os::unix::fs::symlink(
-            format!("/root/presence/{id}.lock"),
-            path.join("fd").join(fd),
-        )
-        .unwrap();
-    };
-    link(A, "3");
-    std::fs::write(path.join("comm"), "other\n").unwrap();
-    assert_eq!(read(), None);
-    std::fs::write(path.join("comm"), "agy\n").unwrap();
-    assert_eq!(read(), Some(A.to_owned()));
-    link(B, "4");
-    assert_eq!(read(), None);
-}
-
-#[test]
 fn collector_publishes_the_verified_session_to_the_hub() {
     use crate::external::remote::{
         agents::{

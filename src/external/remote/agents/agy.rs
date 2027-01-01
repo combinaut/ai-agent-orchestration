@@ -94,8 +94,7 @@ impl Presence {
             if index < PANES && Instant::now() < now + BUDGET {
                 self.turn += 1;
                 slot.turn = self.turn;
-                let pid = info(&pane).and_then(|v| foreground(&v, &pane));
-                slot.probe = pid.and_then(|pid| refresh(slot.probe.take(), pid, now, &mut lookup));
+                slot.probe = check_pane(slot.probe.take(), &pane, info(&pane), now, &mut lookup);
             } else if index < PANES {
                 exhausted = true;
             }
@@ -127,6 +126,19 @@ fn prioritize(
     }
 }
 
+fn check_pane(
+    last: Option<Probe>,
+    pane: &str,
+    info: Option<Value>,
+    now: Instant,
+    lookup: &mut impl FnMut(u32) -> Result<Option<String>, ()>,
+) -> Option<Probe> {
+    let Some(info) = info else {
+        return retry(last);
+    };
+    refresh(last, foreground(&info, pane)?, now, lookup)
+}
+
 fn refresh(
     last: Option<Probe>,
     pid: u32,
@@ -136,7 +148,7 @@ fn refresh(
     let last = last.filter(|p| p.pid == pid);
     if last
         .as_ref()
-        .is_some_and(|p| now.duration_since(p.checked) < REFRESH)
+        .is_some_and(|p| !p.retry && now.duration_since(p.checked) < REFRESH)
     {
         return last;
     }
@@ -148,10 +160,14 @@ fn refresh(
             retry: false,
         })
     } else {
-        let mut probe = last.filter(|p| !p.retry)?;
-        probe.retry = true;
-        Some(probe)
+        retry(last)
     }
+}
+
+fn retry(last: Option<Probe>) -> Option<Probe> {
+    let mut probe = last.filter(|p| !p.retry)?;
+    probe.retry = true;
+    Some(probe)
 }
 
 fn foreground(info: &Value, pane: &str) -> Option<u32> {

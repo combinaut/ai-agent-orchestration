@@ -132,6 +132,7 @@ fn agy_skips_other_runtimes_and_reported_sessions() {
     assert_eq!(agents[2]["agent_session"]["value"], A);
 }
 
+mod descriptors;
 mod polling;
 use super::files::{identify, lsof, proc_session};
 
@@ -149,5 +150,42 @@ impl Presence {
                 .map(|bytes| identify(&bytes, pid, root))
                 .ok_or(())
         });
+    }
+}
+
+#[test]
+fn a_shell_clears_the_cached_conversation() {
+    let shell = json!({"pane_id":"one","foreground_processes":[{"name":"zsh","pid":1}]});
+    check_foreground([(Some(process("one", 1)), Some(A)), (Some(shell), None)]);
+}
+
+#[test]
+fn failed_process_info_gets_one_retry() {
+    let agy = Some(process("one", 1));
+    check_foreground([
+        (agy.clone(), Some(A)),
+        (None, Some(A)),
+        (Some(process("one", 2)), None),
+        (agy.clone(), Some(A)),
+        (None, Some(A)),
+        (agy, Some(A)),
+        (None, Some(A)),
+        (None, None),
+    ]);
+}
+
+fn check_foreground(turns: impl IntoIterator<Item = (Option<Value>, Option<&'static str>)>) {
+    let mut cache = Presence::default();
+    let now = Instant::now();
+    for (info, expected) in turns {
+        let mut rows = [agent("one")];
+        cache.poll(
+            &mut rows,
+            &HashSet::new(),
+            now,
+            |_| info.clone(),
+            |pid| (pid == 1).then(|| Some(A.to_owned())).ok_or(()),
+        );
+        assert_eq!(rows[0]["agent_session"]["value"].as_str(), expected);
     }
 }
