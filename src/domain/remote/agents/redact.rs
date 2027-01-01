@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 /// `xoxb-`, `xoxp-` or `AKIA` mask the token as `[hidden]`. A preceding letter, digit or
 /// underscore blocks a match, as does a hyphen for `sk-`.
 /// The `sk-` suffix also requires an ASCII digit and an uppercase ASCII letter.
-pub(super) fn redact_label(raw: &str) -> String {
+pub(in crate::domain::remote) fn redact_label(raw: &str) -> String {
     let mut label = String::with_capacity(raw.len());
     for part in raw.split_inclusive(char::is_whitespace) {
         let word = part.trim_end();

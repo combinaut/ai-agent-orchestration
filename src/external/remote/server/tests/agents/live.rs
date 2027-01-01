@@ -15,7 +15,10 @@ fn counted_source(current: Arc<AtomicUsize>) -> MultiSource {
 }
 
 fn events(text: &str) -> Vec<(&str, Value)> {
-    let frames = text.split("event: ").skip(1);
+    let frames = text
+        .split("event: ")
+        .skip(1)
+        .filter(|s| !s.starts_with("chat-lease"));
     let parts = frames.filter_map(|frame| frame.split_once("\ndata: "));
     parts
         .map(|(event, data)| {
@@ -33,7 +36,7 @@ fn one_stream_loads_all_four_screens_and_then_sends_only_the_changed_one() {
         let browser = Browser::signed_in(addr, own);
         let mut stream = open_stream(addr, &browser.cookie);
         let first = read_while(&mut stream, |data| {
-            !(data.contains("event: machine\n") && data.ends_with("\n\n"))
+            !(data.contains("event: chat-lease\n") && data.ends_with("\n\n"))
         });
         let (names, data): (Vec<_>, Vec<_>) = events(&first).into_iter().unzip();
         assert_eq!(names, ["todo", "agents", "prs", "machine"]);
@@ -42,7 +45,7 @@ fn one_stream_loads_all_four_screens_and_then_sends_only_the_changed_one() {
         assert_eq!(data[2]["status"]["kind"], "Live");
 
         count.store(5, Ordering::Relaxed);
-        let next = read_until(&mut stream, "\n\n");
+        let next = read_until(&mut stream, "event: todo");
         let (names, data): (Vec<_>, Vec<_>) = events(&next).into_iter().unzip();
         assert_eq!(names, ["todo"]);
         assert_eq!(data[0]["omitted"], 5);

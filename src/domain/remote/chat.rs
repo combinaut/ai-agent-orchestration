@@ -1,3 +1,6 @@
+mod clean;
+mod records;
+pub(crate) use records::Record;
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize, Serialize)]
@@ -66,4 +69,21 @@ fn conversation_fixture_fits_one_frame() {
     assert!(serde_json::to_vec(&event).unwrap().len() < 32 * 1024 - 32);
     let mut ids = std::collections::HashSet::new();
     assert!(event.page.items.iter().all(|item| ids.insert(&item.id)));
+}
+
+mod binding;
+pub(crate) use binding::{Binding, Runtime, roster};
+
+pub(crate) fn opaque(value: &str) -> u64 {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(value.as_bytes());
+    u64::from_be_bytes(digest[..8].try_into().unwrap_or_default())
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Action {
+    Open,
+    End,
+    Handover,
+    Denied,
 }
