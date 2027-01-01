@@ -41,7 +41,7 @@ pub(in crate::external::remote::log) fn append(
     words: &mut String,
 ) -> Result<()> {
     let mut query = db.prepare(
-        "SELECT path,preview FROM uploads JOIN messages
+        "SELECT path,preview,name FROM uploads JOIN messages
         ON messages.id=draft AND messages.device=uploads.device
         WHERE draft=?1 AND position IS NOT NULL ORDER BY position",
     )?;
@@ -53,6 +53,8 @@ pub(in crate::external::remote::log) fn append(
             first = false;
         }
         let path: String = row.get(0)?;
+        words.push('\n');
+        words.push_str(&row.get::<_, String>(2)?);
         words.push('\n');
         words.push_str(&path);
         if row.get::<_, bool>(1)? {

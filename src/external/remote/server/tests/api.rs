@@ -96,7 +96,7 @@ fn safety_checks_access_before_admission_and_after_the_log_read() {
     });
 }
 
-fn wait_for_full_pool(own: &Own) {
+pub(super) fn wait_for_full_pool(own: &Own) {
     let until = std::time::Instant::now() + Duration::from_secs(3);
     while !own.app.jobs_full() {
         assert!(std::time::Instant::now() < until);

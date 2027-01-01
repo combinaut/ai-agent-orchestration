@@ -138,7 +138,11 @@ fn ordered_claim_outlives_cleanup_and_read() {
     log.send(device, &msg, now, || Ok(9)).unwrap();
     log.sweep(now + 7200, false).unwrap();
     let words = log.take(&msg.id, None, now + 7200).unwrap().unwrap();
-    assert!(words.ends_with(&format!("{}\n{}", second.display(), first.display())));
+    assert!(words.ends_with(&format!(
+        "a.pdf\n{}\na.pdf\n{}",
+        second.display(),
+        first.display()
+    )));
     log.sweep(now + 86401, false).unwrap();
     assert!(first.exists() && second.exists());
     log.sweep(now + 172_800, false).unwrap();
@@ -146,4 +150,50 @@ fn ordered_claim_outlives_cleanup_and_read() {
     retry(&msg, now + 172_800).unwrap();
     msg.files.reverse();
     assert_eq!(retry(&msg, now + 172_800), Err(BAD));
+}
+
+#[test]
+fn upload_directory_belongs_to_the_log_inside_a_worktree() {
+    let (home, log) = home();
+    std::fs::create_dir(home.path().join(".git")).unwrap();
+    assert_eq!(
+        log.directory().unwrap(),
+        log.folder.path("uploads").canonicalize().unwrap()
+    );
+}
+
+#[test]
+fn upload_off_retains_only_taken_files_until_expiry() {
+    let (_home, log) = home();
+    let kept = ready(&log, key(1));
+    let unsent = ready(&log, key(2));
+    let part = kept.with_file_name(format!("{}.part", key(3).item));
+    fs::write(&part, b"x").unwrap();
+    let now = clock::seconds();
+    log.send(key(1).device, &message(), now, || Ok(7)).unwrap();
+    log.take(&message().id, None, now).unwrap().unwrap();
+    let mut other = key(3);
+    other.draft = key(4).item;
+    let waiting = ready(&log, other.clone());
+    let mut msg = message();
+    msg.id = other.draft;
+    msg.files = vec![other.item];
+    log.send(other.device, &msg, now, || Ok(9)).unwrap();
+    assert!(log.cancel_all().unwrap());
+    assert!(!waiting.exists());
+    assert!(kept.exists() && !unsent.exists() && !part.exists());
+    log.take(&message().id, None, now + 86400).unwrap();
+    assert!(!kept.exists());
+}
+
+#[test]
+fn upload_expiry_removes_the_jpeg() {
+    let (_home, log) = home();
+    let path = ready(&log, key(1));
+    let jpg = PathBuf::from(format!("{}.jpg", path.display()));
+    fs::write(&jpg, b"jpeg").unwrap();
+    log.mailbox(|db| db.execute("UPDATE uploads SET preview=1", []))
+        .unwrap();
+    log.sweep(clock::seconds() + 3600, false).unwrap();
+    assert!(!jpg.exists());
 }

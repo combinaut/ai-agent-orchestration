@@ -27,7 +27,7 @@ mod stream;
 pub(crate) mod todo;
 
 use crate::domain::remote::Code;
-pub(crate) use commands::{devices, lock_out, off, take};
+pub(crate) use commands::{devices, expire_uploads, lock_out, off, take};
 pub(crate) use instance::Off;
 pub(crate) use server::{Options, serve};
 use std::io;

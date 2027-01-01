@@ -84,3 +84,18 @@ fn upload_preview_reservation_falls_back_at_the_byte_limit() {
         );
     }
 }
+
+#[test]
+fn upload_keeps_the_last_extension() {
+    let mut h = HeaderMap::new();
+    h.insert("x-file-size", "2".parse().unwrap());
+    for ext in ["docx", "xlsx", "md", "pdf", "csv", "txt"] {
+        let name = format!("{}.{ext}", "%C3%A9".repeat(128));
+        h.insert("x-file-name", name.parse().unwrap());
+        let Operation::Upload(n, _) = metadata(&h).unwrap() else {
+            panic!()
+        };
+        assert!(n.len() <= 128 && n.ends_with(&format!(".{ext}")));
+        assert_eq!(crate::domain::remote::message::suffix(&n), ext);
+    }
+}

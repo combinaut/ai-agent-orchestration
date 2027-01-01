@@ -93,7 +93,10 @@ fn metadata(headers: &HeaderMap) -> Result<Operation, Code> {
         .chars()
         .filter(|c| !c.is_control() && !matches!(c, '/' | '\\'))
         .collect();
-    name.truncate(name.floor_char_boundary(128));
+    if name.len() > 128 {
+        let end = crate::domain::remote::message::extension(&name).map_or(0, |s| s.len() + 1);
+        name.replace_range(name.floor_char_boundary(128 - end)..name.len() - end, "");
+    }
     if name.trim().is_empty() {
         return Err(BAD);
     }

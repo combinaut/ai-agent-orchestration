@@ -10,6 +10,21 @@ use super::{
 use crate::domain::remote::{DeviceName, Event};
 use std::{fs::File, io, path::PathBuf, sync::Arc};
 
+pub(crate) fn expire_uploads(state: &std::path::Path) {
+    if !state.join("log.db").exists() {
+        return;
+    }
+    let Ok(folder) = Folder::open(state.to_owned()) else {
+        return;
+    };
+    if instance::running(&folder).unwrap_or(true) {
+        return;
+    }
+    if let Err(error) = Log::new(folder, MAX_PAGES).sweep(super::clock::seconds(), false) {
+        eprintln!("orch: could not clear expired phone files: {error}");
+    }
+}
+
 pub(crate) fn devices(state: PathBuf) -> Result<Vec<Listed>, Error> {
     let devices = DeviceFile::of_any_host(Folder::open(state)?).load()?;
     Ok(devices.iter().map(Listed::from).collect())
@@ -99,14 +114,20 @@ pub(super) fn finish_off(folder: &Folder) -> io::Result<Off> {
     if off == Off::Killed {
         Arc::new(Log::new(folder.clone(), MAX_PAGES)).write_stopped();
     }
-    if let Some(_instance) = instance::Instance::take(folder)? {
-        super::route::recover(folder, &super::tailscale::control::Serve)?;
+    let Some(_instance) = instance::Instance::take(folder)? else {
+        return Err(io::Error::other("Remote restarted during shutdown."));
+    };
+    let recovered = super::route::recover(folder, &super::tailscale::control::Serve);
+    if folder.identity("log.db")?.is_some() || folder.path("uploads").exists() {
+        match Log::new(folder.clone(), MAX_PAGES).cancel_all() {
+            Ok(true) => println!("Files taken by agents stay for up to 24 hours after pickup."),
+            Ok(false) => (),
+            Err(error) => {
+                eprintln!("orch: could not clear pending phone messages and files: {error}");
+            }
+        }
     }
-    if folder.identity("log.db")?.is_some()
-        && let Err(error) = Log::new(folder.clone(), MAX_PAGES).cancel_all()
-    {
-        eprintln!("orch: could not cancel pending phone messages: {error}");
-    }
+    recovered?;
     if disabled? && off == Off::Already {
         return Ok(Off::Stopped);
     }

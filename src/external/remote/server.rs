@@ -68,8 +68,7 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     let (webauthn, host) = webauthn(&site.origin)?;
     let devices = DeviceFile::new(folder.clone(), host);
     let log = Arc::new(Log::new(folder.clone(), MAX_PAGES));
-    log.sweep(super::clock::seconds(), true)
-        .map_err(io::Error::other)?;
+    log.start_uploads();
     let (auth, code) = auth::Auth::new(webauthn, devices, log.clone(), options.add, clock::now())?;
     let sessions = Store::open(folder, stay, &auth.paired().unwrap_or_default());
     eprintln!("Open {}", site.origin);
@@ -84,11 +83,12 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     let server = tokio::spawn(accept(listener, http::router(app.clone())));
     stop.recv().await;
     server.abort();
-    shutdown(&app, log);
+    shutdown(&app, log).await;
     Ok(())
 }
 
-pub(super) fn shutdown(app: &http::App, log: Arc<Log>) {
+pub(super) async fn shutdown(app: &http::App, log: Arc<Log>) {
+    log.stop_uploads().await;
     app.agents.stop();
     app.sessions.close();
     log.write_stopped();

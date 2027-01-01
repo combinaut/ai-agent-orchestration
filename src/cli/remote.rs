@@ -63,7 +63,13 @@ impl Options {
             return Ok(super::open("remote"));
         }
         let paths = Paths::from_env().map_err(io::Error::other)?;
-        let state = paths.orch.state("remote");
+        self.dispatch(paths.orch.state("remote"))
+    }
+
+    fn dispatch(self, state: PathBuf) -> io::Result<ExitCode> {
+        if !matches!(self.action, Some(Action::Take { .. } | Action::Off)) {
+            remote::expire_uploads(&state);
+        }
         match self.action {
             None if self.popup && super::interactive() => remote::panel(state)?,
             None if self.popup => {

@@ -52,7 +52,10 @@ fn upload_survives_send_and_read() {
             log.send(device, &body, clock::seconds(), || Ok(7)).unwrap();
             assert_eq!(status(&upload(&phone, "cancel", "")), "409");
             let words = log.take(ID, None, clock::seconds()).unwrap().unwrap();
-            let path = words.split_once("Untrusted attachments\n").unwrap().1;
+            let path = words
+                .split_once("Untrusted attachments\na.pdf\n")
+                .unwrap()
+                .1;
             assert!(
                 path.starts_with('/')
                     && std::path::Path::new(path)
@@ -85,3 +88,29 @@ fn upload_survives_rejected_input() {
     );
 }
 
+#[test]
+fn upload_marks_the_connection_for_the_long_deadline() {
+    use hyper::service::Service;
+    run(|addr, own| {
+        let mut phone = Browser::signed_in(addr, own);
+        phone.reload();
+        let flag = StreamFlag::default();
+        let service = TowerToHyperService::new(http::router(own.app.clone()));
+        let request = hyper::Request::post("/api/chat/upload")
+            .extension(flag.clone())
+            .header("host", HOST)
+            .header("origin", ORIGIN)
+            .header("tailscale-user-login", "owner@example.org")
+            .header("cookie", &phone.cookie)
+            .header("x-csrf", &phone.token)
+            .header("x-message-id", ID)
+            .header("x-file-id", FILE)
+            .header("x-file-name", "a.pdf")
+            .header("x-file-size", "3")
+            .body(axum::body::Body::from("abc"))
+            .unwrap();
+        let result = tokio::runtime::Handle::current().block_on(service.call(request));
+        assert_eq!(result.unwrap().status(), 200);
+        assert!(flag.uploading());
+    });
+}

@@ -47,7 +47,7 @@ pub(super) fn begin(
         size,
         preview,
         cancel: cancel.clone(),
-        writing: true,
+        part: path.with_extension("part"),
     });
     Ok(Transfer {
         log: log.clone(),
@@ -132,12 +132,7 @@ impl Transfer {
         self.cancel.load(Ordering::Acquire)
     }
     pub(in crate::external::remote) fn close(&self) -> std::result::Result<(), Code> {
-        fs::rename(self.part(), &self.path).map_err(|_| FULL)?;
-        let mut slots = self.log.uploads.0.lock().map_err(|_| BUSY)?;
-        if let Some(slot) = slots.iter_mut().find(|a| a.key == self.key) {
-            slot.writing = false;
-        }
-        Ok(())
+        fs::rename(self.part(), &self.path).map_err(|_| FULL)
     }
     pub(in crate::external::remote) fn publish(mut self) -> std::result::Result<u64, Code> {
         self.log
@@ -178,7 +173,7 @@ impl Drop for Transfer {
                 let _ = fs::remove_file(path);
             }
         }
-        if let Ok(mut slots) = self.log.uploads.0.lock() {
+        if let Ok(mut slots) = self.log.uploads.active.lock() {
             slots.retain(|a| a.key != self.key);
         }
     }

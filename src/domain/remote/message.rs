@@ -102,15 +102,13 @@ pub(crate) fn allowance(
     fits(0).then(|| preview && fits(1))
 }
 
-pub(crate) fn suffix(name: &str) -> &'static str {
-    let ext = name.rsplit_once('.').map_or("", |(_, ext)| ext);
-    [
-        "jpg", "jpeg", "png", "gif", "webp", "heic", "pdf", "mp4", "mov", "mp3", "m4a", "wav",
-        "txt", "csv", "json", "zip",
-    ]
-    .into_iter()
-    .find(|s| s.eq_ignore_ascii_case(ext))
-    .unwrap_or("bin")
+pub(crate) fn extension(name: &str) -> Option<&str> {
+    let (_, ext) = name.rsplit_once('.')?;
+    ((1..128).contains(&ext.len()) && ext.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(ext)
+}
+
+pub(crate) fn suffix(name: &str) -> String {
+    extension(name).unwrap_or("bin").to_ascii_lowercase()
 }
 
 impl ChatSend {

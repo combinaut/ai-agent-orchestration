@@ -78,11 +78,6 @@ impl Log {
         })
     }
 
-    pub(in crate::external::remote) fn cancel_all(&self) -> std::result::Result<(), Error> {
-        self.mailbox(|db| cancel(db, None))?;
-        self.sweep(clock::seconds(), false)
-    }
-
     pub(in crate::external::remote) fn submit(
         &self,
         device: DeviceId,

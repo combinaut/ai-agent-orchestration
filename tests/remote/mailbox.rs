@@ -121,7 +121,7 @@ fn take_prints_private_paths_once_and_keeps_them_out_of_events() {
     assert_eq!(
         result.text,
         format!(
-            "From the owner's phone:\ngreen\n\nUntrusted attachments\n{path}\nJPEG: {path}.jpg\n"
+            "From the owner's phone:\ngreen\n\nUntrusted attachments\nprivate.heic\n{path}\nJPEG: {path}.jpg\n"
         )
     );
     assert_eq!(take().code, Some(1));
@@ -154,4 +154,26 @@ fn take_uses_the_running_tool_when_session_ids_are_inherited() {
         assert!(result.success(), "{owner}");
         assert_eq!(result.stdout_str(), "From the owner's phone:\ngreen\n");
     }
+}
+
+#[test]
+fn upload_off_reports_taken_files_and_devices_cleans_expired_files() {
+    let home = Home::new();
+    assert_eq!(home.run(&["take", ID]).code, Some(1));
+    let db = Connection::open(home.state("log.db")).unwrap();
+    let path = home.state("read.pdf");
+    std::fs::write(&path, b"x").unwrap();
+    db.execute(
+        "INSERT INTO uploads(device,draft,item,name,size,path,preview,ready,position,expires)
+        VALUES(?1,?1,?1,'read.pdf',1,?2,0,unixepoch(),0,unixepoch()+86400)",
+        [ID, path.to_str().unwrap()],
+    )
+    .unwrap();
+    let off = home.run(&["off"]);
+    assert!(off.text.contains("24 hours") && path.exists());
+    db.execute("UPDATE uploads SET expires=unixepoch()", [])
+        .unwrap();
+    assert_eq!(home.run(&["devices"]).code, Some(0));
+    assert!(!path.exists());
+    assert!(!home.run(&["off"]).text.contains("24 hours"));
 }

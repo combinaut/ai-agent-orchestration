@@ -1,16 +1,12 @@
 mod mailbox;
+mod stop;
 pub(super) use mailbox::Refusal;
-pub(super) mod uploads;
 mod pending;
+pub(super) mod uploads;
 use super::{clock, folder::Folder};
 use crate::domain::remote::{DeviceId, Event};
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction, TransactionBehavior};
-use std::{
-    path::PathBuf,
-    sync::{Arc, Mutex, mpsc},
-    thread,
-    time::Duration,
-};
+use std::{path::PathBuf, sync::Mutex, time::Duration};
 use time::OffsetDateTime;
 
 const FILE: &str = "log.db";
@@ -131,16 +127,6 @@ impl Log {
             percent,
             full: is_full(db)?,
         })
-    }
-
-    /// Waits for a short time only, so a stuck log cannot keep the server running.
-    pub(super) fn write_stopped(self: Arc<Self>) {
-        let (done, written) = mpsc::channel();
-        thread::spawn(move || {
-            let _ = self.write(Event::Stopped);
-            let _ = done.send(());
-        });
-        let _ = written.recv_timeout(WRITER_WAIT);
     }
 
     fn connect(&self) -> rusqlite::Result<Connection> {

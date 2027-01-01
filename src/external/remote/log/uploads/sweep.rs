@@ -3,25 +3,47 @@ use crate::domain::remote::message::valid_id;
 use std::{collections::HashSet, fs, io, path::Path};
 
 impl Log {
-    pub(super) fn directory(&self) -> io::Result<PathBuf> {
-        let home = if cfg!(test) {
-            self.folder
-                .path("")
-                .parent()
-                .ok_or_else(|| io::Error::other("missing test home"))?
-                .to_owned()
-        } else {
-            PathBuf::from(std::env::var_os("HOME").ok_or_else(|| io::Error::other("missing HOME"))?)
-        };
-        let dir = home.join("Library/Application Support/orch/RemoteUploads");
-        let path = Folder::open(dir)?.path("").canonicalize()?;
-        if path
-            .ancestors()
-            .any(|p| p.join(".git").symlink_metadata().is_ok())
-        {
-            return Err(io::Error::other("upload folder inside a worktree"));
+    pub(in crate::external::remote) fn directory(&self) -> io::Result<PathBuf> {
+        Folder::open(self.folder.path("uploads"))?
+            .path("")
+            .canonicalize()
+    }
+
+    pub(in crate::external::remote) fn start_uploads(&self) {
+        if let Err(error) = self.sweep(super::clock::seconds(), true) {
+            self.uploads.disabled.store(true, super::Ordering::Release);
+            eprintln!("orch: uploads disabled after cleanup failed: {}", error.1);
         }
-        Ok(path)
+    }
+
+    pub(in crate::external::remote) async fn stop_uploads(&self) {
+        self.uploads.disabled.store(true, super::Ordering::Release);
+        let Ok(parts) = self.uploads.active.lock().map(|slots| {
+            slots
+                .iter()
+                .map(|slot| {
+                    slot.cancel.store(true, super::Ordering::Release);
+                    slot.part.clone()
+                })
+                .collect::<Vec<_>>()
+        }) else {
+            return;
+        };
+        let start = std::time::Instant::now();
+        while start.elapsed() < std::time::Duration::from_secs(1)
+            && self
+                .uploads
+                .active
+                .lock()
+                .is_ok_and(|slots| !slots.is_empty())
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        for path in parts {
+            if let Err(error) = remove(&path) {
+                eprintln!("orch: could not remove unfinished upload: {error}");
+            }
+        }
     }
 
     pub(in crate::external::remote) fn sweep(
@@ -59,7 +81,7 @@ impl Log {
         Ok(())
     }
 
-    pub(super) fn expired(db: &Transaction<'_>, now: i64) -> Result<()> {
+    pub(in crate::external::remote::log) fn expired(db: &Transaction<'_>, now: i64) -> Result<()> {
         let mut query = db.prepare("SELECT path,preview FROM uploads WHERE expires<=?1")?;
         let mut rows = query.query([now])?;
         while let Some(row) = rows.next()? {

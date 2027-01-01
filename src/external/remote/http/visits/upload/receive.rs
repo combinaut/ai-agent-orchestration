@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod tests;
 use super::{App, BAD, BUSY, Body, Code, DeviceId, Duration, Id, MIB, Transfer, clock};
 use hyper::body::Body as HttpBody;
 use std::{future::poll_fn, io::Write, pin::Pin, time::Instant};
@@ -40,11 +42,29 @@ pub(super) async fn run(
         progress: start,
         closed,
     };
-    let work = move || writer.receive(body, file);
-    let file = timeout(TOTAL, tokio::task::spawn_blocking(work))
+    let (send, done) = oneshot::channel();
+    let runtime = Handle::current();
+    std::thread::Builder::new()
+        .name("remote-upload".into())
+        .spawn(move || {
+            let _entered = runtime.enter();
+            let _ = send.send(writer.receive(body, file));
+        })
+        .map_err(|_| BUSY)?;
+    let file = timeout(TOTAL, done)
         .await
         .map_err(|_| TIMEOUT)?
         .map_err(|_| BUSY)??;
+    publish(app, file, id, device, start).await
+}
+
+async fn publish(
+    app: App,
+    file: Transfer,
+    id: Id,
+    device: DeviceId,
+    start: Instant,
+) -> Result<u64, Code> {
     let copy = app.clone();
     let publish = move || {
         if start.elapsed() >= TOTAL {
@@ -53,7 +73,11 @@ pub(super) async fn run(
         live(&copy, id, device, false)?;
         file.publish()
     };
-    app.jobs.run(publish).await.map_err(|_| BUSY)?
+    let wait = Duration::from_secs(5).min(TOTAL.saturating_sub(start.elapsed()));
+    timeout(wait, app.jobs.run_later(publish))
+        .await
+        .map_err(|_| BUSY)?
+        .map_err(|_| BUSY)?
 }
 
 fn live(app: &App, id: Id, device: DeviceId, wrote: bool) -> Result<(), Code> {
@@ -158,38 +182,10 @@ fn expired(idle: Duration, elapsed: Duration) -> bool {
     idle >= IDLE || elapsed >= TOTAL
 }
 
-#[test]
-fn upload_time_is_bounded_with_and_without_progress() {
-    for (idle, elapsed, expected) in [
-        (29, 1799, false),
-        (30, 30, true),
-        (60, 60, true),
-        (1, 1800, true),
-        (0, 3600, true),
-    ] {
-        assert_eq!(
-            expired(Duration::from_secs(idle), Duration::from_secs(elapsed)),
-            expected
-        );
-    }
-}
-
 fn write_chunk(out: &mut impl Write, chunk: &[u8]) -> Result<(), Code> {
     out.write_all(chunk).map_err(|_| FULL)
 }
 
 fn check_disk(written: u64, end: u64) -> bool {
     end / (8 * MIB) != written / (8 * MIB)
-}
-
-#[test]
-fn upload_disk_rechecks_and_write_errors() {
-    for n in 1..=256 {
-        assert_eq!(check_disk((n - 1) * 65536, n * 65536), n == 128 || n == 256);
-    }
-    let mut full = &mut [0u8; 3][..];
-    assert_eq!(
-        write_chunk(&mut full, b"abcdef"),
-        Err(Code::INSUFFICIENT_STORAGE)
-    );
 }

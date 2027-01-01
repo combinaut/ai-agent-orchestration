@@ -47,11 +47,14 @@ struct Active {
     cancel: Arc<AtomicBool>,
     size: u64,
     preview: bool,
-    writing: bool,
+    part: PathBuf,
 }
 
 #[derive(Default)]
-pub(super) struct Reservations(Mutex<Vec<Active>>);
+pub(super) struct Reservations {
+    active: Mutex<Vec<Active>>,
+    disabled: AtomicBool,
+}
 
 pub(in crate::external::remote) enum Start {
     Ready(u64),
@@ -106,7 +109,10 @@ impl Log {
         key: Key,
         op: Operation,
     ) -> std::result::Result<Start, Code> {
-        let mut slots = self.uploads.0.lock().map_err(|_| BUSY)?;
+        let mut slots = self.uploads.active.lock().map_err(|_| BUSY)?;
+        if matches!(op, Operation::Upload(..)) && self.uploads.disabled.load(Ordering::Acquire) {
+            return Err(FULL);
+        }
         let active = slots.iter().find(|a| a.key == key);
         if matches!(op, Operation::Cancel) {
             if let Some(a) = active {
@@ -120,9 +126,7 @@ impl Log {
         let Operation::Upload(name, size) = op else {
             return Err(Code::NOT_FOUND);
         };
-        if slots.iter().any(|a| a.key.device == key.device)
-            || slots.iter().filter(|a| a.writing).count() >= 2
-        {
+        if slots.iter().any(|a| a.key.device == key.device) || slots.len() >= 2 {
             return Err(Code::TOO_MANY_REQUESTS);
         }
         disk::begin(self, db, &mut slots, key, name, size).map(Start::Write)

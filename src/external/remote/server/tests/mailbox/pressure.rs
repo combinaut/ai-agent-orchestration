@@ -121,3 +121,58 @@ fn wait_for_touch(own: &Own) {
         std::thread::yield_now();
     }
 }
+
+#[test]
+fn upload_publish_waits_for_busy_jobs() {
+    run(|addr, own| {
+        let mut phone = Browser::signed_in(addr, own);
+        phone.reload();
+        let mut client = hold(&phone);
+        let db = rusqlite::Connection::open(own.path.with_file_name("log.db")).unwrap();
+        db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| phone.get("api/safety"));
+            let second = scope.spawn(|| phone.get("api/safety"));
+            super::super::api::wait_for_full_pool(own);
+            client.write_all(b"bc").unwrap();
+            client
+                .set_read_timeout(Some(Duration::from_millis(250)))
+                .unwrap();
+            let early = client.peek(&mut [0; 1]);
+            db.execute_batch("ROLLBACK").unwrap();
+            assert!(early.is_err(), "upload returned before a job was free");
+            client
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut response = String::new();
+            client.read_to_string(&mut response).unwrap();
+            assert_eq!(status(&response), "200");
+            first.join().unwrap();
+            second.join().unwrap();
+        });
+    });
+}
+
+#[test]
+fn upload_stop_clears_the_open_part() {
+    run(|addr, own| {
+        let mut phone = Browser::signed_in(addr, own);
+        phone.reload();
+        let _stream = hold(&phone);
+        wait_for_touch(own);
+        let log = &own.app.auth.log;
+        let dir = log.directory().unwrap();
+        let has_part = || {
+            dir.read_dir()
+                .unwrap()
+                .any(|e| e.unwrap().path().extension().unwrap() == "part")
+        };
+        let start = Instant::now();
+        while !has_part() {
+            assert!(start.elapsed() < Duration::from_secs(2));
+            std::thread::yield_now();
+        }
+        tokio::runtime::Handle::current().block_on(shutdown(&own.app, log.clone()));
+        assert!(!has_part());
+    });
+}
