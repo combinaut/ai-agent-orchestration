@@ -88,9 +88,10 @@ impl Hub {
         let state = self.lock().ok()?;
         let phone = state.phones.get(&device)?;
         let t = phone.target.as_ref()?;
-        let current = state.visible(t);
+        let row = state.current_row(t);
+        let current = row.as_ref().and_then(|_| state.cache.get(&t.generation));
         let changed = t.changed && current.is_some();
-        let mut page = current.unwrap_or_else(|| ChatPage {
+        let mut page = current.map(|c| c.page.clone()).unwrap_or_else(|| ChatPage {
             generation: format!("{:x}", t.generation),
             items: vec![],
             before: None,
@@ -103,18 +104,19 @@ impl Hub {
             lease: phone.lease.clone(),
             epoch: phone.epoch,
             agent: t.selected.clone(),
+            row,
             page,
         })
     }
 }
 
 impl State {
-    fn visible(&self, t: &Target) -> Option<ChatPage> {
+    fn current_row(&self, t: &Target) -> Option<String> {
         let b = &self.source(&t.agent).ok()?.binding;
         if b.role != t.role || b.generation != t.generation {
             return None;
         }
-        Some(self.cache.get(&b.generation)?.page.clone())
+        Some(b.agent.clone())
     }
 }
 

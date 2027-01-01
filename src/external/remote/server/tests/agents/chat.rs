@@ -66,6 +66,7 @@ fn only_a_live_lease_can_select_an_agent() {
         seed(own, "two", "island");
         let next = frame(&mut stream, "island-149");
         assert_eq!(next["agent"], body["agent"]);
+        assert_eq!(next["row"], format!("a{:016x}", opaque("pane:successor")));
         assert_eq!(next["page"]["items"][0]["kind"], "Handover");
         assert!(!next.to_string().contains("harbour"));
         let safety = browser.get("api/safety");
@@ -94,6 +95,7 @@ fn open_chat(addr: SocketAddr, browser: &Browser) -> (Client, String) {
 
 fn check_history(browser: &mut Browser, stream: &mut Client, body: &Value) {
     let latest = frame(stream, "harbour-149");
+    assert_eq!(latest["row"], body["agent"]);
     let mut earlier = json!({"lease":body["lease"],"epoch":9,"before":latest["page"]["before"]});
     assert_eq!(
         status(&browser.post_to("api/chat/earlier", &earlier)),
@@ -102,6 +104,7 @@ fn check_history(browser: &mut Browser, stream: &mut Client, body: &Value) {
     earlier["epoch"] = 1.into();
     let response = browser.post_to("api/chat/earlier", &earlier);
     assert_eq!(status(&response), "200");
+    assert_eq!(json_body(&response)["row"], body["agent"]);
     assert_eq!(
         json_body(&response)["page"]["items"][0]["text"],
         "harbour-0"

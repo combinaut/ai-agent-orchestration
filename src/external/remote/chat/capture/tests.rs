@@ -161,6 +161,8 @@ fn ambiguous_successors_produce_no_reads_or_moves() {
     assert!(work.changes.is_empty());
     assert!(work.logs.is_empty());
     assert_eq!(hub.event(device).unwrap().page.status, "Agent is gone");
+    let event = serde_json::to_value(hub.event(device).unwrap()).unwrap();
+    assert_eq!(event.get("row"), Some(&serde_json::Value::Null));
 }
 
 #[test]
@@ -176,8 +178,15 @@ fn same_session_reconnects_to_the_moved_pane_only() {
     target.generation = 10;
     target.changed = true;
     drop(state);
+    let event = serde_json::to_value(hub.event(device).unwrap()).unwrap();
+    assert_eq!(event["row"], "q");
     hub.disconnect(device);
     let state = hub.lock().unwrap();
+    let current = state
+        .selection(device, Id(1), event["row"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(current.selected, "q");
+    assert_eq!(current.agent, "q");
     let resumed = state.selection(device, Id(1), "a1").unwrap();
     assert_eq!(resumed.agent, "q");
     assert!(resumed.changed);
