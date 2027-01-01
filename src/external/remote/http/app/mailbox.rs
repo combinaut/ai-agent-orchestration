@@ -1,7 +1,7 @@
 use super::{App, Duration, Paths, clock};
 use crate::{
-    domain::remote::{agents::AgentState, message::Waiting},
-    external::remote::peers,
+    domain::remote::{agents::AgentState, chat::Binding, message::Waiting},
+    external::remote::{log::Log, peers},
 };
 use std::{collections::HashMap, time::Instant};
 
@@ -27,7 +27,12 @@ impl Mailbox {
         }
         let Ok(paths) = Paths::from_env() else { return };
         for row in rows {
-            if self.visit(app, &paths, &row, now) {
+            let Ok(holder) = app.chat.holder(row.role) else {
+                continue;
+            };
+            if let Some(agent) = self.visit(&app.auth.log, holder, &row, now)
+                && wake(&app.auth.log, &paths, &row, now, &agent)
+            {
                 break;
             }
         }
@@ -49,36 +54,41 @@ impl Mailbox {
         now.duration_since(*first) >= Duration::from_secs(60)
     }
 
-    fn visit(&mut self, app: &App, paths: &Paths, row: &Waiting, now: i64) -> bool {
-        let Ok(holder) = app.chat.holder(row.role) else {
-            return false;
-        };
+    fn visit(
+        &mut self,
+        log: &Log,
+        holder: Option<Binding>,
+        row: &Waiting,
+        now: i64,
+    ) -> Option<Binding> {
         let Some(agent) = holder else {
             if self.ended(row.role, Instant::now()) {
-                let _ = app.auth.log.ended(&row.id, now);
+                let _ = log.ended(&row.id, now);
             }
-            return false;
+            return None;
         };
         self.gone.remove(&row.role);
-        if !row.due(now, &agent.session, agent.state == AgentState::Idle) {
-            return false;
-        }
-        let Some(peer) = peers::route(paths, &agent) else {
-            return false;
-        };
-        if !app
-            .auth
-            .log
-            .claim(row, &agent.session, now)
-            .unwrap_or(false)
+        let idle = matches!(agent.state, AgentState::Idle | AgentState::Done);
+        if matches!(agent.state, AgentState::Working | AgentState::Waiting)
+            || !row.due(now, &agent.session, idle)
         {
-            return false;
+            return None;
         }
-        if peers::send(paths, &peer, &row.id) {
-            let _ = app.auth.log.woken(row, clock::seconds());
-        }
-        true
+        Some(agent)
     }
+}
+
+fn wake(log: &Log, paths: &Paths, row: &Waiting, now: i64, agent: &Binding) -> bool {
+    let Some(peer) = peers::route(paths, agent) else {
+        return false;
+    };
+    if !log.claim(row, &agent.session, now).unwrap_or(false) {
+        return false;
+    }
+    if peers::send(paths, &peer, &row.id) {
+        let _ = log.woken(row, clock::seconds());
+    }
+    true
 }
 
 #[test]
@@ -89,5 +99,49 @@ fn mailbox_refresh_and_absence_clocks() {
         let now = start + Duration::from_secs(seconds);
         assert_eq!(inbox.refresh(now), seconds % 5 == 0);
         assert_eq!(inbox.ended(1, now), seconds >= 60);
+    }
+}
+
+#[test]
+fn mailbox_visits_settled_agents_after_a_turn_or_handover() {
+    use crate::domain::remote::chat::Runtime;
+    use crate::external::remote::{folder::Folder, log::MAX_PAGES};
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::new(Folder::open(home.path().join("remote")).unwrap(), MAX_PAGES);
+    let visit = |state, session: &str, wakes, now| {
+        let agent = Binding {
+            agent: "agent".into(),
+            role: 1,
+            generation: 1,
+            session: session.into(),
+            runtime: Runtime::Codex,
+            state,
+        };
+        let row = waiting(wakes);
+        Mailbox::default()
+            .visit(&log, Some(agent), &row, now)
+            .is_some()
+    };
+    for state in [AgentState::Idle, AgentState::Done] {
+        assert!(!visit(state, "one", 1, 30));
+        assert!(visit(state, "one", 1, 31));
+        assert!(visit(state, "two", 1, 2));
+    }
+    for state in [AgentState::Working, AgentState::Waiting] {
+        assert!(!visit(state, "one", 0, 1));
+        assert!(!visit(state, "one", 1, 31));
+        assert!(!visit(state, "two", 1, 2));
+    }
+}
+
+#[cfg(test)]
+fn waiting(wakes: u8) -> Waiting {
+    Waiting {
+        id: "message".into(),
+        role: 1,
+        session: Some("one".into()),
+        wakes,
+        round: 1,
+        woken: 1,
     }
 }

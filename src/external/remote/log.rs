@@ -1,4 +1,5 @@
 mod mailbox;
+mod pending;
 use super::{clock, folder::Folder};
 use crate::domain::remote::{DeviceId, Event};
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction, TransactionBehavior};
@@ -134,6 +135,8 @@ impl Log {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let db = Connection::open_with_flags(self.folder.path(FILE), flags)?;
         db.busy_timeout(WRITER_WAIT)?;
+        db.pragma_update(None, "journal_mode", "DELETE")?;
+        db.pragma_update(None, "secure_delete", true)?;
         db.pragma_update(None, "synchronous", "EXTRA")?;
         db.pragma_update(None, "fullfsync", true)?;
         db.query_row(

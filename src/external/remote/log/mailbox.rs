@@ -60,8 +60,12 @@ impl Log {
         work: impl FnOnce(&Transaction<'_>) -> Result<T>,
     ) -> std::result::Result<T, Error> {
         self.change(|db| {
+            let pending = self.cancel_signed_out(&db)?;
             let value = work(&db)?;
             db.commit()?;
+            if let Some(guard) = pending {
+                self.clear_signed_out(guard);
+            }
             Ok(value)
         })
     }

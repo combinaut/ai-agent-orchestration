@@ -91,3 +91,24 @@ fn oversized(own: &Own, phone: &Browser) {
     let result = tokio::runtime::Handle::current().block_on(service.call(request));
     assert_eq!(result.unwrap().status(), 413);
 }
+
+#[test]
+fn mailbox_sign_out_survives_a_locked_log_and_restart() {
+    run(|addr, own| {
+        let mut phone = Browser::signed_in(addr, own);
+        phone.reload();
+        let id = own.app.auth.paired().unwrap()[0];
+        let log = &own.app.auth.log;
+        let body = serde_json::from_value(message()).unwrap();
+        let now = clock::seconds();
+        log.send(id, &body, now, || Ok(7)).unwrap();
+        let db = rusqlite::Connection::open(own.path.with_file_name("log.db")).unwrap();
+        db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert_eq!(status(&phone.post_to("signout", &json!({}))), "200");
+        drop(db);
+        let folder = Folder::open(own.path.parent().unwrap().to_owned()).unwrap();
+        let fresh = Log::new(folder, MAX_PAGES);
+        assert_eq!(fresh.take(ID, None, now).unwrap(), None);
+        assert!(fresh.waiting(now).unwrap().is_empty());
+    });
+}

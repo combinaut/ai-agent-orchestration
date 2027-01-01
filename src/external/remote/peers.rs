@@ -21,12 +21,26 @@ pub(crate) fn remember(paths: &Paths, id: &str) {
     let Ok(lock) = dir.open_or_create("peers.lock") else {
         return;
     };
-    if lock.lock().is_err() {
+    if !acquire(&lock) {
         return;
     }
     let dest = dir.path(&format!("{id}.json"));
     if bind::save(paths.claude.root(), &dest, Some(id), None).is_ok() {
         let _ = trim(paths, &dir);
+    }
+}
+
+fn acquire(lock: &fs::File) -> bool {
+    use std::time::{Duration, Instant};
+    let until = Instant::now() + Duration::from_millis(100);
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return true,
+            Err(fs::TryLockError::WouldBlock) if Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(_) => return false,
+        }
     }
 }
 
@@ -119,4 +133,25 @@ fn mailbox_keeps_the_newest_256_peers() {
     assert_eq!(fs::read_dir(home.path()).unwrap().count(), 256);
     assert!(home.path().join("256").exists());
     assert!(!home.path().join("255").exists());
+}
+
+#[test]
+fn mailbox_contended_registration_returns_while_locked() {
+    let home = tempfile::tempdir().unwrap();
+    let paths =
+        Paths::resolve(|k| (k == "HOME").then(|| home.path().as_os_str().to_owned())).unwrap();
+    let lock = directory(&paths)
+        .unwrap()
+        .open_or_create("peers.lock")
+        .unwrap();
+    lock.lock().unwrap();
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let worker = std::thread::spawn(move || {
+        remember(&paths, "aa887766-1111-4000-8000-111111111111");
+        let _ = tx.send(());
+    });
+    let result = rx.recv_timeout(std::time::Duration::from_secs(1));
+    drop(lock);
+    worker.join().unwrap();
+    result.unwrap();
 }
