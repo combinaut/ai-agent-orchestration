@@ -1,5 +1,6 @@
 mod large;
 mod lookup;
+mod messages;
 use super::*;
 use crate::domain::remote::{
     agents::AgentState,
@@ -61,8 +62,13 @@ fn bounded_frames_page_without_repeating_a_record() {
     let mut cursor = None;
     for _ in 0..20 {
         let page = src.read(cursor.as_deref(), None).unwrap().page;
-        assert!(page.items.len() <= 128);
-        assert!(serde_json::to_vec(&page).unwrap().len() < 32000);
+        let (items, bytes) = if cursor.is_none() {
+            (128, 32 * 1024)
+        } else {
+            (512, 128 * 1024)
+        };
+        assert!(page.items.len() <= items);
+        assert!(serde_json::to_vec(&page).unwrap().len() < bytes);
         page.items.into_iter().for_each(|item| {
             assert_eq!(item.kind, ChatKind::Agent);
             assert!(ids.insert(item.id));

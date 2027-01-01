@@ -47,6 +47,7 @@ struct State {
     refreshed: Option<Instant>,
     cache: HashMap<u64, page::Capture>,
     ends: Vec<Event>,
+    earlier: watch::HistoryRate,
     fetching: HashSet<(u64, String)>,
 }
 
@@ -56,7 +57,6 @@ struct Phone {
     epoch: u32,
     target: Option<Target>,
     selected: Option<Instant>,
-    earlier: Option<Instant>,
     reading: bool,
 }
 
@@ -135,7 +135,6 @@ impl Hub {
                 epoch: 0,
                 target: None,
                 selected: None,
-                earlier: None,
                 reading: false,
             },
         );

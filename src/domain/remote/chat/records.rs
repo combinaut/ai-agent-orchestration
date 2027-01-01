@@ -1,5 +1,9 @@
 mod agy;
+mod claude;
 mod codex;
+pub(super) mod events;
+#[cfg(test)]
+mod tests;
 use super::{
     ChatItem,
     ChatKind::{self, Agent, Command, Diff, Gap, Output, Question, Unknown},
@@ -11,6 +15,8 @@ use serde_json::Value;
 pub(crate) struct Record {
     pub offset: u64,
     pub items: Vec<ChatItem>,
+    pub(crate) queued: bool,
+    pub(crate) delivery: Option<u64>,
 }
 
 impl Record {
@@ -18,6 +24,8 @@ impl Record {
         Self {
             offset,
             items: vec![],
+            queued: false,
+            delivery: None,
         }
     }
 
@@ -39,34 +47,12 @@ impl Record {
         });
     }
 
-    pub(crate) fn claude(&mut self, row: &Value, sid: &str) {
-        if row["sessionId"] != sid || row["isSidechain"] == true || row["isMeta"] == true {
+    fn message(&mut self, kind: ChatKind, text: &str) {
+        if matches!(kind, Unknown | ChatKind::Owner) && self.event(&Value::Null, text) {
             return;
         }
-        let kind = match row["type"].as_str() {
-            Some("assistant") => Agent,
-            Some("user") => Unknown,
-            Some("system") if row["subtype"] == "compact_boundary" => {
-                return self.gap("History compacted");
-            }
-            _ => return,
-        };
-        let content = &row["message"]["content"];
-        if let Some(text) = content.as_str() {
-            self.message(kind, text);
-        } else if let Some(blocks) = content.as_array() {
-            for block in blocks.iter().take(64) {
-                self.block(kind, block);
-            }
-            if blocks.len() > 64 {
-                self.gap("More blocks unavailable");
-            }
-        }
-    }
-
-    fn message(&mut self, kind: ChatKind, text: &str) {
         let trimmed = text.trim_start();
-        if kind == Unknown
+        if matches!(kind, Unknown | ChatKind::Owner)
             && ([
                 "<environment_context>",
                 "<system-reminder>",
@@ -112,6 +98,13 @@ impl Record {
             } else {
                 self.gap("Output unavailable");
             }
+        }
+        self.truncation(blocks);
+    }
+
+    fn truncation(&mut self, blocks: &[Value]) {
+        if blocks.len() > 64 {
+            self.gap("More blocks unavailable");
         }
     }
 

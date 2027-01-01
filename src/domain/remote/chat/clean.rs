@@ -23,18 +23,37 @@ const RULES: &[(&str, &str)] = &[
     (r#"(?:cookie|authorization)["']?\s*[:=]\s*"#, r"[^\n]+"),
     (r"bearer\s+", r"\S+"),
     (
-        r#"[\w-]*(?:password|secret|token|(?:api|secret(?:[_-]?access)?|private)[_-]?key)["']?\s*[:=]\s*"#,
+        r#"(?:\blet\s+)?[\w-]*(?:password|secret|token|(?:\b|[_-])pass|secret[_-]?key[_-]?base|master[_-]?key|(?:api|secret(?:[_-]?access)?|private)[_-]?key)["']?\s*[:=]\s*"#,
         VALUE,
     ),
     (r"--password(?:=|\s+)", VALUE),
     (r"\bmysql(?:\s+[^;\s|&]+)*?\s+-p", VALUE),
-    (r"[a-z][a-z0-9+.-]*://", r"[^/\s?#@]+:[^/\s?#@]*@"),
+    (r"[a-z][a-z0-9+.-]*://", r"[^/\s?#@]*:[^/\s?#@]*@"),
     ("", r"\beyJ[\w-]*\.[\w-]+\.[\w-]+"),
     ("", r"/(?:Users|home)/[^/\s]+"),
 ];
 
+fn code(label: &str, value: &str) -> bool {
+    if label == "token: " && value == "String" {
+        return true;
+    }
+    if label.ends_with('=') && value == "=" {
+        return true;
+    }
+    label.starts_with("let ")
+        && value.strip_suffix("()").is_some_and(|name| {
+            !name.is_empty() && name.chars().all(|c| c == '_' || c.is_alphanumeric())
+        })
+}
+
 fn hide_value(caps: &regex::Captures<'_>) -> String {
     let label = &caps[1];
+    let matched = &caps[0];
+    let value = &matched[label.len()..];
+    if code(label, value) {
+        return matched.to_owned();
+    }
+
     let suffix = if label.ends_with("://") { "@" } else { "" };
     format!("{label}[hidden]{suffix}")
 }
@@ -51,7 +70,10 @@ pub(super) fn clean(raw: &str) -> String {
     let Ok(pattern) = &*SECRETS else {
         return "[hidden]".into();
     };
-    if plain.0.contains("PRIVATE KEY") || plain.0.contains("-----BEGIN") {
+    if super::records::events::wrapped(&plain.0)
+        || plain.0.contains("PRIVATE KEY")
+        || plain.0.contains("-----BEGIN")
+    {
         return "[hidden]".into();
     }
     for rule in pattern {
@@ -130,4 +152,46 @@ fn ordinary_commands_and_identifiers_stay_readable() {
     ] {
         assert_eq!(clean(text), text);
     }
+}
+
+#[test]
+fn framework_secrets_keep_their_labels() {
+    for name in [
+        "SECRET_KEY_BASE",
+        "RAILS_MASTER_KEY",
+        "DB_PASS",
+        "APP_DB_PASS",
+    ] {
+        assert_eq!(
+            clean(&format!("{name}=example")),
+            format!("{name}=[hidden]")
+        );
+    }
+}
+
+#[test]
+fn password_only_urls_hide_credentials() {
+    assert_eq!(clean("redis://:pass@host"), "redis://[hidden]@host");
+}
+
+#[test]
+fn code_tokens_stay_readable() {
+    for text in [
+        "token: String",
+        "let token = next_token();",
+        "password == other",
+    ] {
+        assert_eq!(clean(text), text);
+    }
+}
+
+#[test]
+fn code_exceptions_are_limited_to_code() {
+    assert_eq!(
+        clean("let token = fetch_value();"),
+        "let token = fetch_value();"
+    );
+    assert_eq!(clean("DB_PASS=next_token()"), "DB_PASS=[hidden]");
+    assert_eq!(clean("password: String"), "password: [hidden]");
+    assert_eq!(clean("export PASS=example"), "export PASS=[hidden]");
 }

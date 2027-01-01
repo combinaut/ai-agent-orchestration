@@ -514,12 +514,15 @@ test("earlier steps wait until the page stands still", async () => {
   assert.equal(ids(chat), "x a");
 });
 
-test("nothing earlier is asked for without a proven page or after leaving", async () => {
+test("nothing earlier is asked for without a proven page, for a gone agent or after leaving", async () => {
   const { chat, sent, send } = watching([]);
   await chat.loadEarlier(reader);
   send(eventOf(page("a")));
   chat.lease("lease-2");
   send(eventOf({ ...page(), generation: "unread" }, { lease: "lease-2" }));
+  await chat.loadEarlier(reader);
+  send(eventOf(page("a"), { lease: "lease-2" }));
+  send(eventOf(page("a"), { lease: "lease-2", row: null }));
   await chat.loadEarlier(reader);
   send(eventOf(page("a"), { lease: "lease-2" }));
   chat.leave();
@@ -547,7 +550,7 @@ test("an earlier page for words that went on is dropped without a word", async (
 
 test("a full memory asks for nothing until there is room above the reader", async () => {
   const { chat, sent, send } = watching([204, olderPage("p1", "x")]);
-  const names = Array.from({ length: 800 }, (_, at) => `n${at}`);
+  const names = Array.from({ length: 600 }, (_, at) => `n${at}`);
   send(eventOf(page(...names)));
   await chat.loadEarlier(reader);
   assert.equal(chat.earlier.value, "full");

@@ -36,10 +36,17 @@ impl Record {
         let Some(blocks) = p["content"].as_array() else {
             return;
         };
-        for block in blocks.iter().take(64) {
+        let metadata = &p["internal_chat_message_metadata_passthrough"]["content_item_metadata"];
+        for (index, block) in blocks.iter().take(64).enumerate() {
+            let kind = if kind == Unknown && metadata[index]["provenance"]["type"] == "user" {
+                super::ChatKind::Owner
+            } else {
+                kind
+            };
             if let Some(s) = block["text"].as_str() {
                 self.message(kind, s);
             }
         }
+        self.truncation(blocks);
     }
 }
