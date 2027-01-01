@@ -20,11 +20,14 @@ fn seed(own: &Own, sid: &str, word: &str) -> std::path::PathBuf {
         let row = json!({"type":"assistant","sessionId":sid,"message":{"content":[{"type":"text","text":format!("{word}-{i}")}]}});
         writeln!(log, "{row}").unwrap();
     }
+    let pane = if sid == "two" { "successor" } else { "p" };
+    let mut snap = sample();
+    snap.coordinator.as_mut().unwrap().id = format!("a{:016x}", opaque(&format!("pane:{pane}")));
     let raw = serde_json::from_value(json!({"workspaces":[],"panes":[],"agents":[
-        {"pane_id":"p","workspace_id":"w","agent":"claude","agent_session":{"value":sid}}
+        {"pane_id":pane,"workspace_id":"w","agent":"claude","agent_session":{"value":sid}}
     ]}))
     .unwrap();
-    own.app.chat.update(&paths, &raw, &sample());
+    own.app.chat.update(&paths, &raw, &snap);
     file
 }
 
@@ -62,6 +65,7 @@ fn only_a_live_lease_can_select_an_agent() {
         check_history(&mut browser, &mut stream, &body);
         seed(own, "two", "island");
         let next = frame(&mut stream, "island-149");
+        assert_eq!(next["agent"], body["agent"]);
         assert_eq!(next["page"]["items"][0]["kind"], "Handover");
         assert!(!next.to_string().contains("harbour"));
         let safety = browser.get("api/safety");

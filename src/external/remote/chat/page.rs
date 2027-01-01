@@ -1,3 +1,4 @@
+mod large;
 use super::Source;
 use crate::domain::remote::chat::{ChatKind, ChatPage, Record, Runtime, opaque};
 use std::{
@@ -48,14 +49,32 @@ impl Source {
             Some(cursor) => boundary(&file, cursor, &page.generation, stamp.len)?,
             None => stamp.len,
         };
-        let start = end.saturating_sub(INPUT);
-        let mut bytes = vec![0; usize::try_from(end - start).ok()?];
-        file.read_exact_at(&mut bytes, start).ok()?;
-        self.decode(&mut page, &bytes, start, end);
+        self.window(&file, &mut page, end)?;
         Some(Capture {
             stamp: Some(stamp),
             page,
         })
+    }
+
+    fn window(&self, file: &File, page: &mut ChatPage, end: u64) -> Option<()> {
+        let start = end.saturating_sub(INPUT);
+        let mut bytes = vec![0; usize::try_from(end - start).ok()?];
+        file.read_exact_at(&mut bytes, start).ok()?;
+        if start > 0 && !bytes[..bytes.len() - 1].contains(&b'\n') {
+            if !bytes.ends_with(b"\n") {
+                return Some(());
+            }
+            let mut row = Record::new(end);
+            row.gap("Record exceeds the history window");
+            row.items[0].id = format!("gap-{end}");
+            drop(bytes);
+            page.items = row.items;
+            page.before =
+                large::preceding(file, start).map(|pos| format!("{}:{pos}", page.generation));
+        } else {
+            self.decode(page, &bytes, start, end);
+        }
+        Some(())
     }
 
     pub(super) fn empty(&self, status: &str) -> ChatPage {
@@ -74,7 +93,11 @@ impl Source {
         for line in bytes.split_inclusive(|b| *b == b'\n').rev() {
             offset -= line.len() as u64;
             if offset == start && start > 0 {
-                truncated(page, offset + line.len() as u64, end);
+                page.before = Some(format!(
+                    "{}:{}",
+                    page.generation,
+                    offset + line.len() as u64
+                ));
                 break;
             }
             if !line.ends_with(b"\n") {
@@ -116,16 +139,6 @@ fn boundary(file: &File, cursor: &str, generation: &str, len: u64) -> Option<u64
     let mut byte = [0];
     file.read_exact_at(&mut byte, offset - 1).ok()?;
     (byte == *b"\n").then_some(offset)
-}
-
-fn truncated(page: &mut ChatPage, offset: u64, end: u64) {
-    if offset == end {
-        let mut row = Record::new(offset);
-        row.gap("Record exceeds the history window");
-        page.items.extend(row.items);
-    } else {
-        page.before = Some(format!("{}:{offset}", page.generation));
-    }
 }
 
 fn prepend(page: &mut ChatPage, mut row: Record, budget: &mut usize) -> bool {

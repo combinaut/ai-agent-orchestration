@@ -72,7 +72,7 @@ fn conversation_fixture_fits_one_frame() {
 }
 
 mod binding;
-pub(crate) use binding::{Binding, Runtime, roster};
+pub(crate) use binding::{Binding, Runtime, ambiguous, roster};
 
 pub(crate) fn opaque(value: &str) -> u64 {
     use sha2::{Digest, Sha256};

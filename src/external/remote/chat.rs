@@ -1,6 +1,8 @@
 mod capture;
 mod page;
+mod reconnect;
 mod source;
+mod succession;
 #[cfg(test)]
 mod tests;
 mod watch;
@@ -36,6 +38,10 @@ pub(super) struct Hub {
 
 #[derive(Default)]
 struct State {
+    previous: HashMap<DeviceId, reconnect::Last>,
+    present: HashSet<String>,
+    ambiguous: HashSet<u64>,
+    omitted: bool,
     phones: HashMap<DeviceId, Phone>,
     sources: HashMap<String, Source>,
     refreshed: Option<Instant>,
@@ -56,6 +62,7 @@ struct Phone {
 
 #[derive(Clone, PartialEq, Eq)]
 struct Target {
+    selected: String,
     agent: String,
     role: u64,
     generation: u64,
@@ -79,6 +86,7 @@ impl Hub {
         raw: &Snapshot,
         snap: &AgentsSnapshot,
     ) {
+        let ambiguous = chat::ambiguous(raw, snap);
         let sources = chat::roster(raw, snap)
             .into_iter()
             .map(|(id, binding)| {
@@ -97,6 +105,8 @@ impl Hub {
             })
             .collect();
         if let Ok(mut state) = self.lock() {
+            state.ambiguous = ambiguous;
+            state.observe(raw, snap);
             state.sources = sources;
             state.refreshed = Some(Instant::now());
             state.prune();
@@ -106,6 +116,7 @@ impl Hub {
     pub(super) fn clear(&self) {
         if let Ok(mut state) = self.lock() {
             state.sources.clear();
+            state.refreshed = None;
             state.prune();
         }
     }
@@ -133,9 +144,7 @@ impl Hub {
 
     pub(super) fn disconnect(&self, device: DeviceId) {
         if let Ok(mut state) = self.lock() {
-            if let Some(target) = state.phones.remove(&device).and_then(|p| p.target) {
-                state.end(device, &target);
-            }
+            state.depart(device);
             state.prune();
         }
     }
@@ -158,7 +167,7 @@ impl State {
             .filter_map(|p| p.target.as_ref())
             .filter_map(|t| {
                 let b = &self.source(&t.agent).ok()?.binding;
-                (b.role == t.role).then_some(b.generation)
+                (b.role == t.role && b.generation == t.generation).then_some(b.generation)
             })
             .collect()
     }

@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod tests;
 use super::opaque;
 use crate::domain::{
     agents::{Snapshot, text},
@@ -44,7 +46,6 @@ pub(crate) fn roster(raw: &Snapshot, snap: &AgentsSnapshot) -> HashMap<String, B
                 .iter()
                 .find(|w| w.workspace_id == text(agent, "workspace_id"))
                 .map_or("", |w| text(&w.tokens, "owner"));
-            binding.role = opaque(&format!("{}:{owner}", binding.role));
             binding.generation = opaque(&format!("{}:{owner}", binding.generation));
             entries.insert(id, binding);
         }
@@ -64,23 +65,51 @@ fn bind(agent: &serde_json::Value, row: &agents::AgentRow) -> Option<Binding> {
         "agy" | "gemini" => Runtime::Agy,
         _ => return None,
     };
-    let role = match row.role {
-        Role::Coordinator => "coordinator",
-        Role::Architect => "architect",
-        Role::Worker => "worker",
-    };
-    let owner = text(&agent["tokens"], "owner");
-    let role = opaque(&format!("{workspace}\0{role}\0{owner}\0{}", row.id));
+    let role = role_key(agent, row);
     Some(Binding {
         agent: row.id.clone(),
         role,
         session: sid.into(),
         runtime,
         state: row.state,
-        generation: opaque(&format!("{role}:{runtime:?}:{sid}")),
+        generation: opaque(&format!("{role}:{runtime:?}:{sid}:{}", row.id)),
     })
 }
 
+fn role_key(agent: &serde_json::Value, row: &agents::AgentRow) -> u64 {
+    let role =
+        if row.role == Role::Architect && crate::domain::agents::coordinator::coordinator(agent) {
+            Role::Coordinator
+        } else {
+            row.role
+        };
+    let name = text(agent, "name");
+    let key = match role {
+        Role::Worker if name.trim().is_empty() => format!("pane:{}", row.id),
+        Role::Worker => format!("name:{name}"),
+        _ => String::new(),
+    };
+    opaque(&format!(
+        "{:?}:{role:?}:{key:?}",
+        text(agent, "workspace_id")
+    ))
+}
+
+pub(crate) fn ambiguous(raw: &Snapshot, snap: &AgentsSnapshot) -> HashSet<u64> {
+    let mut seen = HashSet::new();
+    let mut duplicates = HashSet::new();
+    for a in &raw.agents {
+        let id = agents::pane_id(a);
+        let Some(row) = snap.all_rows().find(|r| r.id == id) else {
+            continue;
+        };
+        let role = role_key(a, row);
+        if !seen.insert(role) {
+            duplicates.insert(role);
+        }
+    }
+    duplicates
+}
 fn safe(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')
 }
