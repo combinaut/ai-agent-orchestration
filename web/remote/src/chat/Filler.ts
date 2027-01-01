@@ -17,7 +17,9 @@ export class Filler implements Reader {
   readonly near: Reader["near"];
   private readonly options: Options;
   private isFilling = true;
-  private isTouched = false;
+  /** Called when the last finger leaves the page. */
+  onLift?: () => void;
+  isTouched = false;
   private movedAt = -Infinity;
 
   constructor(options: Options) {
@@ -49,8 +51,16 @@ export class Filler implements Reader {
   private listen() {
     const { page, signal } = this.options;
     const options = { passive: true, signal };
-    const touched = ({ touches }: Event & Partial<TouchEvent>) => {
+    const touched = ({ type, target, touches }: Event & Partial<TouchEvent>) => {
       this.isTouched = touches !== undefined && touches.length > 0;
+
+      if (type === "touchstart") {
+        // A touched part that leaves the page tells only itself of the end.
+        target?.addEventListener("touchend", touched, options);
+        target?.addEventListener("touchcancel", touched, options);
+      } else if (!this.isTouched) {
+        this.onLift?.();
+      }
     };
 
     for (const touch of ["touchstart", "touchend", "touchcancel"]) {

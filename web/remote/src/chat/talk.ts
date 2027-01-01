@@ -6,6 +6,8 @@ export const LIMITS = { items: 1_024, letters: 1_024 * 1_024 };
 /** The room that one earlier page needs. */
 const EARLIER = { items: 512, letters: 128 * 1_024 };
 
+export type Window = Omit<ChatPage, "status">;
+
 export interface Talk {
   generation: string;
   items: ChatItem[];
@@ -16,7 +18,7 @@ export interface Talk {
   behind?: "steps" | "session";
 }
 
-const fresh = ({ generation, items, before }: ChatPage): Talk => ({
+const fresh = ({ generation, items, before }: Window): Talk => ({
   generation,
   items,
   before,
@@ -47,8 +49,30 @@ export function hasRoom({ items }: Talk, near?: string): boolean {
 const endAt = (items: readonly ChatItem[], id?: string) =>
   items.findIndex((item) => item.id === id) + 1 || items.length;
 
-/** Takes the newest window. What a reader looks at stays. */
-export function withLatest(talk: Talk | undefined, page: ChatPage, isReading: boolean): Talk {
+/** A page with the cursor it was asked for leads nowhere. */
+export const isNext = (talk: Talk, page: Window) =>
+  talk.generation === page.generation && talk.before !== page.before;
+
+/** The newest window of the same log goes on somewhere behind the kept words. */
+export function isApart({ generation, items, behind }: Talk, page: Window): boolean {
+  const isInPage = idsOf(page.items);
+
+  return (
+    !behind &&
+    generation === page.generation &&
+    items.length > 0 &&
+    !items.some(({ id }) => isInPage.has(id))
+  );
+}
+
+/** Takes the newest window. What a reader looks at stays. Without news the talk stays the same. */
+export function withLatest(talk: Talk | undefined, page: Window, isReading: boolean): Talk {
+  const next = latest(talk, page, isReading);
+
+  return talk && isSame(next, talk) ? talk : next;
+}
+
+function latest(talk: Talk | undefined, page: Window, isReading: boolean): Talk {
   if (!talk) {
     return fresh(page);
   }
@@ -73,7 +97,7 @@ export function withLatest(talk: Talk | undefined, page: ChatPage, isReading: bo
   return joined(talk, page, isReading);
 }
 
-function joined(talk: Talk, page: ChatPage, isReading: boolean): Talk {
+function joined(talk: Talk, page: Window, isReading: boolean): Talk {
   const isInPage = idsOf(page.items);
   const start = talk.items.findIndex(({ id }) => isInPage.has(id));
   const older = talk.items.slice(0, Math.max(0, start)).filter(({ id }) => !isInPage.has(id));
@@ -88,10 +112,22 @@ function joined(talk: Talk, page: ChatPage, isReading: boolean): Talk {
   }
 
   const before = older.length === 0 ? page.before : talk.before;
+
   const next = { ...talk, items, before, starts: startsOf(items, talk, page) };
 
   return isFull ? withoutOldest(next) : next;
 }
+
+const isSame = ({ generation, items, before, behind }: Talk, old: Talk) =>
+  generation === old.generation &&
+  before === old.before &&
+  behind === old.behind &&
+  items.length === old.items.length &&
+  items.every((item, at) => {
+    const { id, kind, text, call } = old.items[at] ?? {};
+
+    return item.id === id && item.kind === kind && item.text === text && item.call === call;
+  });
 
 /** Cuts where a page began: only there the cursor is known. */
 function withoutOldest(talk: Talk): Talk {
@@ -107,7 +143,7 @@ function withoutOldest(talk: Talk): Talk {
   };
 }
 
-function startsOf(items: readonly ChatItem[], talk: Talk, page?: ChatPage): Talk["starts"] {
+function startsOf(items: readonly ChatItem[], talk: Talk, page?: Window): Talk["starts"] {
   const isKept = idsOf(items);
   const first = page?.items[0]?.id;
 
@@ -118,7 +154,7 @@ function startsOf(items: readonly ChatItem[], talk: Talk, page?: ChatPage): Talk
 }
 
 /** Puts older items first. When the memory is full, newer ones below `near` leave. */
-export function withEarlier(talk: Talk, page: ChatPage, near?: string): Talk {
+export function withEarlier(talk: Talk, page: Window, near?: string): Talk {
   const known = idsOf(talk.items);
   const older = page.items.filter(({ id }) => !known.has(id));
   const all = [...older, ...talk.items];
