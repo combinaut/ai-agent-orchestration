@@ -17,12 +17,17 @@ const KEYBOARD_PX = 336;
 const field = (page: Page) => page.getByRole("textbox");
 const send = (page: Page) => page.getByRole("button", { name: "Send", exact: true });
 const again = (page: Page) => page.getByRole("button", { name: "Send again" });
+const jump = (page: Page) => page.getByRole("button", { name: "Jump to now" });
 const mine = (page: Page, text: string) => page.locator(".chat-sent", { hasText: text });
 
-async function openChat(page: Page) {
+async function enterChat(page: Page) {
   await page.getByRole("button", { name: "Agents", exact: true }).tap();
   await page.locator(".kit-row button").first().tap();
   await page.getByText("Checking the landscape layout…").waitFor();
+}
+
+async function openChat(page: Page) {
+  await enterChat(page);
   await settled(page);
 }
 
@@ -76,6 +81,7 @@ const LOUD = new Set([
   "two open tabs lose no message and double none",
   "a lost reply and a busy Mac never end in Not sent",
   "a busy answer for one agent holds up no other agent",
+  "two open tabs that send one draft make one message",
   "a Mac that takes no messages gives the words back and ends no agent",
   "a full storage says so, and the draft stays over the lock screen",
 ]);
@@ -276,8 +282,11 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
   "a lost reply and a busy Mac never end in Not sent": async (page, mac) => {
     mac.chat.inbox.next.push("lost", 429, 429, 429);
     await say(page, "Hello");
-    await page.getByText("Sent", { exact: true }).waitFor();
-    assert.equal(mac.chat.inbox.sends.length, 1);
+    const end = page.getByText("Sent", { exact: true }).or(page.getByText("Not sent"));
+    await end.waitFor({ timeout: 15_000 });
+    assert.equal(await end.textContent(), "Sent");
+    // A browser repeats a cut request by itself.
+    await sendsOnlyOnce(mac);
   },
 
   "a busy answer for one agent holds up no other agent": async (page, mac) => {
@@ -287,7 +296,7 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     inbox.next.push(503);
     await say(page, "To one");
     await page.getByText("Sending…").waitFor();
-    await page.goBack();
+    await page.locator(".kit-push-open .kit-push-back").tap();
     await page.locator(".kit-row button", { hasText: "Harbor" }).first().tap();
     await named(page, "Harbor");
     await page.getByText("Checking the landscape layout…").waitFor();
@@ -316,7 +325,7 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await page.getByRole("button", { name: "Sign in" }).waitFor();
     mac.now.signedIn = true;
     await visitAgain(page);
-    await openChat(page);
+    await enterChat(page);
     assert.equal(await field(page).inputValue(), "Half a tho");
   },
 
@@ -333,7 +342,7 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
 
   "a reader keeps the place while the box grows and the keyboard opens": async (page) => {
     await page.locator(PAGE).evaluate((box) => box.scrollTo(0, 120));
-    await page.getByRole("button", { name: "Jump to now" }).waitFor();
+    await jump(page).waitFor();
     const top = () =>
       page.locator("[data-item]").evaluateAll((all) => all[3]?.getBoundingClientRect().top ?? NaN);
     const start = await top();
@@ -344,6 +353,24 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await page.keyboard.press("Enter");
     await page.keyboard.type("Two");
     assert.ok(Math.abs((await top()) - start) <= 1.5, `box ${(await top()) - start}`);
+  },
+
+  "the jump button stands just above the box and moves with it": async (page) => {
+    await scrollBack(page);
+    await assertGap(page, ".chat-say-box");
+    await field(page).fill("One\nTwo\nThree");
+    await assertGap(page, ".chat-say-box");
+    await field(page).focus();
+    await openKeyboard(page);
+    await page.locator(".kit-tabs").waitFor({ state: "hidden" });
+    await assertGap(page, ".chat-say-box");
+  },
+
+  "the jump button stands just above the tabs when the box does not float": async (page) => {
+    await page.evaluate(() => (document.documentElement.style.fontSize = "310%"));
+    await settled(page);
+    await scrollBack(page);
+    await assertGap(page, ".kit-tabs");
   },
 
   "very big text leaves field and Send in reach": async (page) => {
@@ -358,6 +385,19 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await page.getByText("Sent", { exact: true }).waitFor();
   },
 };
+
+async function scrollBack(page: Page) {
+  await page.locator(PAGE).evaluate((box) => box.scrollTo(0, 120));
+  await jump(page).waitFor();
+}
+
+/** The gap between the jump button and the part below it. */
+async function assertGap(page: Page, below: string) {
+  const key = await jump(page).boundingBox();
+  assert.ok(key, "jump");
+  const gap = (await boxOf(page, below)).y - key.y - key.height;
+  assert.ok(gap >= 8 && gap <= 12, `${gap} above ${below}`);
+}
 
 async function grows(page: Page, shape: string, size: typeof PHONE) {
   const start = await boxOf(page, ".chat-say-box");

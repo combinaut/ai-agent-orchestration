@@ -252,29 +252,33 @@ test("the last writer of two tabs keeps the draft, and no tab loses a message", 
   assert.deepEqual(two.box.kept.value, one.box.kept.value);
 });
 
-test("a message that two tabs send has one id, and its words come back once", async () => {
-  const one = open([503, 404]);
-  const two = open([404]);
+/** The first tab still waits for its answer when the second one sends the message too. */
+async function sendInBoth(answer: Answer) {
+  const slow = later();
+  const one = open([slow.answer]);
+  const two = open([answer]);
   await say(one.box);
   await wait();
   tell();
-  two.box.resume("a");
-  await wait(1_000);
-  assert.equal(new Set([...one.sends, ...two.sends].map(({ id }) => id)).size, 1);
-  assert.ok(two.sends.length > 0);
+  await wait(3_000);
+  assert.deepEqual([one.sends.length, two.sends.length], [1, 1]);
+  assert.equal(one.sends[0]?.id, two.sends[0]?.id);
+
+  return slow;
+}
+
+test("a message that two tabs send has one id, and its words come back once", async () => {
+  const slow = await sendInBoth(404);
+  slow.give(404);
+  await wait();
   const { drafts, messages } = readKept();
   assert.deepEqual([drafts["a"]?.text, messages], ["Hello", []]);
 });
 
-test("a tab that gives up leaves the answer of the other tab", async () => {
-  const one = open([503, 503, 503]);
-  const two = open();
-  await say(one.box);
-  await wait(1_000);
-  tell();
-  two.box.resume("a");
-  await wait(4_000);
-  assert.equal(one.sends.length, 3);
+test("a tab without an answer leaves the answer of the other tab", async () => {
+  const slow = await sendInBoth(200);
+  slow.give(503);
+  await wait();
   assert.equal(readKept().messages[0]?.state, "sent");
 });
 
@@ -469,15 +473,15 @@ test("a tab does not send a draft that the other tab has changed", async () => {
 
 test("the draft becomes a message under the lock of all tabs", async () => {
   const held: string[] = [];
-  const request = async (name: string, work: () => unknown) => {
+  const request = async (name: string, ...rest: unknown[]) => {
     held.push(name);
 
-    return work();
+    return (rest.at(-1) as () => unknown)();
   };
   vi.stubGlobal("navigator", { locks: { request } });
   const { box } = open();
   assert.equal(await say(box), true);
-  assert.deepEqual(held, [KEY]);
+  assert.equal(held.filter((name) => name === KEY).length, 1);
 });
 
 test.each([503, "down", 200] as const)(
@@ -637,4 +641,179 @@ test("the id of the draft goes to the Mac, so tabs that send the same words send
   const { id } = readKept().drafts["a"] ?? {};
   await box.send("a");
   assert.equal(sends[0]?.id, id);
+});
+
+/** Another tab holds the lock until `free`. */
+function busyLock() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const request = async (name: string, ...rest: unknown[]) => {
+    if (name === KEY) {
+      await promise;
+    }
+
+    return (rest.at(-1) as () => unknown)();
+  };
+  vi.stubGlobal("navigator", { locks: { request } });
+
+  return resolve;
+}
+
+test("words typed while the lock is taken are a new draft", async () => {
+  const free = busyLock();
+  const { box, sends } = open();
+  box.write("a", "Hello");
+  const sent = box.send("a");
+  assert.equal(box.draftOf("a"), "");
+  assert.equal(await box.send("a"), false);
+  box.write("a", "More");
+  free();
+  assert.equal(await sent, true);
+  await wait();
+  assert.deepEqual(
+    sends.map(({ text }) => text),
+    ["Hello"],
+  );
+  assert.equal(box.draftOf("a"), "More");
+});
+
+test("words typed while the other tab sends the same draft stay", async () => {
+  const one = open();
+  one.box.write("a", "Hello");
+  const free = busyLock();
+  const two = open();
+  const late = two.box.send("a");
+  two.box.write("a", "More");
+  vi.unstubAllGlobals();
+  await one.box.send("a");
+  free();
+  await late;
+  const { drafts, messages } = readKept();
+  assert.equal(messages.length, 1);
+  assert.equal(drafts["a"]?.text, "More");
+});
+
+test("a tab with an old choice leaves the message to the other tab", async () => {
+  const one = open([409, 409]);
+  await say(one.box);
+  await wait(1_000);
+  const two = open();
+  await wait();
+  assert.equal(two.sends.length, 1);
+  await wait(60_000);
+  assert.equal(readKept().messages[0]?.state, "sent");
+});
+
+test("a tab does not send a draft that changes while the lock is taken", async () => {
+  const one = open();
+  one.box.write("a", "Hello");
+  const two = open();
+  const free = busyLock();
+  const late = two.box.send("a");
+  one.box.write("a", "Hello you");
+  free();
+  assert.equal(await late, false);
+  assert.equal(two.box.draftOf("a"), "Hello you");
+});
+
+test("a draft that is a message already makes no second one", async () => {
+  const { box, first } = open();
+  await say(box);
+  await wait();
+  const { id = "", text = "" } = first() ?? {};
+  const { messages } = readKept();
+  localStorage.setItem(KEY, JSON.stringify({ drafts: { a: { id, text } }, messages }));
+  tell();
+  await box.send("a");
+  assert.equal(box.kept.value.messages.length, 1);
+  assert.equal(box.draftOf("a"), "");
+});
+
+test("an open tab takes over the message of a tab with an old choice", async () => {
+  const one = open([409, 409, 409]);
+  const two = open();
+  await say(one.box);
+  await wait();
+  tell();
+  await wait();
+  assert.deepEqual([one.sends.length, two.sends.length], [1, 1]);
+  // Both tabs have the same Mac.
+  two.rows.forEach((known, id) => one.rows.set(id, known));
+  await wait(60_000);
+  assert.equal(one.sends.length, 1);
+  assert.equal(readKept().messages[0]?.state, "sent");
+});
+
+/** Gives each name to one holder after the other, like a browser. */
+function realLocks() {
+  const last = new Map<string, Promise<unknown>>();
+
+  async function request(name: string, ...rest: unknown[]) {
+    const work = rest.at(-1) as () => unknown;
+    const { signal } = rest.length > 1 ? (rest[0] as LockOptions) : {};
+    const turn = (last.get(name) ?? Promise.resolve()).then(() => {
+      signal?.throwIfAborted();
+
+      return work();
+    });
+    last.set(
+      name,
+      turn.catch(() => undefined),
+    );
+
+    return turn;
+  }
+
+  vi.stubGlobal("navigator", { locks: { request } });
+}
+
+test("one of two tabs sends and asks for both, until it is closed", async () => {
+  realLocks();
+  const one = open();
+  const two = open();
+  await wait();
+  await say(two.box);
+  tell();
+  await wait(3_000);
+  assert.deepEqual([one.sends.length, two.sends.length], [1, 0]);
+  assert.deepEqual([one.asks.length, two.asks.length], [1, 0]);
+  one.box.pause();
+  await wait();
+  assert.deepEqual([two.sends.length, two.asks.length], [0, 1]);
+});
+
+test("a tab with an old choice hands the agent over", async () => {
+  realLocks();
+  const one = open([409, 409, 409]);
+  const two = open();
+  await wait();
+  await say(one.box);
+  await wait(500);
+  assert.deepEqual([one.sends.length, two.sends.length], [1, 1]);
+  await wait(60_000);
+  assert.equal(one.sends.length, 1);
+});
+
+test("a tab that waits for its turn sends what the storage did not take", async () => {
+  realLocks();
+  const small = smallStorage();
+  open();
+  const two = open();
+  await wait();
+  small.isFull = true;
+  await say(two.box);
+  await wait();
+  assert.equal(two.first()?.state, "sent");
+});
+
+test("a chat asks only for its own messages", async () => {
+  const { box, asks, rows } = open();
+  await say(box);
+  await wait();
+  const [id] = rows.keys();
+  box.resume("b");
+  await wait(9_000);
+  assert.equal(asks.length, 0);
+  box.resume("a");
+  await wait();
+  assert.deepEqual(asks, [[id]]);
 });

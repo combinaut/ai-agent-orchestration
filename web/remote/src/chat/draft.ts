@@ -88,9 +88,9 @@ const NOTHING = JSON.stringify({ drafts: {}, messages: [] });
 export function readKept(): Kept {
   try {
     const { drafts, messages } = JSON.parse(storedText() ?? "");
-    const own = Object.entries(drafts as Kept["drafts"]).filter(([, draft]) => isDraft(draft));
+    const known = Object.entries(drafts as Kept["drafts"]).filter(([, draft]) => isDraft(draft));
 
-    return { drafts: Object.fromEntries(own), messages: messages.filter(isMessage) };
+    return { drafts: Object.fromEntries(known), messages: messages.filter(isMessage) };
   } catch {
     return { drafts: {}, messages: [] };
   }
@@ -112,6 +112,27 @@ export async function alone<T>(work: () => T): Promise<T> {
   const { locks } = navigator as Partial<Navigator>;
 
   return locks ? locks.request(KEY, work) : work();
+}
+
+/** Runs the work when no other tab has this seat, and keeps the seat until `signal` ends it. */
+export async function own(seat: string, signal: AbortSignal, work: () => void) {
+  const { locks } = navigator as Partial<Navigator>;
+
+  if (!locks) {
+    work();
+    return;
+  }
+
+  const hold = () =>
+    new Promise<void>((done) => {
+      signal.addEventListener("abort", () => done());
+      work();
+    });
+  await locks.request(`${KEY}-${seat}`, { signal }, hold).catch(() => {
+    if (!signal.aborted) {
+      work();
+    }
+  });
 }
 
 /** What this phone keeps. The storage is shared, so each change starts from what it holds. */

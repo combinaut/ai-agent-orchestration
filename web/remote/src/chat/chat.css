@@ -237,12 +237,13 @@
   .k-page > .chat {
     @apply flex flex-col;
     flex: 1 0 auto;
-    --say: 3.5rem;
   }
 
-  .chat-say {
-    @apply sticky z-10 mt-auto pt-2;
-    bottom: 0;
+  /* Its padding is the gap below the jump button. */
+  .chat-foot {
+    @apply sticky bottom-0 z-10 mt-auto;
+    --gap: 10px;
+    padding-top: var(--gap);
   }
 
   .chat-say-notice:not(:empty) {
@@ -288,8 +289,7 @@
   }
 
   .chat-jump {
-    @apply pointer-events-none sticky z-10 h-0;
-    bottom: calc(var(--say) + 1.1rem);
+    @apply pointer-events-none absolute inset-x-0 top-0 h-0;
 
     & button {
       @apply pointer-events-auto absolute bottom-0 left-1/2 grid size-11 min-h-[44px] min-w-[44px] -translate-x-1/2 cursor-pointer place-items-center rounded-full text-(--kit-ink);
@@ -390,7 +390,8 @@
   @container kit-pane ((width < 18rem) or (height < 18rem)) {
     .kit-page:has(.chat) {
       --head: var(--bar);
-      max-height: calc(100% - var(--head) - var(--foot));
+      /* The tabs stop growing at 62px. */
+      max-height: calc(100% - var(--head) - min(var(--foot), var(--tabs-bottom, 0rem) + 62px));
       margin-top: var(--head);
       padding-block: 0.5rem;
       scroll-padding-block: 0;
@@ -414,8 +415,13 @@
       @apply min-w-0;
     }
 
-    .chat > .chat-say {
-      position: static;
+    .chat-foot {
+      @apply contents;
+    }
+
+    .chat-say {
+      @apply mt-auto;
+      padding-top: var(--gap);
     }
 
     .chat > .kit-banner {
@@ -430,8 +436,9 @@
       @apply contents;
 
       & button {
-        @apply sticky -mt-[44px] size-[44px] translate-x-0;
-        bottom: 0.5rem;
+        @apply sticky z-10 -mt-[44px] size-[44px] translate-x-0;
+        /* The page has a padding of 0.5rem here. */
+        bottom: calc(var(--gap) - 0.5rem);
         margin-left: calc(50% - 22px);
       }
 

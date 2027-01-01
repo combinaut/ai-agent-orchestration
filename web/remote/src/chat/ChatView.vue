@@ -201,25 +201,27 @@ onBeforeUnmount(() => chat.rest());
     <live-state class="chat-state" :pause="pause" :data-from="dataFrom" />
     <live-pause v-if="pause && needsNotice(pause)" :pause="pause" :data-from="dataFrom" />
     <chat-now v-else :chat="chat" :row="row" :gone="gone" :pause="pause" />
-    <div class="chat-jump">
-      <span v-if="!isFollowing && isOld && !pause" class="chat-old">Not live</span>
-      <button
-        v-if="!isFollowing"
-        type="button"
-        class="kit-glass"
-        aria-label="Jump to now"
-        @click="goToNow"
-      >
-        <kit-icon name="down" />
-      </button>
+    <div class="chat-foot">
+      <div class="chat-jump">
+        <span v-if="!isFollowing && isOld && !pause" class="chat-old">Not live</span>
+        <button
+          v-if="!isFollowing"
+          type="button"
+          class="kit-glass"
+          aria-label="Jump to now"
+          @click="goToNow"
+        >
+          <kit-icon name="down" />
+        </button>
+      </div>
+      <chat-say
+        :outbox="outbox"
+        :seat="row.seat"
+        :name="row.name"
+        :after="last"
+        :gone="gone !== undefined"
+        @sent="goToNow"
+      />
     </div>
-    <chat-say
-      :outbox="outbox"
-      :seat="row.seat"
-      :name="row.name"
-      :after="last"
-      :gone="gone !== undefined"
-      @sent="goToNow"
-    />
   </section>
 </template>
