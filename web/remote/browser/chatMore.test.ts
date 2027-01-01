@@ -117,7 +117,7 @@ async function wheelToStart(page: Page, step = 700) {
   }
   /* oxlint-enable no-await-in-loop */
 
-  assert.equal(seen, 0);
+  assert.equal(await firstSeen(page), 0);
 }
 
 async function scrollsToTheStart(page: Page, mac: Mac) {
