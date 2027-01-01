@@ -56,6 +56,7 @@ uuid = { version = "=1.29.3", default-features = false }
 getrandom = "=0.4.4"
 tempfile = "=3.27.0"
 
+vte = { version = "=0.15.0", optional = true }
 async-trait = { version = "=0.1.95", optional = true }
 axum = { version = "=0.8.9", optional = true, default-features = false, features = ["json", "http1", "tokio"] }
 hyper = { version = "=1.13.1", optional = true, features = ["server", "http1"] }
@@ -74,7 +75,7 @@ webauthn-rs-proto = { version = "=0.6.3", optional = true, default-features = fa
 remote = [
     "dep:async-trait", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:subtle",
     "dep:qrcode", "dep:p256", "dep:time", "dep:tokio", "dep:tower-sessions", "dep:webauthn-rs", "dep:webauthn-rs-proto",
-    "uuid/serde",
+    "uuid/serde", "dep:vte",
 ]
 
 [dev-dependencies]

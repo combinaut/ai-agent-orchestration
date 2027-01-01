@@ -39,7 +39,20 @@ impl StreamFlag {
     }
 }
 
-struct ChannelBody(mpsc::Receiver<Bytes>);
+struct Pending {
+    bytes: Bytes,
+    valid: Option<Box<dyn FnOnce() -> bool + Send>>,
+}
+impl Pending {
+    fn deliver(self) -> Bytes {
+        if self.valid.is_none_or(|check| check()) {
+            self.bytes
+        } else {
+            Bytes::from_static(b": skipped\n\n")
+        }
+    }
+}
+struct ChannelBody(mpsc::Receiver<Pending>);
 
 impl HttpBody for ChannelBody {
     type Data = Bytes;
@@ -51,7 +64,7 @@ impl HttpBody for ChannelBody {
     ) -> Poll<Option<Result<Frame<Self::Data>, Self::Error>>> {
         self.0
             .poll_recv(cx)
-            .map(|opt| opt.map(|bytes| Ok(Frame::data(bytes))))
+            .map(|opt| opt.map(|bytes| Ok(Frame::data(bytes.deliver()))))
     }
 }
 
@@ -86,7 +99,7 @@ pub(super) async fn open(
     Ok(sse_response(rx))
 }
 
-fn sse_response(rx: mpsc::Receiver<Bytes>) -> Response {
+fn sse_response(rx: mpsc::Receiver<Pending>) -> Response {
     let mut response = Body::new(ChannelBody(rx)).into_response();
     let headers = response.headers_mut();
     headers.insert(

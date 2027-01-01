@@ -163,9 +163,15 @@ fn is_full(transaction: &Transaction<'_>) -> rusqlite::Result<bool> {
 fn add(transaction: &Transaction<'_>, event: Event) -> rusqlite::Result<()> {
     let time = i64::try_from(clock::since_1970()).unwrap_or(i64::MAX);
     let device = event.device().map(|id| id.uuid().to_string());
+    let name = match event {
+        Event::Watch(_, role, generation, _) => {
+            format!("{} {role:016x}/{generation:016x}", event.name())
+        }
+        _ => event.name().to_owned(),
+    };
     transaction.execute(
         "INSERT INTO events (time, event, device) VALUES (?1, ?2, ?3)",
-        (time, event.name(), device),
+        (time, name, device),
     )?;
     Ok(())
 }

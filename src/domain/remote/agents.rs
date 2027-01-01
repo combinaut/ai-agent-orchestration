@@ -2,8 +2,11 @@ mod lookup;
 mod names;
 pub(crate) use names::{Names, Owners};
 mod project;
+pub(super) fn pane_id(agent: &serde_json::Value) -> String {
+    project::stable_id(agent, &mut HashMap::new())
+}
 mod redact;
-use redact::redact_label;
+pub(super) use redact::redact_label;
 mod task;
 pub(super) use task::clean_task;
 mod types;
@@ -104,7 +107,7 @@ pub(crate) fn safe_name(raw: &str, fallback: &str, max_chars: usize) -> String {
     label
 }
 
-fn is_hidden_control(c: char) -> bool {
+pub(super) fn is_hidden_control(c: char) -> bool {
     c.is_control()
         || matches!(
             c,

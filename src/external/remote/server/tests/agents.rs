@@ -1,3 +1,4 @@
+mod chat;
 mod guards;
 mod live;
 

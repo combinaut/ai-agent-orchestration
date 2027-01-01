@@ -1,0 +1,113 @@
+use super::opaque;
+use crate::domain::{
+    agents::{Snapshot, text},
+    remote::agents::{self, AgentState, AgentsSnapshot, Role},
+};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Runtime {
+    Claude,
+    Codex,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Binding {
+    pub agent: String,
+    pub role: u64,
+    pub generation: u64,
+    pub session: String,
+    pub runtime: Runtime,
+    pub state: AgentState,
+}
+
+pub(crate) fn roster(raw: &Snapshot, snap: &AgentsSnapshot) -> HashMap<String, Binding> {
+    let mut seen = HashSet::new();
+    let mut entries = HashMap::new();
+    for agent in &raw.agents {
+        let pane = text(agent, "pane_id");
+        if pane.is_empty() {
+            continue;
+        }
+        let id = agents::pane_id(agent);
+        if !seen.insert(pane) {
+            entries.remove(&id);
+            continue;
+        }
+        let Some(row) = snap.all_rows().find(|r| r.id == id) else {
+            continue;
+        };
+        if let Some(binding) = bind(agent, row) {
+            entries.insert(id, binding);
+        }
+    }
+    entries
+}
+
+fn bind(agent: &serde_json::Value, row: &agents::AgentRow) -> Option<Binding> {
+    let workspace = text(agent, "workspace_id");
+    let sid = text(&agent["agent_session"], "value");
+    if workspace.is_empty() || sid.is_empty() || sid.len() > 128 || !sid.bytes().all(safe) {
+        return None;
+    }
+    let runtime = match text(agent, "agent") {
+        "claude" => Runtime::Claude,
+        "codex" => Runtime::Codex,
+        _ => return None,
+    };
+    let role = match row.role {
+        Role::Coordinator => "coordinator",
+        Role::Architect => "architect",
+        Role::Worker => "worker",
+    };
+    let owner = text(&agent["tokens"], "owner");
+    let role = opaque(&format!("{workspace}\0{role}\0{owner}\0{}", row.id));
+    Some(Binding {
+        agent: row.id.clone(),
+        role,
+        session: sid.into(),
+        runtime,
+        state: row.state,
+        generation: opaque(&format!("{role}:{runtime:?}:{sid}")),
+    })
+}
+
+fn safe(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')
+}
+
+impl Binding {
+    pub(crate) fn status(&self) -> &'static str {
+        match self.state {
+            AgentState::Working => "Working…",
+            AgentState::Waiting => "Waiting for input",
+            AgentState::Error => "Error",
+            AgentState::Idle => "Idle",
+            AgentState::Done => "Done",
+            AgentState::Unknown => "Status unavailable",
+        }
+    }
+}
+
+#[test]
+fn known_runtimes_bind_only_to_safe_sessions() {
+    use crate::domain::remote::agents::{AgentRow, AiFamily};
+    use serde_json::json;
+    let row = AgentRow {
+        id: "a".into(),
+        name: "N".into(),
+        role: Role::Worker,
+        family: AiFamily::Unknown,
+        state: AgentState::Working,
+        owner_name: None,
+        task: None,
+        band: 1,
+        model: None,
+    };
+    for runtime in ["claude", "codex"] {
+        let raw =
+            |sid: &str| json!({"workspace_id":"w","agent":runtime,"agent_session":{"value":sid}});
+        assert!(bind(&raw("sid"), &row).is_some(), "{runtime}");
+        assert!(bind(&raw("../other"), &row).is_none());
+    }
+}
