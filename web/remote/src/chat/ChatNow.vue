@@ -41,7 +41,8 @@ const why = computed(() => {
       </template>
       <template v-else-if="isWaiting">
         <k-preloader class="chat-wait" aria-hidden="true" />
-        <span class="sr-only">{{ why }}</span>
+        <!-- LiveState says the words of a pause. -->
+        <span v-if="!pause" class="sr-only">{{ why }}</span>
       </template>
       <span v-else>{{ why }}</span>
     </p>

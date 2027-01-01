@@ -97,7 +97,7 @@ async function forgetsUnderAReader(page: Page, mac: Mac) {
   assert.equal(await count(page), WINDOW);
 }
 
-/** The place and size of the line and of the mark at its start. */
+/** The place of the line and of the mark at its start, and the height of the line. */
 const nowBoxes = (page: Page) =>
   now(page)
     .locator(".chat-now-line, .chat-now-line > :is(svg, .kit-work, .chat-wait)")
@@ -113,7 +113,9 @@ async function outlivesAStream(page: Page, mac: Mac) {
   const asked = mac.chat.choices.length;
   const places = await nowBoxes(page);
   mac.chat.drop();
-  await now(page).getByText("Reconnecting…").waitFor();
+  await page.locator(".kit-push-open").getByText("Reconnecting…").first().waitFor();
+  const heard = await page.locator(".kit-push-open").ariaSnapshot();
+  assert.equal(heard.split("Reconnecting…").length - 1, 1, heard);
   assert.deepEqual(await nowBoxes(page), places);
   const spinner = now(page).locator(".chat-wait");
   const turns = () =>
@@ -138,7 +140,7 @@ async function asksAgainAfterAReturn(page: Page, mac: Mac) {
   mac.chat.isSlow = true;
   const text = await leaveAndReturn(page, 60_000);
   assert.doesNotMatch(text, new RegExp(mac.chat.page.status));
-  await now(page).getByText("Connecting…").waitFor();
+  await now(page).locator(".chat-wait").waitFor();
   await page.locator(".chat.kit-stale").waitFor();
   mac.chat.send({ status: "Back at work" });
   await now(page).getByText("Back at work").waitFor();

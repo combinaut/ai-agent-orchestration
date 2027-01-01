@@ -383,13 +383,14 @@ test("a conversation whose log is not read yet loads", async () => {
 });
 
 test("a stream that is lost before the first words ends the loading", async () => {
-  const { newest, show, chat } = await openChat();
+  const { app, newest, show, chat } = await openChat();
   await show([]);
   newest().fail(0);
   await flushPromises();
   assert.equal(line(chat()), "Testing…");
   await new Promise((done) => setTimeout(done, 1_100));
-  assert.equal(line(chat()), "Reconnecting…");
+  assert.match(app.find(".kit-push .kit-bar-state").text(), /^Reconnecting…/);
+  assert.equal(line(chat()), "");
   assert.ok(chat().find(".chat-wait").exists());
 
   newest().send("agents", full);
