@@ -114,7 +114,7 @@ pub(super) fn build(inputs: &Inputs<'_>) -> (AgentsSnapshot, Names) {
     )
 }
 
-fn stable_id(agent: &Value, seen: &mut HashMap<String, usize>) -> String {
+pub(super) fn stable_id(agent: &Value, seen: &mut HashMap<String, usize>) -> String {
     let pane = text(agent, "pane_id");
     let base = if pane.is_empty() {
         format!(

@@ -1,0 +1,169 @@
+{
+  "lease": "demo",
+  "epoch": 1,
+  "agent": "a0123456789abcdef",
+  "row": "a0123456789abcdef",
+  "page": {
+    "generation": "demo",
+    "items": [
+      {
+        "id": "demo-0",
+        "kind": "Owner",
+        "text": "When I scroll up in a long conversation, new output keeps dragging me back down. Can you fix it and check the phone layout?",
+        "call": null
+      },
+      {
+        "id": "demo-1",
+        "kind": "Agent",
+        "text": "I’ll trace the scroll handlers and reproduce it with a conversation that fills several screens.",
+        "call": null
+      },
+      {
+        "id": "demo-2",
+        "kind": "Command",
+        "text": "rg -n 'scrollTop|scrollIntoView' src",
+        "call": "c0"
+      },
+      {
+        "id": "demo-3",
+        "kind": "Output",
+        "text": "src/Thread.vue:42:  end.scrollIntoView()\nsrc/Thread.vue:76:  const top = list.scrollTop",
+        "call": "c0"
+      },
+      {
+        "id": "demo-4",
+        "kind": "Agent",
+        "text": "Every incoming line scrolls the last row into view. I’ll add a test that holds a paragraph in place.",
+        "call": null
+      },
+      {
+        "id": "demo-5",
+        "kind": "Command",
+        "text": "npm test -- Thread",
+        "call": "c1"
+      },
+      {
+        "id": "demo-6",
+        "kind": "Output",
+        "text": "FAIL  keeps the first visible line\nExpected 312, received 968",
+        "call": "c1"
+      },
+      {
+        "id": "demo-7",
+        "kind": "Agent",
+        "text": "That reproduces it. I’ll only follow new output when you’re already at the bottom.",
+        "call": null
+      },
+      {
+        "id": "demo-8",
+        "kind": "Command",
+        "text": "git diff -- src/Thread.vue",
+        "call": "c2"
+      },
+      {
+        "id": "demo-9",
+        "kind": "Diff",
+        "text": "@@ -39,4 +39,5 @@\n function onUpdate() {\n-  end.scrollIntoView()\n+  if (following) end.scrollIntoView()\n+  else unread.value++\n }",
+        "call": "c2"
+      },
+      {
+        "id": "demo-10",
+        "kind": "Agent",
+        "text": "The paragraph stays put. There’s one more case when you expand a long command.",
+        "call": null
+      },
+      {
+        "id": "demo-11",
+        "kind": "Command",
+        "text": "npm test -- Thread",
+        "call": "c3"
+      },
+      {
+        "id": "demo-12",
+        "kind": "Output",
+        "text": "PASS  keeps the first visible line\nPASS  follows from the bottom\nFAIL  expands details without jumping",
+        "call": "c3"
+      },
+      {
+        "id": "demo-13",
+        "kind": "Agent",
+        "text": "Expanding details resizes the list before the scroll event fires. I’ll save the visible row and its offset.",
+        "call": null
+      },
+      {
+        "id": "demo-14",
+        "kind": "Command",
+        "text": "git diff -- src/Anchor.ts",
+        "call": "c4"
+      },
+      {
+        "id": "demo-15",
+        "kind": "Diff",
+        "text": "@@ -10,2 +10,3 @@\n+  const dy = row.getBoundingClientRect().top - anchor.top\n+  list.scrollBy(0, dy)",
+        "call": "c4"
+      },
+      {
+        "id": "demo-16",
+        "kind": "Agent",
+        "text": "The expanded row now stays under your finger.",
+        "call": null
+      },
+      {
+        "id": "demo-17",
+        "kind": "Command",
+        "text": "npm test -- Thread",
+        "call": "c5"
+      },
+      {
+        "id": "demo-18",
+        "kind": "Output",
+        "text": "6 passed, 0 failed",
+        "call": "c5"
+      },
+      {
+        "id": "demo-19",
+        "kind": "Agent",
+        "text": "All six cases passed. See https://example.org/checks/42 for the layout report.",
+        "call": null
+      },
+      {
+        "id": "demo-20",
+        "kind": "Gap",
+        "text": "A saved screenshot is unavailable here.",
+        "call": null
+      },
+      {
+        "id": "demo-21",
+        "kind": "Question",
+        "text": "Should the jump button show a count or just an arrow?",
+        "call": null
+      },
+      {
+        "id": "demo-event",
+        "kind": "Event",
+        "text": "Monitor event: layout checks\nPortrait checks passed.",
+        "call": null
+      },
+      {
+        "id": "demo-22",
+        "kind": "Owner",
+        "text": "Just the arrow. Check landscape too.",
+        "call": null
+      },
+      {
+        "id": "demo-23",
+        "kind": "Agent",
+        "text": "I’ll check that the arrow stays clear of the tabs in both orientations.",
+        "call": null
+      },
+      {
+        "id": "demo-24",
+        "kind": "Command",
+        "text": "npm run check:layout -- --width 844 --height 390",
+        "call": "c7"
+      }
+    ],
+    "before": "demo:1024",
+    "status": "Checking the landscape layout…"
+  }
+}

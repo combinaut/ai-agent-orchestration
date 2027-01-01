@@ -1,4 +1,5 @@
 pub(crate) mod agents;
+pub(crate) mod chat;
 mod device;
 mod event;
 mod json;

@@ -21,11 +21,13 @@ pub(in crate::external::remote) struct App {
     pub(super) jobs: Jobs,
     pub(in crate::external::remote) sessions: Store,
     pub(in crate::external::remote) agents: AgentsHub,
+    pub(in crate::external::remote) chat: crate::external::remote::chat::Hub,
     pub(in crate::external::remote) stream_max: Duration,
 }
 
 #[derive(Default)]
 struct Readings {
+    chat: crate::external::remote::chat::Hub,
     todo: todo::Readings,
     prs: prs::Readings,
     machine: machine::Readings,
@@ -44,7 +46,10 @@ fn collect_all(readings: &mut Readings, now_utc: u64, include_medium: bool) -> C
         .as_ref()
         .and_then(|v| Some((v, NameFormat::settings(v).ok()?)));
     let settings = config.as_ref().map(|(v, _)| *v);
-    let (agents, raw) = collect_agents(&paths, settings, now_utc, &mut readings.todo.pane_checks);
+    let (agents, raw) = collect_agents(&paths, settings, now_utc, readings);
+    if agents.is_err() {
+        readings.chat.clear();
+    }
     let todo = readings.todo.collect(&paths, config, raw, now_utc);
     let settings = settings.ok_or_else(|| readings.todo.settings_error(now_utc));
     let prs = include_medium.then(|| {
@@ -67,11 +72,13 @@ fn collect_all(readings: &mut Readings, now_utc: u64, include_medium: bool) -> C
 impl App {
     pub(in crate::external::remote) fn new(site: Site, auth: Auth, sessions: Store) -> Self {
         let mut readings = Readings::default();
+        let chat = readings.chat.clone();
         let source: MultiSource =
             Box::new(move |now, medium| collect_all(&mut readings, now, medium));
         let agents = AgentsHub::start_all(source, POLL_INTERVAL, Arc::new(clock::since_1970));
         Self {
             sessions,
+            chat,
             ..Self::with_agents(site, auth, agents, stream::STREAM_MAX)
         }
     }
@@ -87,6 +94,7 @@ impl App {
         }
         Self {
             progress: Arc::default(),
+            chat: crate::external::remote::chat::Hub::default(),
             site: Arc::new(site),
             auth: Arc::new(auth),
             jobs: Jobs::default(),
@@ -98,6 +106,9 @@ impl App {
 
     /// Follows the paired devices and the setting once per second, and keeps the file up to date.
     pub(in crate::external::remote) async fn follow(self, stay: impl Fn() -> Option<Stay>) {
+        tokio::select! {()=self.chat.follow(self.auth.clone(),self.sessions.clone())=>(),()=self.sessions_loop(stay)=>()}
+    }
+    async fn sessions_loop(&self, stay: impl Fn() -> Option<Stay>) {
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
             self.follow_stay(stay());
@@ -140,15 +151,16 @@ fn collect_agents(
     paths: &Paths,
     values: Option<&crate::domain::settings::Values>,
     now: u64,
-    checks: &mut todo::PaneChecks,
+    readings: &mut Readings,
 ) -> (
     Result<crate::domain::remote::agents::AgentsSnapshot, String>,
     Option<todo::Live>,
 ) {
-    let Some(collector) = values.map(|values| Collector::configured(paths, values)) else {
+    let Some(mut collector) = values.map(|values| Collector::configured(paths, values)) else {
         return (Err("Settings unavailable".into()), None);
     };
-    match collector.collect_with_raw(now, checks) {
+    collector.chat = Some(readings.chat.clone());
+    match collector.collect_with_raw(now, &mut readings.todo.pane_checks) {
         Ok((snap, raw)) => (Ok(snap), Some(raw)),
         Err(err) => (Err(err), None),
     }
