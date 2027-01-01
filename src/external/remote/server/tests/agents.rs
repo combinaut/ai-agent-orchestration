@@ -58,7 +58,7 @@ fn build_own(
     (own, hub)
 }
 
-fn run_agents(
+pub(super) fn run_agents(
     source: Source,
     stream_max: Duration,
     test: impl FnOnce(SocketAddr, &Own) + Send + 'static,
