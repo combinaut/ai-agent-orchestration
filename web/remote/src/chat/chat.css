@@ -5,11 +5,26 @@
 
 @layer components {
   .chat {
+    /* One step of the room around the words, which large text does not widen. */
+    --chat-step: min(0.25rem, 4.3px);
+    /* The most height the status may take. */
+    --chat-now: calc(100cqh / 3);
     @apply relative px-safe-4 text-[1.0625rem] leading-[1.44];
   }
 
+  .kit-page:has(.chat) {
+    --fade: min(1.3rem, 23px);
+    --rest: min(1.5rem, 26px);
+
+    /* One line of words, also in a bubble, stays clear between the fade and the status. */
+    & .chat {
+      --chat-clear: calc(100cqh - var(--bar) - var(--fade) - var(--foot) - var(--rest));
+      --chat-now: min(100cqh / 3, var(--chat-clear) - 1.0625rem * 1.44 - var(--chat-step) * 6.5);
+    }
+  }
+
   .chat-text {
-    @apply mb-3.5 wrap-anywhere whitespace-pre-wrap;
+    @apply mb-[calc(var(--chat-step)*3.5)] wrap-anywhere whitespace-pre-wrap;
   }
 
   .chat-heading {
@@ -17,17 +32,17 @@
   }
 
   .chat-list {
-    @apply mb-3.5 grid gap-1.5 pl-6 wrap-anywhere;
+    @apply mb-[calc(var(--chat-step)*3.5)] grid gap-1.5 pl-6 wrap-anywhere;
   }
 
   .chat-mine {
-    @apply mt-5 ml-auto w-fit max-w-[91%] rounded-[1.45rem] px-4 py-3;
+    @apply mt-5 ml-auto w-fit max-w-[91%] rounded-[1.45rem] px-4 py-[calc(var(--chat-step)*3)];
     background: var(--chat-mine);
   }
 
   .chat-question,
   .chat-unknown {
-    @apply mb-3.5 border-l-[0.19rem] border-(--kit-line) pl-3;
+    @apply mb-[calc(var(--chat-step)*3.5)] border-l-[0.19rem] border-(--kit-line) pl-3;
   }
 
   .chat-question {
@@ -39,7 +54,7 @@
   }
 
   .chat-between {
-    @apply my-4 text-[0.89rem] wrap-anywhere text-(--kit-soft);
+    @apply my-[calc(var(--chat-step)*4)] text-[0.89rem] wrap-anywhere text-(--kit-soft);
 
     & strong {
       @apply mr-1.5 font-semibold;
@@ -57,7 +72,7 @@
 
   .chat-fold,
   .chat-earlier {
-    @apply flex min-h-11 min-w-11 cursor-pointer items-center gap-2 text-start text-[0.89rem] text-(--kit-soft);
+    @apply flex min-h-[calc(var(--chat-step)*11)] min-w-11 cursor-pointer items-center gap-2 text-start text-[0.89rem] text-(--kit-soft);
   }
 
   .chat-top {
@@ -65,7 +80,7 @@
   }
 
   .chat-steps {
-    @apply mb-2;
+    @apply mb-[calc(var(--chat-step)*2)];
   }
 
   .chat-fold::after {
@@ -86,7 +101,7 @@
   }
 
   .chat-event {
-    @apply mb-3.5 text-[0.89rem] wrap-anywhere whitespace-pre-wrap text-(--kit-soft);
+    @apply mb-[calc(var(--chat-step)*3.5)] text-[0.89rem] wrap-anywhere whitespace-pre-wrap text-(--kit-soft);
   }
 
   .chat-event-title {
@@ -94,7 +109,7 @@
   }
 
   .chat-pre {
-    @apply mb-2.5 overflow-x-auto rounded-[0.95rem] bg-(--kit-card) px-3.5 py-3 font-mono text-[0.8rem] leading-[1.6] whitespace-pre;
+    @apply mb-[calc(var(--chat-step)*2.5)] overflow-x-auto rounded-[0.95rem] bg-(--kit-card) px-3.5 py-[calc(var(--chat-step)*3)] font-mono text-[0.8rem] leading-[1.6] whitespace-pre;
     overscroll-behavior-x: contain;
   }
 
@@ -120,11 +135,33 @@
   }
 
   .chat-now {
-    @apply flex flex-wrap items-center gap-x-3;
+    @apply relative flex flex-wrap items-center gap-x-3;
+
+    & .kit-link {
+      outline-offset: -3px;
+    }
+  }
+
+  .chat > :is(.chat-now, .kit-note, .kit-banner) {
+    @apply overflow-y-auto;
+    max-height: var(--chat-now);
+  }
+
+  .chat > .kit-note {
+    margin-top: calc(var(--chat-step) * 2);
+  }
+
+  .chat > .kit-banner {
+    margin-top: calc(var(--chat-step) * 3);
   }
 
   .chat-now-line {
-    @apply flex min-h-11 min-w-0 items-center gap-2 text-[0.89rem] wrap-anywhere text-(--kit-soft);
+    @apply flex min-h-[min(2.75rem,var(--chat-now))] min-w-0 items-center gap-2 text-[0.89rem] wrap-anywhere text-(--kit-soft);
+
+    /* The mark stays in view while the words scroll. */
+    & > :is(svg, .kit-work, .chat-wait) {
+      @apply sticky inset-y-0;
+    }
   }
 
   /* It has the size of the mark of a state. */

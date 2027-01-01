@@ -395,6 +395,13 @@ async function turnsDark(page: Page) {
   const light = await colors();
   await page.emulateMedia({ colorScheme: "dark" });
   const dark = await colors();
+
+  for (const group of [".chat-mine", ".chat-now-text", ".chat-fold"]) {
+    // oxlint-disable-next-line no-await-in-loop
+    assert.ok((await page.locator(group).count()) > 0, `no ${group}`);
+  }
+
+  assert.equal(dark.length, light.length);
   assert.ok(
     dark.every(
       ([ink, ground], at) => ink !== light[at]?.[0] && (!ground || ground !== light[at]?.[1]),
@@ -436,6 +443,9 @@ async function showsFirstWords(page: Page, mac: Mac) {
   await page.locator(".kit-row button").first().tap();
   await page.locator(".chat-now").waitFor();
   await settled(page);
+  await page.locator(".chat").evaluate((chat) => {
+    chat.style.minHeight = "800px";
+  });
   await nextFrames(page);
   await scrollBy(page, -500);
   await nextFrames(page);

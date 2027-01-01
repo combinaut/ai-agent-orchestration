@@ -93,7 +93,7 @@ function addText(parts: Prose[], tokens: Token[], at: number) {
   }
 }
 
-/** The text of the entry comes with the next token. */
+/** The inline token after paragraph_open fills the entry. */
 function addEntry(parts: Prose[], tokens: Token[], at: number) {
   const number = tokens[at]?.info;
   const last = parts.at(-1);

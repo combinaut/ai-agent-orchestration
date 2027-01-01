@@ -336,6 +336,7 @@
     position: absolute;
     inset: 0;
     z-index: 20;
+    container-type: size;
     /* 24 px more than its width: the edge shadow stays out of sight too. */
     transform: translateX(calc(100% + 24px));
     pointer-events: none;
@@ -579,13 +580,16 @@
   }
 
   .kit-page {
-    --end: calc(100% - var(--foot) - 1rem);
+    /* The fade under the bar, and the free room below the last line. */
+    --fade: 1.3rem;
+    --rest: 1.5rem;
+    --end: calc(100% - var(--foot) - var(--rest) / 1.5);
     padding-top: calc(var(--bar) + 1.2rem);
-    padding-bottom: calc(var(--foot) + 1.5rem);
-    scroll-padding-block: var(--bar) calc(var(--foot) + 1.5rem);
+    padding-bottom: calc(var(--foot) + var(--rest));
+    scroll-padding-block: var(--bar) calc(var(--foot) + var(--rest));
     mask-image: linear-gradient(
       transparent calc(var(--bar) - 0.75rem),
-      #000 calc(var(--bar) + 1.3rem),
+      #000 calc(var(--bar) + var(--fade)),
       #000 var(--end),
       transparent calc(var(--end) + 1.1rem)
     );
