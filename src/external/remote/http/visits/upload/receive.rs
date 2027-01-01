@@ -84,7 +84,12 @@ impl Writer {
         out.sync_all().map_err(|_| FULL)?;
         drop(out);
         file.close()?;
-        self.convert(&mut file);
+        #[cfg(target_os = "macos")]
+        let preview =
+            file.preview && super::preview::make(&file, || self.authorized(&file).is_ok());
+        #[cfg(not(target_os = "macos"))]
+        let preview = false;
+        file.preview = preview;
         self.authorized(&file)?;
         Ok(file)
     }
@@ -146,14 +151,6 @@ impl Writer {
             return Err(Code::CONFLICT);
         }
         live(&self.app, self.id, self.device, false)
-    }
-
-    fn convert(&self, file: &mut Transfer) {
-        #[cfg(target_os = "macos")]
-        if file.preview && super::preview::make(file, || self.authorized(file).is_ok()) {
-            return;
-        }
-        file.preview = false;
     }
 }
 

@@ -30,7 +30,14 @@ pub(super) fn begin(
 ) -> std::result::Result<Transfer, Code> {
     let folder = log.directory().map_err(|_| FULL)?;
     let ext = suffix(&name);
-    let preview = budget(db, slots, &key, size, ext == "heic", available(&folder)?)?;
+    let preview = budget(
+        db,
+        slots,
+        &key,
+        size,
+        cfg!(target_os = "macos") && ext == "heic",
+        available(&folder)?,
+    )?;
     let random = crate::external::remote::random().map_err(|_| BUSY)?;
     let id = uuid::Builder::from_random_bytes(random).into_uuid();
     let path = folder.join(format!("{id}.{ext}"));
