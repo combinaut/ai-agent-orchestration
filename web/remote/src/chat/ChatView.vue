@@ -30,7 +30,6 @@ const { chat, row, opened, gone, pause } = defineProps<{
 const LABELS: Partial<Record<ChatKind, string>> = {
   Unknown: "Message",
   Question: "Question",
-  Gap: "Gap",
   Handover: "Handover",
 };
 const BEHIND = {
@@ -143,7 +142,7 @@ onBeforeUnmount(() => chat.rest());
         class="chat-between"
         :data-item="block.id"
       >
-        <strong>{{ LABELS[block.item.kind] }}</strong>
+        <strong v-if="LABELS[block.item.kind]">{{ LABELS[block.item.kind] }}</strong>
         <span><chat-inline :text="block.item.text" /></span>
       </p>
       <div v-else :class="`chat-${block.item.kind.toLowerCase()}`" :data-item="block.id">

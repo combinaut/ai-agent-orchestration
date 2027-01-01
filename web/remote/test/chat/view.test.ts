@@ -162,10 +162,18 @@ test.for(["Event", "Command"] as const)(
   },
 );
 
-test("gaps, handovers, questions and messages of unknown origin carry their name", async () => {
+test("a gap shows its words without a label", async () => {
+  const { app, newest } = await openChat();
+  newest().send("chat", eventOf(pageOf([item("a", "Gap", "A picture is not shown.")])));
+  await flushPromises();
+  const line = app.find("[data-item=a]");
+  assert.equal(line.text(), "A picture is not shown.");
+  assert.ok(line.classes("chat-between"));
+});
+
+test("handovers, questions and messages of unknown origin carry their name", async () => {
   const { show, chat } = await openChat();
   await show([
-    item("a", "Gap", "No picture."),
     item("b", "Handover", "Session two."),
     item("c", "Question", "Which one?"),
     item("d", "Unknown", "Hello"),
@@ -173,7 +181,6 @@ test("gaps, handovers, questions and messages of unknown origin carry their name
   const text = chat().text();
 
   for (const words of [
-    /Gap\s*No picture\./,
     /Handover\s*Session two\./,
     /Question\s*Which one\?/,
     /Message\s*Hello/,
