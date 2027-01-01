@@ -17,7 +17,7 @@ defineProps<{ item: ChatItem; count: number }>();
   </span>
   <span v-else class="chat-attachment">
     <span role="img" aria-label="File"><kit-icon name="file" /></span>
-    <span v-if="item.text" class="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap">
+    <span v-if="item.text" class="min-w-0 grow basis-[6ch] wrap-anywhere whitespace-pre-wrap">
       {{ visible(item.text) }}
     </span>
   </span>

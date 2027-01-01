@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 
 const owner = (id: string, text: string): ChatItem => ({ id, kind: "Owner", text, call: null });
-const photo = (id: string): ChatItem => ({ ...owner(id, ""), attachment: "Picture" });
+const photo = (id: string): ChatItem => ({ ...owner(id, "Picture"), attachment: "Picture" });
 const items: ChatItem[] = [
   photo("1-0"),
   owner("2-0", "Here are the three covers."),
@@ -27,6 +27,8 @@ async function showMedia(page: Page, mac: Mac) {
   await settled(page);
   const bubbles = page.locator(".chat-mine");
   assert.equal(await bubbles.count(), 4);
+  assert.doesNotMatch(await bubbles.first().innerText(), /Picture/);
+  await checkFileWrap(page);
   assert.equal(await bubbles.first().getByRole("img", { name: "Picture", exact: true }).count(), 1);
   await checkOrder(page);
   assert.equal(await bubbles.nth(2).locator("svg").count(), 1);
@@ -87,5 +89,18 @@ async function checkOrder(page: Page) {
       .locator("svg")
       .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top));
     assert.equal(new Set(tops).size, 1);
+  }
+}
+
+async function checkFileWrap(page: Page) {
+  if (await page.evaluate(() => document.documentElement.style.fontSize === "310%")) {
+    const file = page.locator(".chat-mine").nth(2).locator(".chat-attachment");
+    assert.ok(
+      await file.evaluate(
+        (node) =>
+          (node.lastElementChild?.getBoundingClientRect().top ?? -1) >=
+          (node.firstElementChild?.getBoundingClientRect().bottom ?? 0),
+      ),
+    );
   }
 }

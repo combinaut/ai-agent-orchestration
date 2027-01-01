@@ -48,7 +48,11 @@ impl Record {
         self.items.push(ChatItem {
             id,
             kind,
-            text: clean(text, &self.home),
+            text: if attachment == Some(Attachment::File) {
+                file_label(text, &self.home)
+            } else {
+                clean(text, &self.home)
+            },
             call,
             attachment,
         });
@@ -161,7 +165,7 @@ impl Record {
     fn attach(&mut self, kind: ChatKind, block: &Value, call: &Value) -> bool {
         let (attachment, text) = match block["type"].as_str() {
             Some("image" | "input_image" | "output_image" | "image_url") => {
-                (Attachment::Picture, "")
+                (Attachment::Picture, "Picture")
             }
             Some("document" | "file" | "input_file" | "output_file") => {
                 (Attachment::File, file_name(block))
@@ -182,4 +186,11 @@ fn file_name(block: &Value) -> &str {
                 .find_map(|key| value[key].as_str())
         })
         .unwrap_or_default()
+}
+
+fn file_label(text: &str, home: &str) -> String {
+    let name = clean(text, home);
+    let leaf = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let start = leaf.char_indices().rev().nth(119).map_or(0, |(i, _)| i);
+    leaf[start..].to_owned()
 }

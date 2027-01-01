@@ -37,7 +37,7 @@ fn codex_pictures_stay_in_messages_and_tool_output() {
     let dir = home.path().join("sessions/2026/11/19");
     fs::create_dir_all(&dir).unwrap();
     let header = json!({"type":"session_meta","payload":{"id":"sid"}});
-    for size in [4, 200_000] {
+    for size in [200_000, 4] {
         check_codex(&dir, &src, &header, size);
     }
 }
@@ -45,7 +45,8 @@ fn codex_pictures_stay_in_messages_and_tool_output() {
 fn check_codex(dir: &std::path::Path, src: &Source, header: &serde_json::Value, size: usize) {
     let image = json!({"type":"input_image","image_url":format!("data:image/png;base64,{}","B".repeat(size))});
     let words = json!({"type":"input_text","text":"here"});
-    let message = json!({"type":"message","role":"user","content":[image]});
+    let file = json!({"type":"input_file","filename":"Guide.pdf","file_data":"A".repeat(size)});
+    let message = json!({"type":"message","role":"user","content":[file,image]});
     let output = json!({"type":"function_call_output","call_id":"id","output":[words,image]});
     for payload in [message, output] {
         let row = json!({"type":"response_item","payload":payload});
@@ -58,7 +59,9 @@ fn check_codex(dir: &std::path::Path, src: &Source, header: &serde_json::Value, 
         let picture = page.items.last().unwrap();
         assert_picture(picture);
         if payload["type"] == "message" {
-            assert_eq!(page.items.len(), 1);
+            assert_eq!(page.items.len(), 2);
+            assert_eq!(page.items[0].attachment, Some(chat::Attachment::File));
+            assert_eq!(page.items[0].text, "Guide.pdf");
             continue;
         }
         assert_eq!(page.items[0].text, "here");
@@ -166,7 +169,16 @@ fn repeated_picture_in_codex_event_is_ignored() {
 
 fn assert_owner_message(items: &[chat::ChatItem]) {
     let words: Vec<_> = items.iter().map(|i| i.text.as_str()).collect();
-    assert_eq!(words, ["~/notes", "", "", "password=[hidden]", ""]);
+    assert_eq!(
+        words,
+        [
+            "~/notes",
+            "Picture",
+            "Picture",
+            "password=[hidden]",
+            "Picture"
+        ]
+    );
     assert!(items.iter().all(|i| i.kind == ChatKind::Owner));
     for index in [1, 2, 4] {
         assert_picture(&items[index]);
@@ -175,5 +187,5 @@ fn assert_owner_message(items: &[chat::ChatItem]) {
 
 fn assert_picture(item: &chat::ChatItem) {
     assert_eq!(item.attachment, Some(chat::Attachment::Picture));
-    assert_eq!(item.text, "");
+    assert_eq!(item.text, "Picture");
 }

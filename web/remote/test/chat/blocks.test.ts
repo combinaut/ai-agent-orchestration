@@ -142,3 +142,13 @@ test("a picture run ends at words, a new record or another tool call", () => {
     ],
   );
 });
+
+test("pictures in adjacent owner messages stay in separate bubbles", () => {
+  const photo = { ...item("1-1", "Owner", "Picture"), attachment: "Picture" as const };
+  const blocks = blocksOf([item("1-0", "Owner"), photo, { ...photo, id: "2-0" }]);
+  assert.deepEqual(
+    blocks.map((block) => block.id),
+    ["1-0", "2-0"],
+  );
+  assert.deepEqual(blocks[0]?.parts?.[1], photo);
+});
