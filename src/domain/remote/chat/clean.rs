@@ -23,7 +23,7 @@ const RULES: &[(&str, &str)] = &[
     (r#"(?:cookie|authorization)["']?\s*[:=]\s*"#, r"[^\n]+"),
     (r"bearer\s+", r"\S+"),
     (
-        r#"(?:\blet\s+)?[\w-]*(?:password|secret|token|(?:\b|[_-])pass|secret[_-]?key[_-]?base|master[_-]?key|(?:api|secret(?:[_-]?access)?|private)[_-]?key)["']?\s*[:=]\s*"#,
+        r#"(?:\blet\s+|\btests )?[\w-]*(?:password|secret|token|(?:\b|[_-])pass|secret[_-]?key[_-]?base|master[_-]?key|(?:api|secret(?:[_-]?access)?|private)[_-]?key)["']?\s*[:=]\s*"#,
         VALUE,
     ),
     (r"--password(?:=|\s+)", VALUE),
@@ -34,7 +34,9 @@ const RULES: &[(&str, &str)] = &[
 ];
 
 fn code(label: &str, value: &str) -> bool {
-    if label == "token: " && value == "String" {
+    if (label == "token: " && matches!(value, "String" | "String,"))
+        || (label == "tests pass: " && value == "yes")
+    {
         return true;
     }
     if label.ends_with('=') && value == "=" {
@@ -70,10 +72,7 @@ pub(super) fn clean(raw: &str) -> String {
     let Ok(pattern) = &*SECRETS else {
         return "[hidden]".into();
     };
-    if super::records::events::wrapped(&plain.0)
-        || plain.0.contains("PRIVATE KEY")
-        || plain.0.contains("-----BEGIN")
-    {
+    if plain.0.contains("PRIVATE KEY") || plain.0.contains("-----BEGIN") {
         return "[hidden]".into();
     }
     for rule in pattern {
@@ -147,6 +146,7 @@ fn ordinary_commands_and_identifiers_stay_readable() {
         "src/private_key.rs",
         "https://example.org:8443/path",
         "mkdir -p dir",
+        "log <task-notification>",
         "ssh -p 22",
         "A password is required.",
     ] {
@@ -178,6 +178,8 @@ fn password_only_urls_hide_credentials() {
 fn code_tokens_stay_readable() {
     for text in [
         "token: String",
+        "token: String,",
+        "tests pass: yes",
         "let token = next_token();",
         "password == other",
     ] {

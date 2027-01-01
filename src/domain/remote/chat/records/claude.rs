@@ -14,7 +14,9 @@ impl Record {
         self.queued = row["type"] == "attachment" && attachment["type"] == "queued_command";
         let source = if self.queued { attachment } else { row };
         let origin = &source["origin"];
-        if (row["isMeta"] == true || source["isMeta"] == true) && origin["kind"] != "peer" {
+        if (row["isMeta"] == true || source["isMeta"] == true)
+            && !matches!(origin["kind"].as_str(), Some("peer" | "human"))
+        {
             return;
         }
         if self.queued {
