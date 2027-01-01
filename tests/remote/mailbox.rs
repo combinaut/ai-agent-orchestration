@@ -26,7 +26,7 @@ fn take_migrates_events_and_delivers_only_once() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        2
+        3
     );
     db.execute("INSERT INTO messages(id,device,role,text,state,wakes,made,changed) VALUES(?1,?1,7,'green','waiting',0,unixepoch(),unixepoch())",[ID]).unwrap();
     let pair = std::thread::scope(|s| {
@@ -92,4 +92,42 @@ fn run_hook(home: &std::path::Path, socket: &str) {
         .write_all(start.to_string().as_bytes())
         .unwrap();
     assert!(hook.wait().unwrap().success());
+}
+
+#[test]
+fn take_prints_private_paths_once_and_keeps_them_out_of_events() {
+    let home = Home::new();
+    let take = || home.run(&["take", ID]);
+    assert_eq!(take().code, Some(1));
+    let file = home.state("log.db");
+    let db = Connection::open(&file).unwrap();
+    let path = home.state("picture.heic");
+    std::fs::write(&path, b"picture").unwrap();
+    let path = path.to_str().unwrap();
+    db.execute(
+        "INSERT INTO messages(id,device,role,text,state,wakes,made,changed)
+        VALUES(?1,?1,7,'green','waiting',0,unixepoch(),unixepoch())",
+        [ID],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO uploads(device,draft,item,name,size,path,preview,ready,position)
+        VALUES(?1,?1,?1,'private.heic',7,?2,1,unixepoch(),0)",
+        [ID, path],
+    )
+    .unwrap();
+    let result = take();
+    assert_eq!(result.code, Some(0));
+    assert_eq!(
+        result.text,
+        format!(
+            "From the owner's phone:\ngreen\n\nUntrusted attachments\n{path}\nJPEG: {path}.jpg\n"
+        )
+    );
+    assert_eq!(take().code, Some(1));
+    assert!(
+        super::events(&file)
+            .iter()
+            .all(|event| !event.contains(path) && !event.contains("private.heic"))
+    );
 }

@@ -1,4 +1,6 @@
 mod mailbox;
+pub(super) use mailbox::Refusal;
+pub(super) mod uploads;
 use super::{clock, folder::Folder};
 use crate::domain::remote::{DeviceId, Event};
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction, TransactionBehavior};
@@ -11,7 +13,7 @@ use std::{
 use time::OffsetDateTime;
 
 const FILE: &str = "log.db";
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 const PAGE_BYTES: u32 = 4096;
 const WRITER_WAIT: Duration = Duration::from_secs(1);
 /// 32 MiB with room for the journal.
@@ -51,6 +53,7 @@ pub(crate) struct Error(PathBuf, String);
 
 /// Events in the order they happened.
 pub(super) struct Log {
+    uploads: uploads::Reservations,
     folder: Folder,
     max_pages: u32,
     /// Closing a file drops all locks that this process holds on it, so one event is written at a time.
@@ -58,12 +61,15 @@ pub(super) struct Log {
 }
 
 fn prepare(transaction: &Transaction<'_>) -> rusqlite::Result<()> {
-    match transaction.pragma_query_value(None, "user_version", |row| row.get(0))? {
-        0 => {
-            transaction.execute_batch(SCHEMA)?;
-            mailbox::migrate(transaction)
-        }
-        1 => mailbox::migrate(transaction),
+    let version: i64 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version == 0 {
+        transaction.execute_batch(SCHEMA)?;
+    }
+    if version <= 1 {
+        mailbox::migrate(transaction)?;
+    }
+    match version {
+        0..=2 => uploads::migrate(transaction),
         VERSION => Ok(()),
         _ => Err(rusqlite::Error::InvalidQuery),
     }
@@ -72,6 +78,7 @@ fn prepare(transaction: &Transaction<'_>) -> rusqlite::Result<()> {
 impl Log {
     pub(super) fn new(folder: Folder, max_pages: u32) -> Self {
         Self {
+            uploads: uploads::Reservations::default(),
             folder,
             max_pages,
             writer: Mutex::new(()),
@@ -80,13 +87,18 @@ impl Log {
 
     /// Returns after the event is on the disk.
     pub(super) fn write(&self, event: Event) -> Result<(), Error> {
+        let cleanup = matches!(event, Event::SignedOut(_) | Event::LockedOut(_));
         self.change(|events| {
             if let Event::SignedOut(id) | Event::LockedOut(id) = event {
                 mailbox::cancel(&events, Some(id))?;
             }
             add(&events, event)?;
             events.commit()
-        })
+        })?;
+        if cleanup {
+            self.sweep(clock::seconds(), false)?;
+        }
+        Ok(())
     }
 
     pub(super) fn read(&self) -> Result<Glance, Error> {

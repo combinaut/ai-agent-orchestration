@@ -9,6 +9,7 @@ fn body(n: u64) -> ChatSend {
         id: format!("01234567-1234-4123-8123-{n:012}"),
         text: "green".into(),
         again: false,
+        files: vec![],
     }
 }
 #[test]
@@ -146,7 +147,7 @@ fn retention_evicts_only_finished_ids() {
 
 #[test]
 fn full_log_accepts_nothing() {
-    let h = home(8);
+    let h = home(11);
     h.log.write(Event::Started).unwrap();
     let sql = "INSERT INTO events(time,event) VALUES(1,zeroblob(3500) || 'x')";
     while h.log.mailbox(|db| db.execute(sql, [])).is_ok() {}

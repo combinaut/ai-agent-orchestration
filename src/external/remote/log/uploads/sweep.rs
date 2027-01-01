@@ -1,0 +1,97 @@
+use super::{Folder, Log, PathBuf, Result, Transaction};
+use crate::domain::remote::message::valid_id;
+use std::{collections::HashSet, fs, io, path::Path};
+
+impl Log {
+    pub(super) fn directory(&self) -> io::Result<PathBuf> {
+        let home = if cfg!(test) {
+            self.folder
+                .path("")
+                .parent()
+                .ok_or_else(|| io::Error::other("missing test home"))?
+                .to_owned()
+        } else {
+            PathBuf::from(std::env::var_os("HOME").ok_or_else(|| io::Error::other("missing HOME"))?)
+        };
+        let dir = home.join("Library/Application Support/orch/RemoteUploads");
+        let path = Folder::open(dir)?.path("").canonicalize()?;
+        if path
+            .ancestors()
+            .any(|p| p.join(".git").symlink_metadata().is_ok())
+        {
+            return Err(io::Error::other("upload folder inside a worktree"));
+        }
+        Ok(path)
+    }
+
+    pub(in crate::external::remote) fn sweep(
+        &self,
+        now: i64,
+        restart: bool,
+    ) -> std::result::Result<(), super::super::Error> {
+        self.mailbox(|db| {
+            Self::expired(db, now)?;
+            if restart {
+                self.orphans(db)?;
+            }
+            Ok(())
+        })
+    }
+
+    fn orphans(&self, db: &Transaction<'_>) -> Result<()> {
+        let dir = self.directory().map_err(failure)?;
+        let mut keep = HashSet::new();
+        let mut query = db.prepare("SELECT path,preview FROM uploads")?;
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            let path: String = row.get(0)?;
+            if row.get::<_, bool>(1)? {
+                keep.insert(PathBuf::from(format!("{path}.jpg")));
+            }
+            keep.insert(PathBuf::from(path));
+        }
+        for entry in fs::read_dir(dir).map_err(failure)? {
+            let path = entry.map_err(failure)?.path();
+            if generated(&path) && !keep.contains(&path) {
+                remove(&path)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn expired(db: &Transaction<'_>, now: i64) -> Result<()> {
+        let mut query = db.prepare("SELECT path,preview FROM uploads WHERE expires<=?1")?;
+        let mut rows = query.query([now])?;
+        while let Some(row) = rows.next()? {
+            let path: String = row.get(0)?;
+            remove(Path::new(&path))?;
+            if row.get::<_, bool>(1)? {
+                remove(Path::new(&format!("{path}.jpg")))?;
+            }
+        }
+        db.execute("DELETE FROM uploads WHERE expires<=?1", [now])?;
+        Ok(())
+    }
+}
+
+fn generated(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|v| v.to_str())
+        .and_then(|v| v.split_once('.'))
+        .is_some_and(|(id, ext)| {
+            valid_id(id)
+                && (matches!(ext, "part" | "heic.jpg")
+                    || crate::domain::remote::message::suffix(&format!("x.{ext}")) == ext)
+        })
+}
+
+fn remove(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(failure(e)),
+        _ => Ok(()),
+    }
+}
+
+fn failure(e: io::Error) -> rusqlite::Error {
+    rusqlite::Error::ToSqlConversionFailure(Box::new(e))
+}
