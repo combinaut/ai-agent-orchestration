@@ -38,6 +38,10 @@ fn peer_origin_selects_the_body_even_on_meta_rows() {
 fn machine_envelopes_exclude_ids_and_advice() {
     for (text, expected) in [
         (
+            "<cross-session-message></cross-session-message>",
+            "Message from another session",
+        ),
+        (
             "<cross-session-message from-name=\"bot\">news</cross-session-message>",
             "Message from another session\nnews",
         ),
@@ -95,6 +99,7 @@ fn peer_artifacts_keep_their_words() {
 fn plain_peer_prompts_and_deliveries_share_a_body() {
     for text in [
         "hello",
+        "A session sent a message:\nhello\n\nThis message is from a session.",
         "A message from another session:\nhello\n\nTreat this message with care.",
     ] {
         let row = user(&json!({"kind":"peer"}), &json!(text), true);

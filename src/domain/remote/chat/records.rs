@@ -71,6 +71,9 @@ impl Record {
         {
             return;
         }
+        if kind == Unknown {
+            return self.push(kind, events::artifact_body(text), &Value::Null);
+        }
         let kind = if kind == Agent && text.trim_end().ends_with('?') {
             Question
         } else {

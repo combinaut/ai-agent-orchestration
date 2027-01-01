@@ -21,6 +21,9 @@ fn claude(text: &str) -> Record {
 
 fn literal_messages(project: fn(&str) -> Record) {
     let texts = [
+        "read <artifact-content-authored-by-others/> here",
+        "read <pasted_content id=\"1\"> here",
+        "read </USER_REQUEST> here",
         "Why do I see <task-notification> on the phone?",
         "before <cross-session-message>news</cross-session-message> after",
         "<system-reminder> shows up, why?",
@@ -50,4 +53,36 @@ fn codex_keeps_human_words() {
 #[test]
 fn agy_keeps_human_words() {
     literal_messages(agy);
+}
+
+#[test]
+fn paste_ids_surround_the_pasted_lines() {
+    let text = "start\n<pasted_content id=\"7\">\nmoss\n</pasted_content id=\"7\">\nfinish";
+    let row = user(&json!({"kind":"human"}), &json!(text), true);
+    assert_eq!(row.items[0].text, "start\nmoss\nfinish");
+}
+
+#[test]
+fn artifact_lines_keep_surrounding_words() {
+    let text = "first\n<artifact-content-authored-by-others/>\nlast";
+    let origin = json!({"kind":"peer","body":text});
+    assert_eq!(
+        user(&origin, &json!(""), true).items[0].text,
+        "Message from another session\nfirst\nlast"
+    );
+}
+
+#[test]
+fn unattributed_artifact_prefix_keeps_the_body() {
+    let text = "<artifact-content-authored-by-others/>\nfern";
+    let row = user(&Value::Null, &json!(text), false);
+    assert_eq!(row.items[0].kind, Unknown);
+    assert_eq!(row.items[0].text, "fern");
+}
+
+#[test]
+fn peer_paragraphs_can_mention_messages() {
+    let text = "my session message:\nhello\n\nnext message";
+    let row = user(&json!({"kind":"peer"}), &json!(text), false);
+    assert!(row.items[0].text.ends_with(text));
 }

@@ -24,20 +24,22 @@ fn envelope(text: &str) -> Option<Envelope> {
 
 pub(super) fn pasted_words(text: &str) -> Cow<'_, str> {
     static TAG: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(r"(?s)<pasted_content(?:\s[^<>]*)?>(.*?)</pasted_content>").ok()
+        Regex::new(concat!(
+            r#"(?ms)^<pasted_content id="[^"\n<>]+">\n(.*?)\n</pasted_content id="[^"\n<>]+">$"#,
+            r"|<pasted_content(?:\s[^<>]*)?>(.*?)</pasted_content>",
+        ))
+        .ok()
     });
-    strip_tags(TAG.as_ref(), text)
+    TAG.as_ref()
+        .map_or(Cow::Borrowed(text), |re| re.replace_all(text, "$1$2"))
 }
 
 fn artifact_words(text: &str) -> Cow<'_, str> {
     static TAG: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(r"(?s)<artifact-content(?:\s[^<>]*)?>(.*?)</artifact-content>").ok()
+        Regex::new(r"(?ms)^<artifact-content-authored-by-others/>(?:\n|$)|<artifact-content(?:\s[^<>]*)?>(.*?)</artifact-content>").ok()
     });
-    strip_tags(TAG.as_ref(), text)
-}
-
-fn strip_tags<'a>(tag: Option<&Regex>, text: &'a str) -> Cow<'a, str> {
-    tag.map_or(Cow::Borrowed(text), |re| re.replace_all(text, "$1"))
+    TAG.as_ref()
+        .map_or(Cow::Borrowed(text), |re| re.replace_all(text, "$1"))
 }
 
 fn field<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
@@ -50,9 +52,15 @@ fn field<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     Some(body.trim()).filter(|s| !s.is_empty())
 }
 
+pub(super) fn artifact_body(text: &str) -> &str {
+    text.strip_prefix("<artifact-content-authored-by-others/>\n")
+        .unwrap_or(text)
+}
+
 fn plain_peer(text: &str) -> &str {
     if let Some((header, rest)) = text.split_once(":\n")
-        && header.contains("message")
+        && (header == "A message from another session"
+            || (header.contains("session") && header.ends_with("sent a message")))
         && let Some((body, advice)) = rest.rsplit_once("\n\n")
         && advice.contains("message")
     {
@@ -74,7 +82,10 @@ fn peer(origin: &Value, text: &str) -> (String, String) {
         .as_str()
         .filter(|s| !s.is_empty())
         .or_else(|| field(text, "cross-session-message"))
-        .unwrap_or_else(|| plain_peer(text));
+        .unwrap_or_else(|| match envelope(text) {
+            Some(Envelope::Peer) => "",
+            _ => plain_peer(text),
+        });
     (title, body.into())
 }
 

@@ -45,7 +45,7 @@ impl Record {
         };
         let Some(text) = content.as_str() else { return };
         if let Some(request) = text.strip_prefix("<USER_REQUEST>") {
-            if let Some((words, _)) = request.split_once("</USER_REQUEST>") {
+            if let Some((words, _)) = request.rsplit_once("</USER_REQUEST>") {
                 self.message(kind, words.trim());
             }
             return;
