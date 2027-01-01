@@ -43,16 +43,49 @@ fn the_next_tick_delivers_the_appended_word_with_its_own_id() {
     let path = dir.join("sid.jsonl");
     let mut file = fs::File::create(path).unwrap();
     file.write_all(line("start").as_bytes()).unwrap();
-    let first = source.read(None, None).unwrap();
+    let mut stamp = source.read(None, None).unwrap().stamp;
     for size in [200 * 1024, 5 * 1024 * 1024] {
         let row = json!({"sessionId":"sid","type":"user","message":{"content":[{"type":"tool_result","content":"x".repeat(size)}]}});
         writeln!(file, "{row}").unwrap();
-        let gap = source.read(None, first.stamp).unwrap();
+        let gap = source.read(None, stamp).unwrap();
         assert_eq!(gap.page.items[0].kind, ChatKind::Gap);
         file.write_all(line("continued").as_bytes()).unwrap();
         let next = source.read(None, gap.stamp).unwrap();
+        stamp = next.stamp;
         let word = next.page.items.last().unwrap();
         assert_eq!(word.text, "continued");
         assert_ne!(gap.page.items[0].id, word.id);
     }
+}
+
+#[test]
+fn unfinished_large_tail_keeps_history_accessible() {
+    let home = tempfile::tempdir().unwrap();
+    let src = source(home.path(), Runtime::Claude);
+    let dir = home.path().join("projects/demo");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("sid.jsonl"), line("start") + &"x".repeat(80000)).unwrap();
+    let page = src.read(None, None).unwrap().page;
+    assert_eq!(page.items[0].kind, ChatKind::Gap);
+    let cursor = page.before.unwrap();
+    assert_eq!(
+        src.read(Some(&cursor), None).unwrap().page.items[0].text,
+        "start"
+    );
+}
+
+#[test]
+fn a_shorter_log_starts_a_new_generation() {
+    let home = tempfile::tempdir().unwrap();
+    let src = source(home.path(), Runtime::Claude);
+    let dir = home.path().join("projects/demo");
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("sid.jsonl");
+    fs::write(&path, line("start").repeat(200)).unwrap();
+    let first = src.read(None, None).unwrap();
+    fs::write(&path, line("reset").repeat(180)).unwrap();
+    let next = src.read(None, first.stamp).unwrap();
+    assert_ne!(first.page.generation, next.page.generation);
+    assert!(src.read(first.page.before.as_deref(), next.stamp).is_none());
+    assert!(src.read(next.page.before.as_deref(), next.stamp).is_some());
 }

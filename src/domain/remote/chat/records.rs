@@ -67,7 +67,17 @@ impl Record {
     fn message(&mut self, kind: ChatKind, text: &str) {
         let trimmed = text.trim_start();
         if kind == Unknown
-            && (trimmed.starts_with('<') || trimmed.starts_with("# AGENTS.md instructions for "))
+            && ([
+                "<environment_context>",
+                "<system-reminder>",
+                "<developer_instructions>",
+                "<permissions instructions>",
+                "<turn_aborted>",
+                "<local-command-caveat>",
+            ]
+            .iter()
+            .any(|tag| trimmed.starts_with(tag))
+                || trimmed.starts_with("# AGENTS.md instructions for "))
         {
             return;
         }
@@ -91,21 +101,25 @@ impl Record {
 
     fn output(&mut self, value: &Value, id: &Value) {
         if let Some(s) = value.as_str() {
-            if s.contains("<persisted-output>") {
-                return self.gap("Output saved on Mac");
-            }
-            return self.push(Output, s, id);
+            return self.output_text(s, id);
         }
         let Some(blocks) = value.as_array() else {
             return self.gap("Output unavailable");
         };
         for block in blocks.iter().take(64) {
             if let Some(s) = block["text"].as_str() {
-                self.push(Output, s, id);
+                self.output_text(s, id);
             } else {
                 self.gap("Output unavailable");
             }
         }
+    }
+
+    fn output_text(&mut self, text: &str, id: &Value) {
+        if text.contains("<persisted-output>") {
+            return self.gap("Output saved on Mac");
+        }
+        self.push(Output, text, id);
     }
 
     fn tool(&mut self, name: &Value, input: &Value, id: &Value) {

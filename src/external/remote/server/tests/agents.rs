@@ -111,6 +111,15 @@ fn open_stream(addr: SocketAddr, cookie: &str) -> Client {
     stream
 }
 
+fn read_frame(stream: &mut Client, event: &str) -> String {
+    let prefix = format!("event: {event}\ndata: ");
+    read_while(stream, |data| {
+        !data
+            .split_once(&prefix)
+            .is_some_and(|(_, body)| body.contains("\n\n"))
+    })
+}
+
 fn read_until(stream: &mut Client, needle: &str) -> String {
     read_while(stream, |data| !data.contains(needle))
 }

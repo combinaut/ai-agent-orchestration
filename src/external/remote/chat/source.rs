@@ -39,12 +39,11 @@ fn claude(base: &Path, sid: &str) -> Option<File> {
     let projects = directory(&root(base)?, "projects")?;
     let mut found = None;
     let file = format!("{sid}.jsonl");
-    for (i, entry) in Dir::read_from(&projects).ok()?.enumerate() {
-        if i >= 1024 {
-            return None;
-        }
+    for entry in Dir::read_from(&projects).ok()? {
         let entry = entry.ok()?;
-        let name = entry.file_name().to_str().ok()?;
+        let Ok(name) = entry.file_name().to_str() else {
+            continue;
+        };
         if name.starts_with('.') {
             continue;
         }
@@ -66,8 +65,21 @@ pub(crate) struct Source {
     pub root: PathBuf,
 }
 
+pub(super) enum Failure {
+    Unavailable,
+    HeaderLimit,
+}
+
 impl Source {
-    pub(super) fn open(&self) -> Option<File> {
+    pub(super) fn open(&self) -> Result<File, Failure> {
+        let file = self.locate().ok_or(Failure::Unavailable)?;
+        match self.binding.runtime {
+            Runtime::Codex => codex::verify(file, &self.binding.session),
+            Runtime::Claude | Runtime::Agy => Ok(file),
+        }
+    }
+
+    fn locate(&self) -> Option<File> {
         match self.binding.runtime {
             Runtime::Claude => claude(&self.root, &self.binding.session),
             Runtime::Agy => {
