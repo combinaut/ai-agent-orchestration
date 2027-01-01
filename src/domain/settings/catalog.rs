@@ -1,9 +1,9 @@
 use super::schema::{Kind, Scope, Setting};
 
 macro_rules! catalog {
-    ($name:ident; $($(#[$attr:meta])* $scope:ident $key:literal => $env:ident, $kind:expr, $default:literal;)+) => {
+    ($name:ident; $($scope:ident $key:literal => $env:ident, $kind:expr, $default:literal;)+) => {
         pub(super) const $name: &[Setting] = &[
-            $($(#[$attr])* Setting { scope: Scope::$scope, key: $key, env: stringify!($env), kind: $kind, default: $default },)+
+            $(Setting { scope: Scope::$scope, key: $key, env: stringify!($env), kind: $kind, default: $default },)+
         ];
     };
 }
@@ -38,6 +38,10 @@ catalog! { GENERAL;
     Global "models.reviewer_effort" => ORCH_REVIEWER_EFFORT, Kind::Effort, "";
 }
 
+catalog! { REMOTE;
+    Global "herdr.remote_popup" => ORCH_HERDR_REMOTE_POPUP, Kind::Boolean, "1";
+}
+
 catalog! { OPERATIONS;
     Global "remote_control.architects" => ORCH_REMOTE_CONTROL_ARCHITECTS, Kind::Boolean, "1";
     Global "remote.stay_signed_in" => ORCH_REMOTE_STAY_SIGNED_IN, Kind::Stay, "30 days";
@@ -61,7 +65,6 @@ catalog! { OPERATIONS;
     Global "herdr.todo_pane" => ORCH_HERDR_TODO_PANE, Kind::Boolean, "1";
     Global "herdr.usage_popup" => ORCH_HERDR_USAGE_POPUP, Kind::Boolean, "1";
     Global "herdr.usage_auto_refresh" => ORCH_HERDR_USAGE_AUTO_REFRESH, Kind::Boolean, "1";
-    #[cfg(feature = "remote")] Global "herdr.remote_popup" => ORCH_HERDR_REMOTE_POPUP, Kind::Boolean, "1";
     Global "herdr.update_popup" => ORCH_HERDR_UPDATE_POPUP, Kind::Boolean, "1";
     Global "herdr.quota_popup" => ORCH_HERDR_QUOTA_POPUP, Kind::Boolean, "1";
     Global "user_todo.status_dir" => ORCH_USER_TODO_STATUS_DIR, Kind::Path, "";

@@ -1,13 +1,14 @@
 use super::{
     DeviceFile, Instance, Instant, Key, Page, Panel, Request, Site, TICK, Ui, approve, background,
-    io, remote, running, setup,
+    io, running, setup,
 };
+use crate::external::remote::commands::{LockOut, SwitchOff};
 use crate::{domain::remote::DeviceName, tui::remote::panel::Mode};
 
 enum Action {
     Start(bool),
-    Stop,
-    Remove(DeviceName),
+    Stop(SwitchOff),
+    Remove(LockOut),
     Add(DeviceName),
     Back,
 }
@@ -24,18 +25,37 @@ impl Panel {
                 (self, result)
             })?;
             self = panel;
-            let page = page?;
+            let page = match page {
+                Ok(page) => page,
+                Err(error) => {
+                    ui.message("Cannot read Remote", &error.to_string(), "q close")?;
+                    super::work::until(ui, &mut pending, next)?;
+                    continue;
+                }
+            };
             let action = self.input(ui, &page, &mut selected, &mut pending, next);
             match action {
                 Ok(None) => continue,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => return Err(e),
                 Err(e) => self.notice = e.to_string(),
                 Ok(Some(action)) => {
-                    self = super::work(ui, &mut pending, move || self.execute(action))?;
+                    self = self.run(ui, &mut pending, action)?;
                 }
             }
             super::work::until(ui, &mut pending, next)?;
         }
+    }
+
+    fn run(self, ui: &mut Ui, pending: &mut Option<Key>, action: Action) -> io::Result<Self> {
+        let message = match action {
+            Action::Start(_) => "Starting Remote…",
+            Action::Stop(_) => "Switching off…",
+            Action::Remove(_) => "Locking out phone…",
+            Action::Add(_) | Action::Back => {
+                return super::work(ui, pending, move || self.execute(action));
+            }
+        };
+        super::work::change(ui, pending, message, move || self.execute(action))
     }
 
     fn execute(mut self, action: Action) -> Self {
@@ -92,25 +112,27 @@ impl Panel {
         key: Key,
     ) -> io::Result<Option<Action>> {
         match key {
-            Key::Char(' ') if matches!(page.mode, Mode::Ready | Mode::Unavailable) => Ok(ui
-                .ask("Switch off? Phones must sign in again.")?
-                .then_some(Action::Stop)),
+            Key::Char(' ') if matches!(page.mode, Mode::Ready | Mode::Unavailable) => {
+                if !ui.ask("Switch off? Phones must sign in again.")? {
+                    return Ok(None);
+                }
+                Ok(Some(Action::Stop(SwitchOff::begin(self.folder.clone())?)))
+            }
             Key::Char(' ') if page.mode == Mode::Off => {
                 self.prepare(ui)?;
-                ui.message("Starting Remote…", "", "")?;
                 Ok(Some(Action::Start(false)))
             }
-            Key::Char('r') if page.mode == Mode::Unavailable => {
-                ui.message("Starting Remote…", "", "")?;
-                Ok(Some(Action::Start(true)))
-            }
+            Key::Char('r') if page.mode == Mode::Unavailable => Ok(Some(Action::Start(true))),
             Key::Char('x') => {
                 let Some(phone) = page.phones.get(selected) else {
                     return Ok(None);
                 };
-                Ok(ui
-                    .ask(&format!("Lock out {}?", phone.name.as_str()))?
-                    .then(|| Action::Remove(phone.name.clone())))
+                if !ui.ask(&format!("Lock out {}?", phone.name.as_str()))? {
+                    return Ok(None);
+                }
+                let change =
+                    LockOut::begin(self.folder.clone(), &phone.name).map_err(io::Error::other)?;
+                Ok(Some(Action::Remove(change)))
             }
             Key::Char('a') if page.mode == Mode::Ready => {
                 Ok(running::name(ui, "iPhone", true)?.map(Action::Add))
@@ -141,11 +163,11 @@ impl Panel {
                 self.disconnect();
                 background::on(path, restart)?;
             }
-            Action::Stop => {
+            Action::Stop(change) => {
                 self.disconnect();
-                remote::off(path)?;
+                change.finish()?;
             }
-            Action::Remove(name) => remote::lock_out(path, &name).map_err(io::Error::other)?,
+            Action::Remove(change) => change.finish().map_err(io::Error::other)?,
             Action::Add(name) => {
                 if let Some(window) = &self.window {
                     self.current = Some(running::make(window, name)?.0);

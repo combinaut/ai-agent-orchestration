@@ -178,3 +178,6 @@ fn raster(screen: &vt100::Screen, paper: u8) -> Vec<u8> {
     }
     image
 }
+
+#[path = "confirmed.rs"]
+mod confirmed;

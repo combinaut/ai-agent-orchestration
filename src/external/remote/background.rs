@@ -16,6 +16,7 @@ mod monitor;
 mod pause;
 pub(crate) use pause::{Pause, uninstall};
 
+pub(super) const UNREGISTER: &str = "unregister";
 const ENABLED: &str = "background.json";
 pub(super) const APPROVED: &str = "approved.json";
 const HEALTH: &str = "health";
@@ -82,6 +83,10 @@ pub(super) fn control(folder: &Folder) -> io::Result<File> {
 pub(crate) fn on(state: PathBuf, restart: bool) -> io::Result<()> {
     let folder = Folder::open(state)?;
     let _control = control(&folder)?;
+    super::commands::recover_lock_out(&folder)?;
+    if folder.identity(UNREGISTER)?.is_some() {
+        super::commands::finish_off(&folder)?;
+    }
     if !restart {
         pause::resume(&folder)?;
     }
@@ -109,13 +114,19 @@ pub(crate) fn on(state: PathBuf, restart: bool) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn disable(folder: &Folder) -> io::Result<bool> {
-    let pending = folder.path("unregister");
+pub(super) fn disable(folder: &Folder) -> io::Result<()> {
+    let pending = folder.path(UNREGISTER);
     if enabled(folder)? {
         std::fs::rename(folder.path(ENABLED), &pending)?;
     } else if folder.path(PAUSED_PHONE).try_exists()? {
         std::fs::rename(folder.path(PAUSED_PHONE), &pending)?;
-    } else if !pending.try_exists()? {
+    }
+    Ok(())
+}
+
+pub(super) fn unregister(folder: &Folder) -> io::Result<bool> {
+    let pending = folder.path(UNREGISTER);
+    if !pending.try_exists()? {
         return Ok(false);
     }
     Job::current()?.stop()?;

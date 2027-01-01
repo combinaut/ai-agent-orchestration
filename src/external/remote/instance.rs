@@ -22,7 +22,10 @@ impl Instance {
     pub(super) fn take(folder: &Folder) -> io::Result<Option<Self>> {
         let file = folder.open_or_create(LOCK)?;
         match fcntl_lock(&file, FlockOperation::NonBlockingLockExclusive) {
-            Ok(()) => Ok(Some(Self(file))),
+            Ok(()) => {
+                super::commands::recover_lock_out(folder)?;
+                Ok(Some(Self(file)))
+            }
             Err(Errno::AGAIN | Errno::ACCESS) => Ok(None),
             Err(e) => Err(e.into()),
         }

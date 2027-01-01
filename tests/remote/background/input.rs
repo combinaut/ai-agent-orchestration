@@ -11,7 +11,7 @@ fn slow_status(key: u8) {
     let home = setup();
     fs::write(
         home.state("tailscale"),
-        "#!/bin/sh\necho probe >>$HOME/.orch/state/remote/calls\nexec /bin/sleep 4\n",
+        "#!/bin/sh\necho $$ >>$HOME/.orch/state/remote/calls\nexec /bin/sleep 4\n",
     )
     .unwrap();
     let start = Instant::now();
@@ -28,7 +28,12 @@ fn slow_status(key: u8) {
     panel.key(key);
     assert_eq!(panel.end(), Some(0));
     assert!(start.elapsed() < Duration::from_secs(2));
-    assert_eq!(fs::read_to_string(home.state("calls")).unwrap(), "probe\n");
+    let calls = fs::read_to_string(home.state("calls")).unwrap();
+    let pid = rustix::process::Pid::from_raw(calls.trim().parse().unwrap()).unwrap();
+    assert_eq!(
+        rustix::process::test_kill_process(pid),
+        Err(rustix::io::Errno::SRCH)
+    );
 }
 
 #[test]
@@ -87,4 +92,27 @@ fn stalled_service_does_not_block_close() {
     panel.key(b'q');
     assert_eq!(panel.end(), Some(0));
     assert!(start.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn only_the_first_action_waits_for_status() {
+    let home = setup();
+    fs::write(home.state("tailscale"), "#!/bin/sh\nexec /bin/sleep 4\n").unwrap();
+    let mut panel = Guide::launch(home.orch(&["--popup"]));
+    panel.wait("Checking…");
+    panel.key(b'x');
+    panel.key(b'a');
+    panel.wait("Lock out Phone 1?");
+    panel.key(b'q');
+    assert_eq!(panel.end(), Some(0));
+}
+
+#[test]
+fn local_read_error_keeps_the_panel_open() {
+    let home = setup();
+    fs::write(home.state("devices.json"), "{").unwrap();
+    let mut panel = Guide::launch(home.orch(&["--popup"]));
+    panel.wait("Cannot read Remote");
+    panel.key(b'q');
+    assert_eq!(panel.end(), Some(0));
 }

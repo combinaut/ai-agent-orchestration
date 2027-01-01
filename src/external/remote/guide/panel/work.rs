@@ -1,4 +1,12 @@
 use super::{Duration, Instant, Key, Ui, io};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
+
+const CHANGE_LIMIT: Duration = Duration::from_secs(60);
+
 fn listen(ui: &mut Ui, pending: &mut Option<Key>) -> io::Result<()> {
     match ui.key()? {
         Some(Key::Char('q')) => return Err(io::ErrorKind::Interrupted.into()),
@@ -17,22 +25,14 @@ pub(super) fn work<T: Send + 'static>(
     pending: &mut Option<Key>,
     task: impl FnOnce() -> T + Send + 'static,
 ) -> io::Result<T> {
-    use std::sync::atomic::Ordering;
-    let stop = ui.stop.clone();
-    let inherit = crate::external::setup::service_home::inherit();
-    let (send, receive) = std::sync::mpsc::sync_channel(1);
-    std::thread::Builder::new().spawn(move || {
-        inherit();
-        super::super::process::cancel_on(Some(stop));
-        let _ = send.send(task());
-    })?;
+    let receive = spawn(ui.stop.clone(), task)?;
     loop {
         match receive.try_recv() {
             Ok(result) => return Ok(result),
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            Err(mpsc::TryRecvError::Disconnected) => {
                 return Err(io::Error::other("Remote check failed."));
             }
-            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(mpsc::TryRecvError::Empty) => {}
         }
         if let Err(error) = listen(ui, pending) {
             ui.stop.store(true, Ordering::Relaxed);
@@ -40,6 +40,48 @@ pub(super) fn work<T: Send + 'static>(
             return Err(error);
         }
     }
+}
+
+fn spawn<T: Send + 'static>(
+    stop: Arc<AtomicBool>,
+    task: impl FnOnce() -> T + Send + 'static,
+) -> io::Result<mpsc::Receiver<T>> {
+    let inherit = crate::external::setup::service_home::inherit();
+    let (send, receive) = mpsc::sync_channel(1);
+    std::thread::Builder::new().spawn(move || {
+        inherit();
+        super::super::process::cancel_on(Some(stop));
+        let _ = send.send(task());
+    })?;
+    Ok(receive)
+}
+
+pub(super) fn change<T: Send + 'static>(
+    ui: &mut Ui,
+    pending: &mut Option<Key>,
+    message: &str,
+    task: impl FnOnce() -> T + Send + 'static,
+) -> io::Result<T> {
+    let deadline = Instant::now() + CHANGE_LIMIT;
+    let receive = spawn(Arc::default(), task)?;
+    let mut display = ui.message(message, "", "");
+    while display.is_ok() && Instant::now() < deadline {
+        match receive.try_recv() {
+            Ok(result) => return Ok(result),
+            Err(mpsc::TryRecvError::Disconnected) => break,
+            Err(mpsc::TryRecvError::Empty) => display = listen(ui, pending),
+        }
+    }
+    let result = receive
+        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        .map_err(|error| match error {
+            mpsc::RecvTimeoutError::Timeout => {
+                io::Error::new(io::ErrorKind::TimedOut, "Remote change timed out.")
+            }
+            mpsc::RecvTimeoutError::Disconnected => io::Error::other("Remote change failed."),
+        })?;
+    display?;
+    Ok(result)
 }
 
 pub(in crate::external::remote::guide) fn check<T: Send + 'static>(
