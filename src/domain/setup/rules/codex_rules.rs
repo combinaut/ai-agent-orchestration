@@ -4,6 +4,8 @@ use std::{fmt::Write, path::PathBuf};
 const START: &str = "# >>> ai-agent-orchestration Codex worker commands";
 const END: &str = "# <<< ai-agent-orchestration Codex worker commands";
 const PREFIXES: &[&[&str]] = &[
+    #[cfg(feature = "remote")]
+    &["orch", "remote", "take"],
     &["orch-signal"],
     &["orch-sweep-record"],
     &["github-write"],

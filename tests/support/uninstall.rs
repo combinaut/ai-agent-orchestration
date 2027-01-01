@@ -74,6 +74,17 @@ fn codex_worker_rules_are_repeatable_and_uninstalled() {
     fs::write(&rules, personal).unwrap();
     install(root);
     let installed = fs::read_to_string(&rules).unwrap();
+    assert_eq!(
+        installed.contains(r#"["orch","remote","take"]"#),
+        cfg!(feature = "remote")
+    );
+    for path in [".claude/CLAUDE.md", ".codex/AGENTS.md"] {
+        let text = fs::read_to_string(root.join(path)).unwrap();
+        assert_eq!(
+            text.matches("orch inbox <id>").count(),
+            usize::from(cfg!(feature = "remote"))
+        );
+    }
     for command in ["orch-signal", "github-write", "heavy-slot"] {
         let path = root.join(".local/bin").join(command);
         assert!(
