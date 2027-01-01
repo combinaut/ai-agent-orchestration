@@ -79,3 +79,48 @@ fn occupant_swap_discards_an_inflight_read() {
     assert!(hub.work().unwrap().logs.is_empty());
     assert_eq!(hub.event(device).unwrap().page.items, vec![]);
 }
+
+#[test]
+fn four_busy_logs_keep_eight_phones_isolated() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = Hub::default();
+    let phones = (0..8)
+        .map(|i| add(&hub, i, i % 4).unwrap())
+        .collect::<Vec<_>>();
+    seed_logs(&hub, &dir);
+    let logs = hub.work().unwrap().logs;
+    assert_eq!(logs.len(), 4);
+    for (source, stamp) in logs {
+        let capture = source.read(None, stamp);
+        hub.store(&source, capture).unwrap();
+    }
+    for phone in phones {
+        let event = hub.event(phone).unwrap();
+        assert!(event.page.before.is_some());
+        assert!(
+            event
+                .page
+                .items
+                .iter()
+                .all(|i| i.text.starts_with(&event.agent))
+        );
+        assert!(serde_json::to_vec(&event).unwrap().len() < 32_768);
+    }
+    assert!(hub.work().unwrap().logs.iter().all(|(_, s)| s.is_some()));
+}
+fn seed_logs(hub: &Hub, dir: &tempfile::TempDir) {
+    use std::fs;
+    for source in hub.lock().unwrap().sources.values_mut() {
+        source.root = dir
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join(&source.binding.agent);
+        let folder = source.root.join("projects/test");
+        fs::create_dir_all(&folder).unwrap();
+        let words = format!("{} {}", source.binding.agent, "🌊".repeat(100));
+        let row =
+            serde_json::json!({"sessionId":"s","type":"assistant","message":{"content":words}});
+        fs::write(folder.join("s.jsonl"), format!("{row}\n").repeat(4096)).unwrap();
+    }
+}

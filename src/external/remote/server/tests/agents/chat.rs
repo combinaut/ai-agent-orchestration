@@ -103,3 +103,20 @@ fn check_history(browser: &mut Browser, stream: &mut Client, body: &Value) {
         "harbour-0"
     );
 }
+
+#[test]
+fn audit_failure_refuses_a_watch() {
+    let source: Source = Arc::new(|_| Ok(sample()));
+    run_agents(source, Duration::from_secs(30), |addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        browser.reload();
+        let (stream, lease) = open_chat(addr, &browser);
+        seed(own, "one", "private");
+        let db = rusqlite::Connection::open(own.path.with_file_name("log.db")).unwrap();
+        db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let body = json!({"lease":lease,"epoch":1,"agent":sample().coordinator.unwrap().id});
+        assert_eq!(status(&browser.post_to("api/chat", &body)), "503");
+        db.execute_batch("ROLLBACK").unwrap();
+        drop(stream);
+    });
+}

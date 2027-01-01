@@ -104,6 +104,7 @@ fn codex_checks_header_and_ignores_setup_reasoning_and_echoes() {
     let rows = [
         json!({"type":"session_meta","payload":{"id":"sid"}}),
         json!({"type":"event_msg","payload":{"message":"echo"}}),
+        json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"text":"# AGENTS.md instructions for a project"}]}}),
         json!({"type":"response_item","payload":{"type":"reasoning","text":"private"}}),
         json!({"type":"response_item","payload":{"type":"message","role":"developer","content":[{"text":"private"}]}}),
         json!({"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"c","arguments":r#"{"cmd":"pwd"}"#}}),

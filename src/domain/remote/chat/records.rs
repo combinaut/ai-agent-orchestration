@@ -65,7 +65,10 @@ impl Record {
     }
 
     fn message(&mut self, kind: ChatKind, text: &str) {
-        if text.starts_with('<') && kind == Unknown {
+        let trimmed = text.trim_start();
+        if kind == Unknown
+            && (trimmed.starts_with('<') || trimmed.starts_with("# AGENTS.md instructions for "))
+        {
             return;
         }
         let kind = if kind == Agent && text.trim_end().ends_with('?') {
