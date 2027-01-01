@@ -28,19 +28,20 @@ fn audit(db: &Transaction<'_>, id: &str, event: MessageEvent, now: i64) -> Resul
     Ok(())
 }
 
-fn finish(db: &Transaction<'_>, id: &str, why: &str, now: i64) -> Result<()> {
+fn finish(db: &Transaction<'_>, id: &str, why: &str, now: i64, record: bool) -> Result<()> {
     if db.execute(
         "UPDATE messages SET state='not_sent',text=NULL,why=?2,changed=?3
          WHERE id=?1 AND state='waiting'",
         (id, why, now),
     )? != 0
+        && record
     {
         audit(db, id, MessageEvent::NotSent, now)?;
     }
     Ok(())
 }
 
-pub(super) fn cancel(db: &Transaction<'_>, device: Option<DeviceId>) -> Result<()> {
+pub(super) fn cancel(db: &Transaction<'_>, device: Option<DeviceId>, record: bool) -> Result<()> {
     let mut query =
         db.prepare("SELECT id FROM messages WHERE state='waiting' AND (?1 IS NULL OR device=?1)")?;
     let ids = query
@@ -49,7 +50,7 @@ pub(super) fn cancel(db: &Transaction<'_>, device: Option<DeviceId>) -> Result<(
         })?
         .collect::<Result<Vec<_>>>()?;
     for id in ids {
-        finish(db, &id, "signed_out", clock::seconds())?;
+        finish(db, &id, "signed_out", clock::seconds(), record)?;
     }
     Ok(())
 }
@@ -59,19 +60,29 @@ impl Log {
         &self,
         work: impl FnOnce(&Transaction<'_>) -> Result<T>,
     ) -> std::result::Result<T, Error> {
-        self.change(|db| {
-            let pending = self.cancel_signed_out(&db)?;
+        self.change(|conn| {
+            let mut db = super::begin(conn)?;
+            let pending = match self.pending() {
+                Ok(value) => value,
+                Err(error) => return Ok(Err(error)),
+            };
+            if let Some(p) = &pending
+                && !p.cancel_with_audit(&db)?
+            {
+                drop(db);
+                db = super::begin(conn)?;
+                p.cancel(&db, false)?;
+            }
             let value = work(&db)?;
             db.commit()?;
-            if let Some(guard) = pending {
-                self.clear_signed_out(guard);
-            }
-            Ok(value)
-        })
+            Ok(pending
+                .map_or(Ok(()), |p| p.clear(&self.folder))
+                .map(|()| value))
+        })?
     }
 
     pub(in crate::external::remote) fn cancel_all(&self) -> std::result::Result<(), Error> {
-        self.mailbox(|db| cancel(db, None))
+        self.mailbox(|db| cancel(db, None, true))
     }
 
     pub(in crate::external::remote) fn send(

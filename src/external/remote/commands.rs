@@ -158,7 +158,12 @@ fn shell_parent(pid: u32) -> Option<u32> {
     use proc_pidinfo::{Pid, ProcBSDInfo, proc_pidinfo};
     let info = proc_pidinfo::<ProcBSDInfo>(Pid(pid)).ok()??;
     let name = info.pbi_comm.map(|c| c.to_ne_bytes()[0]);
-    (!name.starts_with(b"codex\0")).then_some(info.pbi_ppid.0)
+    macos_parent(&name, info.pbi_ppid.0)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_parent(name: &[u8], parent: u32) -> Option<u32> {
+    (!name.starts_with(b"codex\0")).then_some(parent)
 }
 
 #[cfg(target_os = "linux")]
@@ -169,4 +174,11 @@ fn shell_parent(pid: u32) -> Option<u32> {
         return None;
     }
     fields.split_whitespace().nth(1)?.parse().ok()
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn macos_walk_stops_at_codex() {
+    assert_eq!(macos_parent(b"codex\0", 42), None);
+    assert_eq!(macos_parent(b"codex-helper\0", 42), Some(42));
 }

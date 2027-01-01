@@ -47,8 +47,14 @@ pub(super) struct Glance {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("cannot write the log {0}: {1}. Nobody can sign in. Move the file away and start again")]
-pub(crate) struct Error(PathBuf, String);
+pub(crate) enum Error {
+    #[error(
+        "cannot write the log {0}: {1}. Nobody can sign in. Move the file away and start again"
+    )]
+    Database(PathBuf, String),
+    #[error("cannot process sign-outs in {0}: {1}")]
+    Pending(PathBuf, std::io::Error),
+}
 
 /// Events in the order they happened.
 pub(super) struct Log {
@@ -81,9 +87,10 @@ impl Log {
 
     /// Returns after the event is on the disk.
     pub(super) fn write(&self, event: Event) -> Result<(), Error> {
-        self.change(|events| {
+        self.change(|db| {
+            let events = begin(db)?;
             if let Event::SignedOut(id) | Event::LockedOut(id) = event {
-                mailbox::cancel(&events, Some(id))?;
+                mailbox::cancel(&events, Some(id), true)?;
             }
             add(&events, event)?;
             events.commit()
@@ -91,19 +98,19 @@ impl Log {
     }
 
     pub(super) fn read(&self) -> Result<Glance, Error> {
-        self.change(|events| self.newest(&events))
+        self.change(|db| self.newest(&begin(db)?))
     }
 
     /// Changes nothing without a commit.
     fn change<T>(
         &self,
-        work: impl FnOnce(Transaction<'_>) -> rusqlite::Result<T>,
+        work: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
     ) -> Result<T, Error> {
-        let failed = |reason: String| Error(self.folder.path(FILE), reason);
+        let failed = |reason: String| Error::Database(self.folder.path(FILE), reason);
         let _writer = self.writer.lock().map_err(|e| failed(e.to_string()))?;
         let file = self.folder.open_or_create(FILE);
         drop(file.map_err(|e| failed(e.to_string()))?);
-        let done = self.connect().and_then(|mut db| work(begin(&mut db)?));
+        let done = self.connect().and_then(|mut db| work(&mut db));
         done.map_err(|e| failed(e.to_string()))
     }
 

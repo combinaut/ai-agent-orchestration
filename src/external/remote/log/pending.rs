@@ -35,19 +35,54 @@ impl Log {
         self.folder.replace(FILE, &bytes)
     }
 
-    pub(super) fn cancel_signed_out(&self, db: &Transaction<'_>) -> rusqlite::Result<Option<File>> {
-        let failed = |e| rusqlite::Error::ToSqlConversionFailure(Box::new(e));
+    pub(super) fn pending(&self) -> Result<Option<Pending>, super::Error> {
+        let failed = |e| super::Error::Pending(self.folder.path(FILE), e);
         if self.folder.identity(FILE).map_err(failed)?.is_none() {
             return Ok(None);
         }
         let guard = lock(&self.folder).map_err(failed)?;
-        for id in devices(&self.folder).map_err(failed)? {
-            mailbox::cancel(db, Some(id))?;
+        Ok(Some(Pending {
+            _guard: guard,
+            devices: devices(&self.folder).ok(),
+        }))
+    }
+}
+
+pub(super) struct Pending {
+    _guard: File,
+    devices: Option<Vec<DeviceId>>,
+}
+
+impl Pending {
+    pub(super) fn cancel_with_audit(&self, db: &Transaction<'_>) -> rusqlite::Result<bool> {
+        match self.cancel(db, true) {
+            Err(e) if e.sqlite_error_code() == Some(super::ErrorCode::DiskFull) => Ok(false),
+            result => result.map(|()| true),
         }
-        Ok(Some(guard))
     }
 
-    pub(super) fn clear_signed_out(&self, _guard: File) {
-        let _ = crate::external::publish::remove_if_exists(&self.folder.path(FILE));
+    pub(super) fn cancel(&self, db: &Transaction<'_>, audit: bool) -> rusqlite::Result<()> {
+        let Some(ids) = &self.devices else {
+            return mailbox::cancel(db, None, audit);
+        };
+        for &id in ids {
+            mailbox::cancel(db, Some(id), audit)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn clear(self, folder: &Folder) -> Result<(), super::Error> {
+        let path = folder.path(FILE);
+        if self.devices.is_some() {
+            let _ = crate::external::publish::remove_if_exists(&path);
+            return Ok(());
+        }
+        let bad = folder.path("signed-out.json.bad");
+        std::fs::rename(&path, &bad).map_err(|e| super::Error::Pending(path, e))?;
+        eprintln!(
+            "orch: moved unreadable signed-out.json to {} and cancelled waiting messages",
+            bad.display()
+        );
+        Ok(())
     }
 }

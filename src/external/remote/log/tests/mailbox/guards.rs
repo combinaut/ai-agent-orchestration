@@ -78,3 +78,67 @@ fn locked_sign_out_cancels_only_the_affected_device_once() {
     h.log.send(id(), &body(3), 4, || Ok(7)).unwrap();
     assert!(h.log.take(&body(3).id, None, 5).unwrap().is_some());
 }
+
+#[test]
+fn damaged_sign_out_cancels_waiting_messages_once() {
+    for bytes in [b"".as_slice(), b"?", &[0; 1025], b"[]"] {
+        let h = home(MAX_PAGES);
+        h.log.send(id(), &body(1), 1, || Ok(7)).unwrap();
+        h.log.folder.replace("signed-out.json", bytes).unwrap();
+        if bytes == b"[]" {
+            fs::set_permissions(
+                h.path.join("signed-out.json"),
+                fs::Permissions::from_mode(0o644),
+            )
+            .unwrap();
+        }
+        assert!(h.log.take(&body(1).id, None, 2).unwrap().is_none());
+        assert_eq!(fs::read(h.path.join("signed-out.json.bad")).unwrap(), bytes);
+        h.log.send(id(), &body(2), 3, || Ok(7)).unwrap();
+        assert!(h.log.take(&body(2).id, None, 4).unwrap().is_some());
+    }
+}
+
+#[test]
+fn full_log_keeps_status_and_wake_queries_available_after_sign_out() {
+    let h = home(8);
+    h.log.send(id(), &body(1), 1, || Ok(7)).unwrap();
+    while h.log.write(Event::SignedIn(id())).is_ok() {}
+    h.log.sign_out(id()).unwrap();
+    let status = h.log.status(id(), &[body(1).id], 2).unwrap();
+    assert_eq!(status[0].why, Some(Why::SignedOut));
+    assert!(h.log.waiting(2).unwrap().is_empty());
+}
+
+#[test]
+fn pending_sign_out_refuses_a_write_over_one_kib() {
+    let h = home(MAX_PAGES);
+    let ids: Vec<_> = (2..28).map(|n| DeviceId::from_random([n; 16])).collect();
+    let bytes = serde_json::to_vec(&ids).unwrap();
+    h.log.folder.replace("signed-out.json", &bytes).unwrap();
+    fs::create_dir(h.path.join(FILE)).unwrap();
+    assert!(h.log.sign_out(id()).is_err());
+    assert_eq!(fs::read(h.path.join("signed-out.json")).unwrap(), bytes);
+}
+
+#[test]
+fn failed_mailbox_transaction_keeps_the_damaged_file_until_commit() {
+    let h = home(MAX_PAGES);
+    h.log.send(id(), &body(1), 1, || Ok(7)).unwrap();
+    h.log.folder.replace("signed-out.json", b"?").unwrap();
+    let failed = h.log.mailbox::<()>(|_| Err(rusqlite::Error::InvalidQuery));
+    assert!(failed.is_err());
+    assert!(h.path.join("signed-out.json").exists());
+    assert!(h.log.waiting(2).unwrap().is_empty());
+}
+
+#[test]
+fn unavailable_sign_out_lock_names_the_pending_file() {
+    let h = home(MAX_PAGES);
+    h.log.folder.replace("signed-out.json", b"?").unwrap();
+    let guard = h.log.folder.open_or_create("signed-out.lock").unwrap();
+    guard.try_lock().unwrap();
+    let error = h.log.take(&body(1).id, None, 2).unwrap_err().to_string();
+    assert!(error.contains("signed-out.json"), "{error}");
+    assert!(!error.contains("log.db"), "{error}");
+}
