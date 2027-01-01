@@ -365,11 +365,12 @@ test("an event without a row is damaged", () => {
   assert.notEqual(chat.trouble.value, undefined);
 });
 
+const unread = pageOf([], { generation: "binding", status: "Waiting" });
+
 test.for([true, false])(
   "an empty page before the first read keeps the words, following: %s",
   (isFollowing) => {
     const { chat, send } = open();
-    const unread = { generation: "binding", items: [], before: null, status: "Waiting" };
     chat.lease("lease-1");
     chat.watch("work-1");
     send(eventOf(page("a", "b")));
@@ -387,8 +388,6 @@ test.for([true, false])(
     assert.equal(ids(chat), "a b c");
   },
 );
-
-const unread = pageOf([], { generation: "binding", status: "Waiting" });
 
 test("a closed conversation is forgotten, and the pace stays", async () => {
   const { chat, sent, send } = watching();
@@ -464,6 +463,29 @@ test("a conversation loads until its first words, eight seconds at most", async 
   await wait(100);
   assert.equal(chat.isLoading.value, false);
 });
+
+test.for([true, false])(
+  "a lost stream ends the first loading, after an empty page: %s",
+  (isEmptyPage) => {
+    const { chat, send } = watching();
+
+    if (isEmptyPage) {
+      send(eventOf(unread));
+    }
+
+    assert.equal(chat.isLoading.value, true);
+    chat.unlease();
+    assert.equal(chat.isLoading.value, false);
+
+    chat.lease("lease-2");
+    assert.equal(chat.isLoading.value, false);
+    send(eventOf(unread, { lease: "lease-2" }));
+    assert.equal(chat.isLoading.value, false);
+
+    chat.watch("work-2");
+    assert.equal(chat.isLoading.value, true);
+  },
+);
 
 test("an agent without a row does not load", () => {
   const { chat, send } = watching();

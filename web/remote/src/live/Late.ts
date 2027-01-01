@@ -18,6 +18,12 @@ export class Late {
     }, this.after);
   }
 
+  /** Ends the wait before its time. */
+  skip() {
+    this.hold();
+    this.isOn.value = true;
+  }
+
   /** The page is out of view. */
   hold() {
     clearTimeout(this.timer);

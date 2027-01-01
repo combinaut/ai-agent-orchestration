@@ -128,10 +128,16 @@ function add(parts: Inline[], next: Inline) {
   }
 }
 
+/** A closing parenthesis that the address opens itself stays in it. */
+const isAfterLink = (mark: string, unopened: number) =>
+  AFTER_LINK.has(mark) && (mark !== ")" || unopened > 0);
+
 function addressOf(text: string) {
   let end = text.length;
+  let unopened = text.split(")").length - text.split("(").length;
 
-  while (AFTER_LINK.has(text[end - 1] ?? "")) {
+  while (isAfterLink(text[end - 1] ?? "", unopened)) {
+    unopened -= text[end - 1] === ")" ? 1 : 0;
     end -= 1;
   }
 

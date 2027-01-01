@@ -38,6 +38,24 @@ test("a link shows its whole address and leaves the full stop outside", () => {
   ]);
 });
 
+const JAVA = "https://en.wikipedia.org/wiki/Java_(programming_language)";
+
+test.for([
+  ["bare", "", ""],
+  ["in Markdown", "[Java](", ")."],
+  ["in parentheses", "(see ", ")."],
+  ["before a full stop", "See ", "."],
+] as const)("a link %s keeps its own parentheses", ([, before, after]) => {
+  assert.deepEqual(
+    inlineOf(before + JAVA + after).filter(({ text }) => text !== ""),
+    [
+      { kind: "text", text: before } as const,
+      { kind: "link", text: JAVA } as const,
+      { kind: "text", text: after } as const,
+    ].filter(({ text }) => text !== ""),
+  );
+});
+
 test.for([
   "http://example.org",
   "javascript:alert(1)",

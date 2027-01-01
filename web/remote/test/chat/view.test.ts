@@ -316,6 +316,21 @@ test("a conversation whose log is not read yet loads", async () => {
   assert.equal(line(chat()), "Loading…");
 });
 
+test("a stream that is lost before the first words ends the loading", async () => {
+  const { newest, show, chat } = await openChat();
+  await show([]);
+  newest().fail(0);
+  await flushPromises();
+  assert.equal(line(chat()), "Testing…");
+  await new Promise((done) => setTimeout(done, 1_100));
+  assert.equal(line(chat()), "Reconnecting…");
+
+  newest().send("agents", full);
+  newest().sendText("chat-lease", "lease-2");
+  await flushPromises();
+  assert.equal(line(chat()), "Connecting…");
+});
+
 test("Back and the same agent again shows no old words", async () => {
   const { app, show, chat } = await openChat();
   await show([item("a", "Agent", "Old words")]);

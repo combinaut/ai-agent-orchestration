@@ -53,10 +53,9 @@ export class Chat {
       !this.isProven.value &&
       (this.late.isOn.value || this.trouble.value !== undefined),
   );
-  /** The stream is open, and the first words are still to come. */
+  /** The first words are still to come, and no stream was lost since the agent was opened. */
   readonly isLoading = computed(
-    () =>
-      this.talk.value?.items.length === 0 && this.row.value !== null && !this.firstLate.isOn.value,
+    () => !this.talk.value?.items.length && this.row.value !== null && !this.firstLate.isOn.value,
   );
   place: Place = { isFollowing: true };
   private readonly hooks: Hooks;
@@ -134,6 +133,7 @@ export class Chat {
   unlease() {
     this.leaseId = undefined;
     this.stop();
+    this.firstLate.skip();
   }
 
   /** The page is out of view. */

@@ -24,9 +24,7 @@ const why = computed(() => {
     return known;
   }
 
-  const isKnown = chat.talk.value && !chat.isLoading.value;
-
-  return chat.trouble.value?.text ?? (isKnown ? "Connecting…" : "Loading…");
+  return chat.trouble.value?.text ?? (chat.isLoading.value ? "Loading…" : "Connecting…");
 });
 </script>
 
