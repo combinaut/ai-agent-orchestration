@@ -14,6 +14,8 @@ export interface Setting {
   signedIn: boolean;
   mode?: DataMode;
   address?: string;
+  /** Pixels of the screen per pixel of the page. */
+  scale?: number;
 }
 
 /** The app shows a list and its detail side by side. */
@@ -28,12 +30,12 @@ export async function onPhone(
   setting: Setting,
   visit: (page: Page, mac: Mac) => Promise<void>,
 ): Promise<string[]> {
-  const { look, colorScheme, signedIn, mode = "full", address = "/" } = setting;
+  const { look, colorScheme, signedIn, mode = "full", address = "/", scale = 2 } = setting;
   const server = await serve(signedIn, mode);
   const context = await browser.newContext({
     userAgent: LOOKS[look].userAgent,
     viewport: viewportOf(setting),
-    deviceScaleFactor: 2,
+    deviceScaleFactor: scale,
     hasTouch: true,
     colorScheme,
   });

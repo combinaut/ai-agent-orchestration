@@ -3,6 +3,7 @@ import { Keeper } from "#app/chat/Keeper.ts";
 import type { Chat } from "#app/live/Chat.ts";
 import {
   computed,
+  nextTick,
   onBeforeUnmount,
   onBeforeUpdate,
   onMounted,
@@ -27,7 +28,14 @@ export function usePlace(options: Options) {
   onMounted(() => {
     place.value = attach(options, stop.signal);
   });
-  watch([chat.talk, chat.earlier, chat.isLive], () => place.value?.settle(), { flush: "post" });
+  // After the update, when the page stands at its place.
+  watch(
+    [chat.talk, chat.earlier, chat.isProven],
+    () => nextTick(() => place.value?.filler.check()),
+    {
+      flush: "post",
+    },
+  );
   onBeforeUpdate(() => place.value?.keeper.beforeUpdate());
   onUpdated(() => place.value?.keeper.updated());
   onBeforeUnmount(() => stop.abort());
@@ -46,19 +54,19 @@ function attach({ chat, root: { value: root }, headOf }: Options, signal: AbortS
     return undefined;
   }
 
-  const keeper = new Keeper({ chat, root, page, headOf });
+  const filler = new Filler({ chat, page, signal, near: (): string | undefined => keeper.near() });
+  const isTouched = (): boolean => filler.isTouched;
+  const keeper = new Keeper({ chat, root, page, isTouched, headOf });
   page.addEventListener("scroll", () => keeper.scrolled(), { passive: true, signal });
-  const filler = new Filler({ chat, page, signal, near: () => keeper.near() });
+  filler.onLift = () => keeper.resized();
 
-  function settle() {
-    keeper.settle();
+  const resized = new ResizeObserver(() => {
+    keeper.resized();
     filler.check();
-  }
-
-  const resized = new ResizeObserver(settle);
+  });
   resized.observe(page);
   resized.observe(root);
   signal.addEventListener("abort", () => resized.disconnect());
 
-  return { keeper, settle };
+  return { keeper, filler };
 }

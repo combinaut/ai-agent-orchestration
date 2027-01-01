@@ -544,8 +544,49 @@ test("an earlier page for words that went on is dropped without a word", async (
   const loaded = chat.loadEarlier(reader);
   send(eventOf({ ...page("z"), before: "p7" }));
   await loaded;
+  await wait(0);
   assert.equal(ids(chat), "z");
   assert.equal(chat.earlier.value, "idle");
+});
+
+const far = (before: string, ...names: string[]) => eventOf({ ...page(...names), before });
+
+test.for([true, false])("a busy agent loses no words, follows the end: %s", async (isFollowing) => {
+  const { chat, sent, send } = watching([
+    204,
+    olderPage("p6", "c", "d"),
+    olderPage("p5", "a", "b"),
+  ]);
+  send(eventOf(page("x", "a")));
+  chat.place = { isFollowing };
+  send(far("p7", "y"));
+  send(far("p7", "y", "z"));
+  assert.equal(ids(chat), "x a");
+  await wait(0);
+  assert.equal(ids(chat), "x a b c d y z");
+  assert.equal(chat.talk.value?.behind, undefined);
+  assert.equal(chat.talk.value?.before, "p0");
+  assert.equal(sent.length, 3);
+});
+
+test("a gap of more than three pages starts anew with what was read", async () => {
+  const pages = ["r", "q", "p", "o"].map((name, at) => olderPage(`p${9 - at}`, name));
+  const { chat, sent, send } = watching([204, ...pages]);
+  send(eventOf(page("a")));
+  send(far("p20", "z"));
+  await wait(0);
+  assert.equal(ids(chat), "p q r z");
+  assert.equal(chat.talk.value?.before, "p7");
+  assert.equal(sent.length, 4);
+});
+
+test("a window without news changes nothing", () => {
+  const { chat, send } = watching();
+  send(eventOf(page("a", "b")));
+  const talk = chat.talk.value;
+  send(eventOf({ ...page("b"), before: "p1", status: "Still testing…" }));
+  assert.equal(chat.talk.value, talk);
+  assert.equal(chat.status.value, "Still testing…");
 });
 
 test("a full memory asks for nothing until there is room above the reader", async () => {

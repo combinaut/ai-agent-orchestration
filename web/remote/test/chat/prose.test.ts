@@ -138,6 +138,20 @@ function* numbers(seed: number) {
   }
 }
 
+const NAMES = /w\d+w|\w+\.example/g;
+
+/** The made-up words and hosts that show less often than they are written. */
+function lostIn(text: string, shown: string) {
+  const left: string[] = shown.match(NAMES) ?? [];
+
+  return (text.match(NAMES) ?? []).filter((name) => {
+    const at = left.indexOf(name);
+    left.splice(at, at < 0 ? 0 : 1);
+
+    return at < 0;
+  });
+}
+
 test("made-up mixes lose no word and link only to what is written", () => {
   const random = numbers(392);
   const below = (end: number) => Math.floor((random.next().value ?? 0) * end);
@@ -148,8 +162,7 @@ test("made-up mixes lose no word and link only to what is written", () => {
       below(3) === 0 ? `w${at}w` : PIECES[below(PIECES.length)],
     ).join("");
     const shown = wordsOf(text);
-    const lost = (text.match(/w\d+w|\w+\.example/g) ?? []).filter((word) => !shown.includes(word));
-    assert.deepEqual(lost, [], text);
+    assert.deepEqual(lostIn(text, shown), [], text);
 
     for (const address of addressesIn(text)) {
       links += 1;
@@ -175,8 +188,7 @@ test("made-up mixes with tables, quotes and lines lose no word", () => {
     ).join("");
     const parts = proseOf(text);
     const shown = shownIn(parts);
-    const lost = (text.match(/w\d+w|\w+\.example/g) ?? []).filter((word) => !shown.includes(word));
-    assert.deepEqual(lost, [], text);
+    assert.deepEqual(lostIn(text, shown), [], text);
     parts.forEach(({ kind }) => seen.add(kind));
   }
 
