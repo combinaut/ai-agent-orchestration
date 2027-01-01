@@ -47,7 +47,7 @@ fn damaged_answer_retains_last_good_as_stale_and_recovers_on_next_valid_poll() {
         }
     });
     let paths = temp_paths(home.path());
-    let collector = Collector::new(&paths, sock);
+    let mut collector = Collector::new(&paths, sock);
     let first = collector.collect(1000).unwrap();
     assert_eq!(first.others[0].name, "fix/reader");
     assert!(collector.collect(1010).is_err());

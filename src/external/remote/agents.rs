@@ -1,3 +1,4 @@
+pub(super) mod agy;
 use crate::{
     domain::{
         agents::text,
@@ -25,7 +26,7 @@ pub(crate) struct Collector<'a> {
     paths: &'a Paths,
     socket: PathBuf,
     questions: questions::remote::Context,
-    pub(super) chat: Option<super::chat::Hub>,
+    pub(super) chat: Option<(&'a super::chat::Hub, &'a mut agy::Presence)>,
 }
 
 impl<'a> Collector<'a> {
@@ -51,13 +52,13 @@ impl<'a> Collector<'a> {
     }
 
     #[cfg(test)]
-    pub(crate) fn collect(&self, now_utc: u64) -> Result<AgentsSnapshot, String> {
+    pub(crate) fn collect(&mut self, now_utc: u64) -> Result<AgentsSnapshot, String> {
         self.collect_with_raw(now_utc, &mut PaneChecks::default())
             .map(|(snap, _)| snap)
     }
 
     pub(super) fn collect_with_raw(
-        &self,
+        &mut self,
         now_utc: u64,
         pane_checks: &mut PaneChecks,
     ) -> Result<(AgentsSnapshot, Live), String> {
@@ -73,7 +74,8 @@ impl<'a> Collector<'a> {
         let asking = signals::asking(&signals_dir);
         let (snap, names) = project(&data, &groups, &models, &asking, now_utc, degraded);
         live.resolve(names);
-        if let Some(hub) = &self.chat {
+        if let Some((hub, presence)) = &mut self.chat {
+            presence.enrich(&mut data.agents, self.paths.claude.home(), &session);
             hub.update(self.paths, &data, &snap);
         }
         Ok((snap, live))
