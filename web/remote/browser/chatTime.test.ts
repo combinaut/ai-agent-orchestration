@@ -88,7 +88,7 @@ async function forgetsUnderAReader(page: Page, mac: Mac) {
   await goOn(page, mac, { from: 1_150, to: 2_200 });
   assert.ok((await count(page)) <= MOST_ITEMS);
   assert.ok(Math.abs((await topOf(words(page, held))) - top) <= 1.5);
-  assert.equal(await words(page, "Newer steps are not shown here.").count(), 1);
+  assert.equal(await page.locator(".chat").getByText("Newer steps are not shown here.").count(), 1);
 
   await jump(page).tap();
   await words(page, /^number 2299 /).waitFor();

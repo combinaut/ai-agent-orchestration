@@ -189,7 +189,9 @@ const showsEveryWord = (size: string, last: ChatItem[]) => async (page: Page, ma
     for (const item of last) {
       /* oxlint-disable no-await-in-loop */
       mac.chat.send({ items: [...THREE, item], status });
-      await page.locator("[data-item=last]", { hasText: item.text.split("\n").at(-1) }).waitFor();
+      const end = item.text.split("\n").at(-1) ?? "";
+      const whole = new RegExp(`^(?:You:)?\\s*${end}\\s*$`);
+      await page.locator("[data-item=last]").getByText(whole).waitFor();
       await page.locator(".chat-now-text", { hasText: status }).waitFor({ state: "attached" });
       await look(`${name} status`);
       /* oxlint-enable no-await-in-loop */
