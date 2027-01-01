@@ -23,3 +23,16 @@ fn locking_out_the_last_paired_phone_clears_its_confirmation() {
     let paired = still_paired(paired, std::iter::once(&first));
     assert!(paired.is_none());
 }
+
+#[test]
+fn expired_name_prompt_explains_how_to_reopen() {
+    let (peer, service) = std::os::unix::net::UnixStream::pair().unwrap();
+    drop(service);
+    let window = control::Window::Attached(peer);
+    let error = window
+        .ask(control::Request::Issue("Phone".into()))
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("Esc"));
+    assert!(error.to_string().contains("orch remote"));
+}

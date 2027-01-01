@@ -14,8 +14,15 @@ fn account() {
     assert_eq!(result, std::process::ExitCode::SUCCESS);
 }
 
+#[path = "background/lifecycle.rs"]
+mod lifecycle;
+
 fn fixture(home: &Home) -> subprocess::Exec {
-    subprocess::Exec::cmd(std::env::current_exe().unwrap())
+    account_cli(home, std::env::current_exe().unwrap()).arg("remote")
+}
+
+fn account_cli(home: &Home, exe: std::path::PathBuf) -> subprocess::Exec {
+    subprocess::Exec::cmd(exe)
         .env_clear()
         .env("HOME", home.state("../../..").canonicalize().unwrap())
         .env("PATH", home.state(""))
@@ -28,7 +35,6 @@ fn fixture(home: &Home) -> subprocess::Exec {
             "guided::background::account",
             "--",
             "orch",
-            "remote",
         ])
 }
 fn manage(home: &Home, action: &str) {
@@ -113,7 +119,7 @@ fn delayed_login_and_a_busy_route_recover_without_a_browser() {
     fs::write(&cli,super::FAKE.replace("case \"$*\"",
         "if [ \"$1\" = login ]; then echo login >prompt; fi\nif [ ! -f awake ]; then echo '{}'; exit; fi\ncase \"$*\"")).unwrap();
     let _job = Popup(home.orch(&["background"]).start().unwrap());
-    wait(&home, "waiting for Tailscale");
+    wait(&home, "Cannot read Tailscale status");
     fs::write(home.state("awake"), "").unwrap();
     wait(
         &home,
@@ -123,6 +129,7 @@ fn delayed_login_and_a_busy_route_recover_without_a_browser() {
         fs::read_to_string(home.state("proxy")).unwrap().trim(),
         "old"
     );
+    assert!(!home.run(&["status"]).text.contains("waiting for Tailscale"));
     fs::write(home.state("proxy"), "free\n").unwrap();
     wait(&home, "Remote is on");
     assert!(!home.state("prompt").exists());

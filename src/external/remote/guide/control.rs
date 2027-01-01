@@ -78,20 +78,26 @@ impl Window<'_> {
     }
 
     pub(super) fn ask(&self, request: Request) -> io::Result<View> {
-        let mut peer = match self {
+        let peer = match self {
             Self::Here(app) => return answer(app, request).map_err(io::Error::other),
             Self::Attached(peer) => peer,
         };
-        let bytes = serde_json::to_vec(&request)?;
-        peer.write_all(&size(&bytes)?)?;
-        peer.write_all(&bytes)?;
-        let mut header = [0; 2];
-        peer.read_exact(&mut header)?;
-        let mut body = buffer(u16::from_be_bytes(header))?;
-        peer.read_exact(&mut body)?;
-        let result: Result<View, String> = serde_json::from_slice(&body)?;
+        let result = query(peer, &request).map_err(|_| {
+            io::Error::other("Connection closed. Press Esc, then run orch remote again.")
+        })?;
         result.map_err(io::Error::other)
     }
+}
+
+fn query(mut peer: &UnixStream, request: &Request) -> io::Result<Result<View, String>> {
+    let bytes = serde_json::to_vec(request)?;
+    peer.write_all(&size(&bytes)?)?;
+    peer.write_all(&bytes)?;
+    let mut header = [0; 2];
+    peer.read_exact(&mut header)?;
+    let mut body = buffer(u16::from_be_bytes(header))?;
+    peer.read_exact(&mut body)?;
+    Ok(serde_json::from_slice(&body)?)
 }
 
 fn size(bytes: &[u8]) -> io::Result<[u8; 2]> {

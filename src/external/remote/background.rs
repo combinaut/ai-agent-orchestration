@@ -13,6 +13,8 @@ use std::{fs::File, io, path::PathBuf};
 mod daemon;
 pub(crate) use daemon::run;
 mod monitor;
+mod pause;
+pub(crate) use pause::{Pause, uninstall};
 
 const ENABLED: &str = "background.json";
 const APPROVED: &str = "approved.json";
@@ -123,7 +125,8 @@ pub(crate) fn summary(state: PathBuf) -> io::Result<String> {
     let health = read(&folder, HEALTH)?;
     let mode = match (background, running, health.as_str()) {
         (true, true, "Ready") => "on in the background".to_owned(),
-        (true, true, _) => format!("waiting for Tailscale. {health}"),
+        (true, true, "Starting") => "waiting for Tailscale".into(),
+        (true, true, _) => format!("unavailable. {health}"),
         (true, false, _) => "enabled but not running. Run orch remote on.".into(),
         (false, true, _) => "on in a window".into(),
         (false, false, _) => "off".into(),

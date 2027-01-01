@@ -1,10 +1,10 @@
 use super::{Config, FAULT, Folder, HEALTH};
 use crate::external::remote::{
-    guide::monitor::identity,
+    guide::monitor::{Probes, identity},
     route::{self, Control, Route},
     site::Site,
     tailscale::{
-        control::{Lease, Serve},
+        control::{Lease, ProbeError, Serve},
         process,
     },
 };
@@ -20,16 +20,18 @@ fn ensure(
     port: u16,
     approved: &Route,
     lease: &mut Option<Lease>,
+    probes: &mut Probes,
 ) -> io::Result<()> {
+    if lease.is_some() {
+        match probes.check(lease, site, port) {
+            Ok(()) => return Ok(()),
+            Err(ProbeError::Miss(error)) => return Err(error),
+            Err(ProbeError::Changed(_)) => drop(lease.take()),
+        }
+    }
+    *probes = Probes::default();
     identity(site)?;
     let host = &site.host;
-    if let Some(child) = lease
-        && !child.ended()?
-        && Serve.status(host)? == Route::Live(route::target(port))
-    {
-        return Ok(());
-    }
-    drop(lease.take());
     route::recover(folder, &Serve)?;
     let found = Serve.status(host)?;
     if found != *approved && found != Route::Free {
@@ -62,10 +64,11 @@ pub(super) fn follow(
 ) -> io::Result<()> {
     let approved = config.previous.clone().map_or(Route::Free, Route::Private);
     let mut lease = None;
+    let mut probes = Probes::default();
     let mut delay = 1;
     process::cancel_on(Some(stop.clone()));
     let result = loop {
-        let checked = ensure(folder, site, port, &approved, &mut lease);
+        let checked = ensure(folder, site, port, &approved, &mut lease, &mut probes);
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
             break Ok(());
         }
