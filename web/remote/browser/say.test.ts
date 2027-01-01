@@ -193,6 +193,8 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await page.getByText("Sent", { exact: true }).waitFor();
     await field(page).fill("Half a tho");
     await page.goto(`${mac.url}/safety`);
+    await page.getByRole("button", { name: "Sign out" }).waitFor();
+    mac.now.signedIn = false;
     await page.getByRole("button", { name: "Sign out" }).tap();
     await page.getByRole("button", { name: "Sign in" }).waitFor();
     assert.equal(await page.evaluate(() => localStorage.length), 0);

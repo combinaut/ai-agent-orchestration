@@ -232,7 +232,6 @@ function route(url: string, response: ServerResponse, options: Options) {
   } else if (url === "/api/activity") {
     response.end("300");
   } else if (url === "/signout") {
-    options.now.signedIn = false;
     response.end("null");
   } else {
     file(response, url, options.files);
