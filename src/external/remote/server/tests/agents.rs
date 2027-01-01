@@ -15,6 +15,7 @@ fn sample_snapshot(name: &str, now_utc: u64) -> AgentsSnapshot {
         status: SourceStatus::Live,
         coordinator: Some(AgentRow {
             id: "a0".into(),
+            seat: String::new(),
             name: name.into(),
             task: None,
             role: Role::Coordinator,

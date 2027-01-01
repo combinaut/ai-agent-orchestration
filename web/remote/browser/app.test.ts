@@ -47,7 +47,10 @@ async function openRow(page: Page, setting: Setting, screen: ScreenCheck) {
   await page.getByRole("button", { name: screen.row }).click();
 
   if (isWide(setting)) {
-    await page.locator("section").getByText(screen.detail, { exact: true }).waitFor();
+    await page
+      .locator("section")
+      .getByText(screen.wide ?? screen.detail, { exact: true })
+      .waitFor();
     return;
   }
 
@@ -118,6 +121,8 @@ interface ScreenCheck {
   ready: string;
   row: RegExp;
   detail: string;
+  /** The text beside the list, if it is another one. */
+  wide?: string;
 }
 
 const SCREENS: ScreenCheck[] = [
@@ -127,7 +132,8 @@ const SCREENS: ScreenCheck[] = [
     push: true,
     ready: "Other agents",
     row: /tide/,
-    detail: "Worker of Harbor",
+    detail: "Codex · gpt-5.4",
+    wide: "Worker of Harbor",
   },
   {
     tab: "PRs",

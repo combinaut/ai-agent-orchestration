@@ -96,7 +96,7 @@ async function visitColumn(page: Page) {
   await page.locator(`${LIST} .kit-row button`).first().tap();
   await settled(page);
   await checkCentred(page.locator(".kit-push-open .kit-bar-names"));
-  checkColumn(await boxOf(page.locator(`${PUSH} .kit-facts`).first()));
+  checkColumn(await boxOf(page.locator(`${PUSH} .chat-now`)));
 }
 
 async function seeTwoEntries(page: Page) {

@@ -4,15 +4,17 @@ import AgentsDetail from "#app/agents/AgentsDetail.vue";
 import AgentsList from "#app/agents/AgentsList.vue";
 import AiIcon from "#app/agents/AiIcon.vue";
 import {
+  agentInSeat,
   agentNamed,
-  aiText,
-  bandOf as agentBandOf,
+  barText,
   emptyTitle as agentsEmptyTitle,
   roleText,
   rowsOf as agentRowsOf,
 } from "#app/agents/words.ts";
+import ChatView from "#app/chat/ChatView.vue";
 import type { IconName } from "#app/kit/icons.ts";
 import KitDetail from "#app/kit/KitDetail.vue";
+import KitIcon from "#app/kit/KitIcon.vue";
 import KitPush from "#app/kit/KitPush.vue";
 import KitScreen from "#app/kit/KitScreen.vue";
 import KitShape from "#app/kit/KitShape.vue";
@@ -179,7 +181,14 @@ watch(wide, (isWide) => {
 });
 
 const todoPick = useSelection(() => (todo.value ? orderedOf(todo.value) : []));
-const agentPick = useSelection(() => (agents.value ? agentRowsOf(agents.value) : []));
+const agentPick = useSelection(() => (agents.value ? agentRowsOf(agents.value) : []), {
+  keepsGone: true,
+});
+watch(
+  () => live.chat.row.value,
+  (row) => row && agentPick.goOn(row),
+  { flush: "sync" },
+);
 const prPick = useSelection(() => (prs.value ? prsOrderedOf(prs.value) : []));
 const machinePick = useSelection(() => (machine.value ? machineItemsOf(machine.value) : []));
 const safetyPick = useSelection(() => safetyItemsOf(safety.state.value));
@@ -212,10 +221,17 @@ watch(wide, (isWide) => {
 const shownTodo = useLeaving(() => todoPick.picked.value);
 const shownMachine = useLeaving(() => machinePick.picked.value);
 const shownSafety = useLeaving(() => safetyPick.picked.value);
-const sheetOpened = computed(() => !wide.value && pickedIn(sheetPicks) !== undefined);
+const isFactsOpen = ref(false);
+const shownFacts = useLeaving(() => (isFactsOpen.value ? agentPick.picked.value : undefined));
+const sheetOpened = computed(
+  () =>
+    (isFactsOpen.value && agentPick.picked.value !== undefined) ||
+    (!wide.value && pickedIn(sheetPicks) !== undefined),
+);
 const sheetTitle = computed(() => {
   const titles: Partial<Record<View, string | undefined>> = {
     todo: shownTodo.value && wholeText(shownTodo.value),
+    agents: shownFacts.value?.name,
     machine: shownMachine.value?.title,
     safety: shownSafety.value?.title,
   };
@@ -241,6 +257,7 @@ const pushOpened = computed(
 const leavingView = useLeaving(() => (active.value === activeTab.value ? undefined : active.value));
 const pushedView = computed(() => (activeTab.value === "more" ? leavingView.value : undefined));
 const leavingAgent = useLeaving(() => agentPick.picked.value);
+const agentKey = useLeaving(() => agentPick.key.value);
 const leavingPr = useLeaving(() => prPick.picked.value);
 /** The pull request on the page, or beside the list. */
 const openPr = computed(() => (wide.value ? prPick.pickedOrFirst.value : leavingPr.value));
@@ -250,6 +267,40 @@ const agentsStale = computed(
     live.shown.agents.value !== undefined ||
     (agents.value !== undefined && isAgentsStale(agents.value)),
 );
+/** What the Mac says now counts, else the one agent in the seat. */
+const hasSuccessor = computed(() => {
+  const { isNow, row } = live.chat;
+
+  if (isNow.value && row.value !== undefined) {
+    return row.value !== null;
+  }
+
+  const seat = agentPick.picked.value?.seat;
+
+  return Boolean(seat && agents.value && agentInSeat(seat, agents.value));
+});
+/** The open agent or its successor, by a list that the Mac can read. */
+const knownAgent = computed(() => {
+  const agent = agentPick.picked.value;
+
+  if (!agent || !agents.value || isAgentsStale(agents.value)) {
+    return undefined;
+  }
+
+  return agentPick.isGone.value ? agentInSeat(agent.seat, agents.value)?.id : agent.id;
+});
+watch(knownAgent, (known) => known && live.chat.recover());
+const agentGone = computed(() => {
+  if (!agentPick.isGone.value) {
+    return undefined;
+  }
+
+  if (agents.value && isAgentsStale(agents.value)) {
+    return "The Mac cannot see its agents now.";
+  }
+
+  return hasSuccessor.value ? undefined : "This agent is no longer in the list.";
+});
 const pushedAgent = computed(() => (active.value === "agents" ? leavingAgent.value : undefined));
 const pushedPr = computed(() => (active.value === "prs" ? leavingPr.value : undefined));
 const pushTitle = computed(() => {
@@ -264,10 +315,8 @@ const pushTitle = computed(() => {
   return pushedPr.value ? `PR ${pushedPr.value.number}` : "";
 });
 const pushName = computed(
-  () => `${active.value}/${(pushedAgent.value ?? pushedPr.value)?.id ?? ""}`,
+  () => `${active.value}/${(pushedAgent.value ? agentKey.value : pushedPr.value?.id) ?? ""}`,
 );
-const pushSubtitle = computed(() => (pushedAgent.value ? roleText(pushedAgent.value) : undefined));
-const pushBand = computed(() => (pushedAgent.value ? agentBandOf(pushedAgent.value) : undefined));
 
 /** Safari leaves the focus where it is when a button is tapped. A click by key has no detail. */
 function tap(event: MouseEvent) {
@@ -278,6 +327,11 @@ function tap(event: MouseEvent) {
 }
 
 function closeDetail() {
+  if (isFactsOpen.value) {
+    isFactsOpen.value = false;
+    return;
+  }
+
   const picks: Picks = { ...sheetPicks, ...pagePicks };
   picks[active.value]?.pick();
 }
@@ -289,6 +343,8 @@ function closePush() {
 
 /** Each tab keeps its open page; a sheet closes. */
 async function changeTab(next: View) {
+  isFactsOpen.value = false;
+
   if (!wide.value) {
     closeSheets();
   }
@@ -423,22 +479,31 @@ async function pickTab(next: View) {
               ref="push"
               :name="pushName"
               :places="places"
+              :own-place="pushedAgent !== undefined"
               :opened="pushOpened"
               :back-label="label"
               :title="pushTitle"
-              :subtitle="pushSubtitle"
-              :band="pushBand"
               @close="closePush"
             >
               <template v-if="pushedAgent" #sub>
                 <ai-icon :family="pushedAgent.family" />
-                <span class="truncate">{{ aiText(pushedAgent) }}</span>
+                <span class="chat-ai">{{ barText(pushedAgent) }}</span>
               </template>
               <template #state>
                 <live-state v-if="pushTitle" :pause="pause" :data-from="dataFrom" />
+                <button
+                  v-if="pushedAgent"
+                  type="button"
+                  class="chat-more kit-glass"
+                  aria-haspopup="dialog"
+                  @click="isFactsOpen = true"
+                >
+                  <kit-icon name="more" />
+                  <span class="sr-only">About this agent</span>
+                </button>
               </template>
               <live-pause
-                v-if="pause && pushTitle && needsNotice(pause)"
+                v-if="pause && pushTitle && !pushedAgent && needsNotice(pause)"
                 :pause="pause"
                 :data-from="dataFrom"
               />
@@ -461,12 +526,15 @@ async function pickTab(next: View) {
                 @pick="safetyPick.pick"
                 @reload="safety.load()"
               />
-              <agents-detail
-                v-else-if="pushedAgent && agents"
-                :list="agents"
-                :item="pushedAgent"
-                :paused="pause !== undefined"
-                in-push
+              <chat-view
+                v-else-if="pushedAgent"
+                :key="agentKey"
+                :chat="live.chat"
+                :gone="agentGone"
+                :row="pushedAgent"
+                :opened="pushOpened"
+                :pause="pause"
+                :data-from="dataFrom"
               />
               <prs-detail
                 v-else-if="pushedPr && prs"
@@ -514,7 +582,34 @@ async function pickTab(next: View) {
                 'Select an agent'
               "
             >
+              <template v-if="agentPick.picked.value" #above>
+                <p class="kit-soft text-[0.89rem] wrap-anywhere">
+                  {{ roleText(agentPick.picked.value) }}
+                </p>
+              </template>
+              <template v-if="agentPick.picked.value" #end>
+                <button
+                  type="button"
+                  class="chat-more kit-glass"
+                  aria-haspopup="dialog"
+                  @click="isFactsOpen = true"
+                >
+                  <kit-icon name="more" />
+                  <span class="sr-only">About this agent</span>
+                </button>
+              </template>
+              <chat-view
+                v-if="agentPick.picked.value"
+                :key="agentKey"
+                :chat="live.chat"
+                :gone="agentGone"
+                :row="agentPick.picked.value"
+                opened
+                :pause="pause"
+                :data-from="dataFrom"
+              />
               <agents-detail
+                v-else
                 :list="agents"
                 :item="agentPick.pickedOrFirst.value"
                 :paused="pause !== undefined"
@@ -569,6 +664,13 @@ async function pickTab(next: View) {
         :list="todo"
         :item="shownTodo"
         :pr="openTodoPr"
+        :paused="pause !== undefined"
+      />
+      <agents-detail
+        v-else-if="active === 'agents' && agents && shownFacts"
+        :list="agents"
+        :item="shownFacts"
+        :gone="agentGone"
         :paused="pause !== undefined"
       />
       <machine-detail

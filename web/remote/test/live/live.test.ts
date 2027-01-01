@@ -13,7 +13,11 @@ afterEach(() => {
 function open(answer: Answer = "in") {
   const newest = fakeStreams();
   const lock = vi.fn<() => void>();
-  const live = new Live({ check: () => Promise.resolve(answer), lock });
+  const live = new Live({
+    check: () => Promise.resolve(answer),
+    lock,
+    post: () => Promise.resolve(new Response(null, { status: 204 })),
+  });
   live.start();
 
   return { live, lock, newest };

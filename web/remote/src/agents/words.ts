@@ -78,6 +78,10 @@ export const modelText = (model: string | null) => model ?? "Model unknown";
 
 export const aiText = (row: AgentRow) => `${familyOf(row.family).label} · ${modelText(row.model)}`;
 
+/** The mark of the family stands beside it. */
+export const barText = (row: AgentRow) =>
+  aiText({ ...row, model: row.model?.replace(/^claude-/, "") ?? null });
+
 export function roleText({ role, owner_name }: AgentRow): string {
   if (role.kind === "Worker") {
     return owner_name ? `Worker of ${owner_name}` : "Worker";
@@ -104,6 +108,13 @@ export function agentNamed(name: string, agents?: AgentsSnapshot): AgentRow | un
   const [agent, ...more] = agents ? rowsOf(agents).filter((row) => row.name === name) : [];
 
   return more.length === 0 ? agent : undefined;
+}
+
+/** The one agent in that seat, if the list is whole. */
+export function agentInSeat(seat: string, agents: AgentsSnapshot): AgentRow | undefined {
+  const [agent, ...more] = rowsOf(agents).filter((row) => row.seat === seat);
+
+  return more.length === 0 && agents.omitted === 0 ? agent : undefined;
 }
 
 export function emptyTitle(list: AgentsSnapshot, paused = false): string | undefined {

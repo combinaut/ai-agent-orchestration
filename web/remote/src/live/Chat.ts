@@ -1,0 +1,413 @@
+import { hasRoom, type Talk, withEarlier, withLatest } from "#app/chat/talk.ts";
+import { Late } from "#app/live/Late.ts";
+import { UNREADABLE } from "#app/live/pause.ts";
+import { readChat } from "#app/live/readChat.ts";
+import type { ChatEarlier } from "#app/types/ChatEarlier.ts";
+import type { ChatEvent } from "#app/types/ChatEvent.ts";
+import type { ChatPage } from "#app/types/ChatPage.ts";
+import type { ChatSelection } from "#app/types/ChatSelection.ts";
+import { computed, ref, shallowRef } from "vue";
+
+/** A page with the cursor it was asked for leads nowhere. */
+const isNext = (talk: Talk, page: ChatPage) =>
+  talk.generation === page.generation && talk.before !== page.before;
+
+const RETRY_AFTER_MS = [1_500, 3_000, 6_000];
+/** The Mac takes one choice per second, and one earlier page after a burst. */
+const PACE_MS = 1_050;
+const PAGE_LIMIT_MS = 8_000;
+const EARLIER_RETRIES = 2;
+const BUSY = "The Mac is busy.";
+const UNAVAILABLE = "The Mac cannot show this conversation.";
+
+interface Hooks {
+  post: (path: string, body: unknown) => Promise<Response>;
+  lock: () => void;
+}
+
+/** `isOver` says that the page has stopped trying. */
+export interface Trouble {
+  text: string;
+  isOver: boolean;
+}
+
+/** Where a reader is in the conversation. It follows the end, or holds one item. */
+export interface Place {
+  isFollowing: boolean;
+  held?: { id: string; isFold: boolean; top: number; share: number; width: number };
+}
+
+/** What the page knows of its reader. */
+export interface Reader {
+  /** The last item that the reader is near. None stands for the end. */
+  near: () => string | undefined;
+  /** Ends when no finger and no swing moves the page. */
+  still: () => Promise<void>;
+}
+
+/** Holds the one conversation that the phone watches. It lives in memory only. */
+export class Chat {
+  readonly talk = shallowRef<Talk>();
+  readonly status = ref("");
+  /** The row of the agent that is shown now. Null when the agent is gone. */
+  readonly row = ref<string | null>();
+  /** The newest page belongs to the open stream and to this agent. */
+  readonly isLive = ref(false);
+  readonly trouble = ref<Trouble>();
+  readonly earlier = ref<"idle" | "loading" | "failed" | "full">("idle");
+  /** The words of the newest page hold for a moment while the stream changes. */
+  readonly isNow = computed(
+    () => this.isLive.value || (this.wasLive.value && !this.late.isOn.value),
+  );
+  /** The kept words wait for a new page long enough to be worth a word. */
+  readonly isOld = computed(
+    () =>
+      this.talk.value !== undefined &&
+      !this.isProven.value &&
+      (this.late.isOn.value || this.trouble.value !== undefined),
+  );
+  /** The first words are still to come, and no stream was lost since the agent was opened. */
+  readonly isLoading = computed(
+    () => !this.talk.value?.items.length && this.row.value !== null && !this.firstLate.isOn.value,
+  );
+  place: Place = { isFollowing: true };
+  private readonly hooks: Hooks;
+  private readonly wasLive = ref(false);
+  /** The open stream has sent the kept words. */
+  private readonly isProven = ref(false);
+  private readonly late = new Late();
+  private readonly firstLate = new Late(PAGE_LIMIT_MS);
+  private newest?: ChatPage;
+  /** The last known row of the kept conversation. */
+  private agent?: string;
+  /** The role of that agent, which its successor takes over. */
+  private seat?: string;
+  /** The agent of the last choice. */
+  private chosen: string | null = null;
+  private isWatching = false;
+  /** The reader went back. The words stay while the page slides out. */
+  private isClosed = false;
+  private leaseId?: string;
+  private epoch = 0;
+  private askedAt = -Infinity;
+  /** A choice is on its way, and its first page is not here yet. */
+  private isAsking = false;
+  private retries = 0;
+  private timer?: ReturnType<typeof setTimeout>;
+
+  constructor(hooks: Hooks) {
+    this.hooks = hooks;
+  }
+
+  watch(agent: string, seat?: string) {
+    if (agent !== this.agent || this.isClosed) {
+      this.forget();
+      this.agent = agent;
+    } else if (this.isWatching && !this.trouble.value) {
+      return;
+    }
+
+    this.seat = seat;
+    this.isWatching = true;
+    this.again();
+  }
+
+  close() {
+    if (!this.isClosed) {
+      this.rest();
+      this.isClosed = true;
+    }
+  }
+
+  /** Stops watching. Only a closed conversation loses its words. */
+  rest() {
+    if (this.isWatching) {
+      this.isWatching = false;
+      this.stop();
+      this.endNow();
+      void this.ask();
+    }
+
+    if (this.isClosed) {
+      this.forget();
+    }
+  }
+
+  /** The open stream can carry a conversation. */
+  lease(id: string) {
+    this.stop();
+    this.leaseId = id;
+    this.epoch = 0;
+    this.askedAt = -Infinity;
+
+    if (this.isWatching) {
+      this.again();
+    }
+  }
+
+  /** The stream is gone, and its lease with it. */
+  unlease() {
+    this.leaseId = undefined;
+    this.stop();
+    this.firstLate.skip();
+  }
+
+  /** The page is out of view. */
+  leave() {
+    this.unlease();
+    this.endNow();
+  }
+
+  clear() {
+    this.leave();
+    this.isWatching = false;
+    this.forget();
+  }
+
+  again() {
+    this.retries = 0;
+    this.trouble.value = undefined;
+    void this.ask();
+  }
+
+  /** The list of agents tells of this one again. */
+  recover() {
+    if (this.isWatching && this.trouble.value?.isOver) {
+      this.again();
+    }
+  }
+
+  receive(text: string) {
+    const event = readChat(text);
+
+    if (!event) {
+      this.damaged();
+    } else if (this.isOurs(event)) {
+      this.show(event);
+    }
+  }
+
+  private show(event: ChatEvent) {
+    clearTimeout(this.timer);
+    this.isAsking = false;
+    this.retries = 0;
+    this.trouble.value = undefined;
+    this.newest = event.page.items.length === 0 ? this.newest : event.page;
+    this.row.value = event.row;
+    this.agent = event.row ?? this.agent;
+    this.talk.value = withLatest(this.talk.value, event.page, !this.place.isFollowing);
+    this.status.value = event.page.status;
+    this.isLive.value = true;
+    this.wasLive.value = true;
+    this.proveWords(event.page);
+  }
+
+  /** An empty page proves no kept words. */
+  private proveWords(page: ChatPage) {
+    const hasWords = this.talk.value?.items.length !== 0;
+
+    if (page.items.length > 0 || !hasWords) {
+      this.isProven.value = true;
+      this.late.end();
+    }
+
+    if (hasWords) {
+      this.firstLate.end();
+    } else {
+      this.firstLate.wait();
+    }
+  }
+
+  /** Further damage while a retry waits changes nothing. */
+  private damaged() {
+    if (this.isWatching && (this.isLive.value || this.isAsking)) {
+      this.fail(UNREADABLE);
+    }
+  }
+
+  goToNow() {
+    this.place = { isFollowing: true };
+
+    if (this.newest && this.talk.value?.behind) {
+      this.talk.value = withLatest(this.talk.value, this.newest, false);
+    }
+  }
+
+  retryEarlier() {
+    this.earlier.value = "idle";
+  }
+
+  /** Loads one page before the kept words, if the Mac has one and there is room. */
+  async loadEarlier(reader: Reader) {
+    const body = this.nextEarlier();
+
+    if (!body) {
+      return;
+    }
+
+    if (this.talk.value && !hasRoom(this.talk.value, reader.near())) {
+      this.earlier.value = "full";
+      return;
+    }
+
+    this.earlier.value = "loading";
+    const response = await this.askEarlier(body);
+    const event = response?.ok ? readChat(await response.text()) : undefined;
+
+    if (this.isAsked(body.lease, body.epoch)) {
+      await reader.still();
+    }
+
+    if (this.isAsked(body.lease, body.epoch)) {
+      this.addEarlier({ before: body.before, near: reader.near(), event });
+    }
+  }
+
+  private nextEarlier(): ChatEarlier | undefined {
+    const { leaseId: lease, epoch } = this;
+    const before = this.talk.value?.before;
+
+    return before && lease && this.canLoad() ? { lease, epoch, before } : undefined;
+  }
+
+  private canLoad() {
+    return (
+      this.isProven.value &&
+      this.row.value !== null &&
+      (this.earlier.value === "idle" || this.earlier.value === "full")
+    );
+  }
+
+  private async askEarlier(
+    body: ChatEarlier,
+    retries = EARLIER_RETRIES,
+  ): Promise<Response | undefined> {
+    const response = await this.post("/api/chat/earlier", body);
+
+    if (response?.status !== 429 || retries === 0) {
+      return response;
+    }
+
+    await new Promise((done) => setTimeout(done, PACE_MS));
+
+    return this.isAsked(body.lease, body.epoch) ? this.askEarlier(body, retries - 1) : undefined;
+  }
+
+  private addEarlier(asked: { before: string; near?: string; event?: ChatEvent }) {
+    const { before, near, event } = asked;
+    const talk = this.talk.value;
+
+    if (talk?.before !== before) {
+      this.earlier.value = "idle";
+    } else if (event && this.isOurs(event) && isNext(talk, event.page)) {
+      this.talk.value = withEarlier(talk, event.page, near);
+      this.earlier.value = "idle";
+    } else {
+      this.earlier.value = "failed";
+    }
+  }
+
+  /** No newer choice and no newer stream came since. */
+  private isAsked(lease: string, epoch: number) {
+    return lease === this.leaseId && epoch === this.epoch;
+  }
+
+  private isOurs({ lease, epoch, agent }: ChatEvent) {
+    return this.isWatching && this.isAsked(lease, epoch) && agent === this.chosen;
+  }
+
+  /** Tells the Mac which agent the phone watches now, or that it watches none. */
+  private async ask() {
+    this.stop();
+
+    if (!this.leaseId) {
+      return;
+    }
+
+    if (!this.isWatching || !this.agent) {
+      await this.choose(this.leaseId, { agent: null });
+      return;
+    }
+
+    const early = this.askedAt + PACE_MS - performance.now();
+
+    if (early > 0) {
+      this.timer = setTimeout(() => void this.ask(), early);
+    } else {
+      this.awaitPage();
+      await this.choose(this.leaseId, { agent: this.agent, ...(this.seat && { seat: this.seat }) });
+    }
+  }
+
+  private async choose(lease: string, choice: Pick<ChatSelection, "agent" | "seat">) {
+    this.epoch += 1;
+    this.chosen = choice.agent;
+    const { epoch } = this;
+    const response = await this.post("/api/chat", { lease, epoch, ...choice });
+
+    // A page that is here proves the choice.
+    if (this.isAsking && response?.status !== 204 && this.isAsked(lease, epoch)) {
+      this.fail(response?.status === 429 ? BUSY : UNAVAILABLE);
+    }
+  }
+
+  private awaitPage() {
+    this.askedAt = performance.now();
+    this.isAsking = true;
+    this.timer = setTimeout(() => this.fail(UNAVAILABLE), PAGE_LIMIT_MS);
+  }
+
+  /** Names the trouble and asks again, until the last retry. */
+  private fail(text: string) {
+    this.stop();
+    const after = RETRY_AFTER_MS[this.retries];
+    this.trouble.value = { text, isOver: after === undefined };
+    this.wasLive.value = false;
+
+    if (after !== undefined) {
+      this.retries += 1;
+      this.timer = setTimeout(() => void this.ask(), after);
+    }
+  }
+
+  private async post(path: string, body: unknown) {
+    const response = await this.hooks.post(path, body).catch(() => undefined);
+
+    if (response?.status === 401) {
+      this.hooks.lock();
+    }
+
+    return response;
+  }
+
+  private stop() {
+    clearTimeout(this.timer);
+    this.isAsking = false;
+    this.isLive.value = false;
+    this.isProven.value = false;
+    this.earlier.value = "idle";
+
+    if (this.isWatching) {
+      this.late.wait();
+    }
+  }
+
+  private endNow() {
+    this.wasLive.value = false;
+    this.late.end();
+  }
+
+  private forget() {
+    this.endNow();
+    this.firstLate.end();
+    this.isClosed = false;
+    this.agent = undefined;
+    this.chosen = null;
+    this.newest = undefined;
+    this.talk.value = undefined;
+    this.status.value = "";
+    this.row.value = undefined;
+    this.trouble.value = undefined;
+    this.place = { isFollowing: true };
+  }
+}
