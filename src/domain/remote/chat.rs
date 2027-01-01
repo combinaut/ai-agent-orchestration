@@ -53,6 +53,7 @@ pub(crate) struct ChatItem {
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) enum ChatKind {
     Owner,
+    Event,
     Agent,
     Unknown,
     Command,

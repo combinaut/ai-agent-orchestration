@@ -139,6 +139,12 @@
         "call": null
       },
       {
+        "id": "demo-event",
+        "kind": "Event",
+        "text": "Monitor event: layout checks\nPortrait checks passed.",
+        "call": null
+      },
+      {
         "id": "demo-22",
         "kind": "Owner",
         "text": "Just the arrow. Check landscape too.",
