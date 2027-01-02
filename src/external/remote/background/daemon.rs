@@ -42,9 +42,9 @@ fn start(folder: &Folder, bytes: &[u8]) -> io::Result<()> {
     let entered = runtime.enter();
     let mut signals = stop::requests()?;
     let socket = guide::control::listen(folder)?;
+    let follow = runtime.spawn(app.clone().follow(|| server::configured_stay().ok())?);
     let control = runtime.spawn(guide::control::serve(socket, app.clone()));
     let server = runtime.spawn(server::accept(listener, http::router(app.clone())));
-    let follow = runtime.spawn(app.clone().follow(|| server::configured_stay().ok()));
     let result = supervise(folder, &app.site, port, &config, &runtime, &mut signals);
     control.abort();
     server.abort();

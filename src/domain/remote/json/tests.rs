@@ -106,6 +106,7 @@ fn pr_byte_limit_counts_whole_rows_alongside_projection_omissions() {
 fn architect() -> AgentRow {
     AgentRow {
         id: "a".into(),
+        seat: "5".repeat(16),
         name: format!("<x>{}", "🦀".repeat(61)),
         task: Some("/home/hidden/task".into()),
         role: Role::Architect,

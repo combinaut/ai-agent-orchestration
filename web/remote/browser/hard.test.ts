@@ -151,6 +151,16 @@ async function readLongDetails(page: Page) {
   await page.locator(".kit-push[inert]").waitFor({ state: "attached" });
 }
 
+async function readsLongOwner(page: Page) {
+  await page.getByRole("button", { name: "About this agent" }).click();
+  const facts = page.getByRole("dialog");
+  await facts.getByText(`Worker of ${LONG_OWNER}`, { exact: true }).waitFor();
+  await settled(page);
+  assert.deepEqual(await cutOff(page), [], "facts");
+  await facts.getByRole("button", { name: "Close" }).click();
+  await page.locator("[role=dialog][inert]").waitFor({ state: "attached" });
+}
+
 async function findsNoCut(page: Page, tab: string) {
   await openTab(page, tab);
   await page
@@ -162,7 +172,7 @@ async function findsNoCut(page: Page, tab: string) {
     const push = page.locator(".kit-push");
     await settled(page);
     if (tab === "Agents") {
-      assert.ok((await push.innerText()).includes(LONG_OWNER), "long owner");
+      await readsLongOwner(page);
     }
     assert.deepEqual(await cutOff(page), [], tab);
     await push.locator("button.kit-push-back").click();

@@ -4,7 +4,10 @@ use super::{
     lookup::{Lookup, coordinator_index, family_of, ordered_agents, panes_with_role, state_of},
     sanitize,
 };
-use crate::domain::agents::{COORDINATOR_BAND, Groups, Snapshot, label::is_worker, text};
+use crate::domain::{
+    agents::{COORDINATOR_BAND, Groups, Snapshot, label::is_worker, text},
+    remote::chat::role_key,
+};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -179,6 +182,7 @@ fn make_row(
     let identity = names.panes.get(text(agent, "pane_id"));
     let name = identity.map_or("Agent", |(name, _)| name.as_str());
     AgentRow {
+        seat: format!("{:016x}", role_key(agent, role, &id)),
         id,
         name: name.into(),
         task: super::task::line(agent, role, name, lookup),

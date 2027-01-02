@@ -10,6 +10,8 @@ pub(crate) struct ChatSelection {
     pub lease: String,
     pub epoch: u32,
     pub agent: Option<String>,
+    #[cfg_attr(test, ts(optional))]
+    pub seat: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -37,6 +39,7 @@ pub(crate) struct ChatEvent {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct ChatPage {
+    /// Empty while the log is not read.
     pub generation: String,
     pub items: Vec<ChatItem>,
     pub before: Option<String>,
@@ -79,7 +82,7 @@ fn conversation_fixture_fits_one_frame() {
 }
 
 mod binding;
-pub(crate) use binding::{Binding, Runtime, ambiguous, roster};
+pub(crate) use binding::{Binding, Runtime, ambiguous, role_key, roster};
 
 pub(crate) fn opaque(value: &str) -> u64 {
     use sha2::{Digest, Sha256};

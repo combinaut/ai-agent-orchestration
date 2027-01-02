@@ -1,3 +1,4 @@
+import { eventOf, item, pageOf } from "#test/chat/sample.ts";
 import App from "#app/App.vue";
 import { fakeMac, type Reply, signedIn, signedOut } from "#test/fakeMac.ts";
 import { FakeStream, fakeStreams } from "#test/fakeStream.ts";
@@ -300,6 +301,11 @@ test("a return without a network keeps the marked rows until the limit is over",
   assert.deepEqual(look(), CLEARED);
 });
 
+function sendWords(stream: FakeStream) {
+  stream.sendText("chat-lease", "lease-1");
+  stream.send("chat", eventOf(pageOf([item("a", "Question", "Which date picker?")])));
+}
+
 /** The narrow agent page of tide, opened from its row. */
 async function openAgentPage(answers: Reply[]) {
   history.replaceState(null, "", "/agents");
@@ -313,6 +319,8 @@ async function openAgentPage(answers: Reply[]) {
     .findAll(".kit-row button")
     .find((row) => row.text().includes("tide"))
     ?.trigger("click");
+  await flushPromises();
+  sendWords(newest());
   await flushPromises();
 
   return { app, newest, page: app.find(".kit-push"), focused: document.activeElement };
@@ -330,11 +338,12 @@ test("a slow return keeps the agent page and its focus, marked until new data", 
   assert.equal(page.find(".kit-stale").exists(), false);
   await wait(1_000);
   assert.equal(page.attributes("inert"), undefined);
-  assert.match(page.text(), /Connecting….*Waiting for a date picker choice/s);
+  assert.match(page.text(), /Connecting….*Which date picker\?/s);
   assert.equal(page.find(".kit-stale").exists(), true);
   assert.ok(document.activeElement === focused);
 
   newest().send("agents", fullAgents);
+  sendWords(newest());
   await flushPromises();
   assert.doesNotMatch(page.text(), /Connecting…/);
   assert.equal(page.find(".kit-stale").exists(), false);

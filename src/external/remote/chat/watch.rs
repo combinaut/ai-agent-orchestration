@@ -22,6 +22,7 @@ impl Hub {
         if request.agent.is_some() {
             admit(&mut phone.selected)?;
         }
+        phone.requested.clone_from(&request.agent);
         phone.epoch = request.epoch;
         if let Some(old) = phone.target.take() {
             state.end(device, &old);
@@ -31,7 +32,8 @@ impl Hub {
             state.previous.remove(&device);
             return Ok(());
         };
-        let target = state.selection(device, id, &agent)?;
+        let seat = request.seat.and_then(|s| u64::from_str_radix(&s, 16).ok());
+        let target = state.selection(device, id, &agent, seat)?;
         drop(state);
         auth.write(target.audit(
             device,

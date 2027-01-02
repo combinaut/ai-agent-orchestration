@@ -36,16 +36,6 @@ export async function pair(session: Session, code: string, started: () => void) 
   }
 }
 
-export async function signOut(session: Session) {
-  const response = await session.post("/signout", null);
-
-  if (!response.ok) {
-    throw new Error("refused");
-  }
-
-  session.lock();
-}
-
 async function answered(prompt: Promise<Credential | null>) {
   const credential = await prompt;
 

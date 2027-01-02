@@ -1,6 +1,7 @@
 use super::{DIRECT, Kit, script};
 #[path = "update_transfer/output.rs"]
 mod output;
+use rustix::event::{PollFd, PollFlags, poll};
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use std::{
     fs,
@@ -108,17 +109,14 @@ fn command(kit: &Kit, installer: bool) -> Command {
 }
 
 fn accept(listener: &TcpListener) -> TcpStream {
-    listener.set_nonblocking(true).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let stream = loop {
-        match listener.accept() {
-            Ok((connection, _)) => break connection,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => (),
-            Err(e) => panic!("{e}"),
-        }
-        assert!(Instant::now() < deadline, "curl did not connect");
-        std::thread::park_timeout(Duration::from_millis(10));
-    };
+    let mut ready = [PollFd::new(listener, PollFlags::IN)];
+    let timeout = Duration::from_secs(10).try_into().unwrap();
+    assert_eq!(
+        poll(&mut ready, Some(&timeout)).unwrap(),
+        1,
+        "curl did not connect"
+    );
+    let (stream, _) = listener.accept().unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();

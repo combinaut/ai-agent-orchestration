@@ -1,6 +1,6 @@
 import AgentsDetail from "#app/agents/AgentsDetail.vue";
 import AgentsList from "#app/agents/AgentsList.vue";
-import { aiText, bandOf, familyOf, roleText, stateOf, taskOf } from "#app/agents/words.ts";
+import { aiText, bandOf, barText, familyOf, roleText, stateOf, taskOf } from "#app/agents/words.ts";
 import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { AgentState } from "#app/types/AgentState.ts";
@@ -222,4 +222,16 @@ test("band clamps to 0..15 and role/AI text formats cleanly", () => {
   assert.equal(roleText(coord), "Coordinator");
   assert.equal(roleText({ ...coord, role: { kind: "Worker" } }), "Worker");
   assert.equal(aiText(meadow), "Pi · Model unknown");
+  assert.equal(barText(meadow), "Pi");
+  assert.equal(aiText(coord), "Claude · claude-opus-4-6");
+  assert.equal(barText(coord), "Claude · opus-4-6");
+});
+
+test.each(["Gemini", "Claude", "Codex"] as const)("chat shows only %s without a model", (kind) => {
+  assert.equal(barText({ ...coord, family: { kind }, model: null }), kind);
+});
+
+test("chat shows the Gemini model label once", () => {
+  const row = { ...coord, family: { kind: "Gemini" } as const, model: "Gemini Hydrogen (Medium)" };
+  assert.equal(barText(row), "Gemini Hydrogen (Medium)");
 });
