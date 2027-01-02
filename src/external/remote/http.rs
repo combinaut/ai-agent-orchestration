@@ -155,6 +155,10 @@ async fn sign_out(
         return Ok(Json(()));
     };
     checked_csrf(&session, &headers).await?;
+    let sessions = app.sessions.sessions();
+    sessions
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+        .drop_mark(device);
     login::end(&session).await?;
     app.agents.on_lockout();
     let (jobs, store) = (app.jobs.clone(), app.sessions.clone());

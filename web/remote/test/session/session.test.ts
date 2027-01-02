@@ -199,32 +199,32 @@ test.each([
   assert.equal(session.phase.value, "in");
 });
 
-test.each([
-  ["a lock at the end of the time keeps them", 296_000, 0],
-  ["a lock before the end forgets them", 200_000, 1],
-  ["a clock that went backwards forgets them", -1_000, 1],
-])("words wait for an unlock: %s", async (_, ms, times) => {
-  const { session, forget } = await open({ [CHECK]: [signedIn(), signedOut(), signedOut()] });
-  vi.setSystemTime(Date.now() + ms);
-  session.lock();
-  await vi.advanceTimersByTimeAsync(0);
-  await session.check();
-  assert.equal(forget.mock.calls.length, times);
-});
+test.each([296_000, 200_000, -1_000])(
+  "words wait for an unlock, whatever the clock says: %s",
+  async (ms) => {
+    const { session, forget } = await open({
+      [CHECK]: [signedIn(), signedOut(), signedOut(), signedIn()],
+    });
+    vi.setSystemTime(Date.now() + ms);
+    session.lock();
+    await vi.advanceTimersByTimeAsync(0);
+    await session.check();
+    await session.check();
+    assert.equal(session.phase.value, "in");
+    assert.equal(forget.mock.calls.length, 0);
+  },
+);
 
-test.each([
-  ["the same device", "phone", 0],
-  ["another device", "tablet", 1],
-])("an unlock by %s", async (_, device, times) => {
+test("an unlock after a sign-out or by another device forgets what waits", async () => {
   const { session, forget } = await open({
-    [CHECK]: [signedIn(), signedOut(), signedIn(300, "t-in", device)],
+    [CHECK]: [signedIn(), signedOut(), signedIn(300, "t-in", "other")],
   });
-  vi.setSystemTime(Date.now() + 301_000);
   session.lock();
   await vi.advanceTimersByTimeAsync(0);
+  assert.equal(forget.mock.calls.length, 0);
   await session.check();
   assert.equal(session.phase.value, "in");
-  assert.equal(forget.mock.calls.length, times);
+  assert.equal(forget.mock.calls.length, 1);
 });
 
 test("a sign-out and a refused passkey forget what waits", async () => {

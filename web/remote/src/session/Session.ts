@@ -8,8 +8,6 @@ const REPORT_PAUSE_MS = 60_000;
 /** A browser timer cannot hold 30 days. */
 const TIMER_LIMIT_MS = 3_600_000;
 const TOKEN_IS_OLD = 410;
-/** The Mac can end a session this much before the phone does. */
-const END_SLACK_MS = 5_000;
 
 interface Hooks {
   /** Takes all data out of view. */
@@ -34,7 +32,7 @@ export class Session {
   private readonly hooks: Hooks;
   private asking = false;
   private csrf = "";
-  /** The device that was signed in last. */
+  /** What the Mac called the last sign-in. It changes with a sign-out. */
   private device: string | null = null;
   private running?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
@@ -284,9 +282,6 @@ export class Session {
   }
 
   private clear() {
-    const now = Date.now();
-    const isTimeOver = now >= this.seenAt && now >= this.endsAt - END_SLACK_MS;
-    const isLock = isTimeOver || this.phase.value !== "in";
     this.generation += 1;
     this.stopCheck();
     this.stopReport();
@@ -299,10 +294,6 @@ export class Session {
     this.csrf = "";
     this.phase.value = "out";
     this.hooks.clear();
-
-    if (!isLock) {
-      this.forget();
-    }
   }
 }
 

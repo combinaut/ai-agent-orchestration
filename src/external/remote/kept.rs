@@ -43,6 +43,8 @@ impl Stamp {
 pub(super) struct KeptSession {
     pub(super) key: Key,
     pub(super) device: DeviceId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) mark: Option<String>,
     /// Seconds without use when the file was written.
     pub(super) idle: u64,
     /// Seconds that the session lasts without use.

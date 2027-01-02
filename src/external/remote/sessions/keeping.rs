@@ -52,9 +52,11 @@ impl Sessions {
     pub(in crate::external::remote) fn to_keep(&self, now: Duration) -> Vec<KeptSession> {
         let keep = |row: &Row| {
             let idle = row.deadline.idle(now);
+            let device = row.device?;
             Some(KeptSession {
                 key: row.key.clone(),
-                device: row.device?,
+                device,
+                mark: self.marks.get(&device).cloned(),
                 idle: idle.as_secs() + u64::from(idle.subsec_nanos() > 0),
                 limit: row.deadline.limit().as_secs(),
             })
@@ -69,6 +71,9 @@ impl Sessions {
         elapsed: Duration,
         now: Duration,
     ) {
+        if let Some(mark) = kept.mark {
+            self.marks.insert(kept.device, mark);
+        }
         let idle = Duration::from_secs(kept.idle).saturating_add(elapsed);
         let mut deadline = Deadline::resumed(now, idle, Duration::from_secs(kept.limit));
         deadline.shorten(self.stay.limit);

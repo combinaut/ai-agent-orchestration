@@ -1,5 +1,5 @@
 import type { ChatItem } from "#app/types/ChatItem.ts";
-import { leaveAndReturn, LOOKS, onPhone, settled, type Setting, skip } from "#browser/phone.ts";
+import { leaveAndReturn, LOOKS, onPhone, settled, type Setting } from "#browser/phone.ts";
 import type { Mac } from "#browser/server.ts";
 import { full } from "#test/agents/sample.ts";
 import assert from "node:assert/strict";
@@ -9,7 +9,6 @@ import type { Browser, Page } from "playwright-core";
 const PAGE = ".kit-push-open .k-page";
 const ROW = ".kit-row button";
 const BACK = ".kit-push-open .kit-push-back";
-const LONGER_THAN_A_SESSION_MS = 400_000;
 
 const said = (name: string, at: number): ChatItem => ({
   id: `${name}${at}`,
@@ -201,7 +200,6 @@ async function hidesWordsUntilTheUnlock(page: Page, mac: Mac) {
     await isIn.promise;
     await route.continue();
   });
-  await skip(page, LONGER_THAN_A_SESSION_MS);
   mac.chat.tell("locked", "null");
   await page.locator(".kit-signin").waitFor();
   assert.equal((await page.content()).includes("a number"), false);
@@ -211,6 +209,21 @@ async function hidesWordsUntilTheUnlock(page: Page, mac: Mac) {
   await page.locator(ROW).first().waitFor();
   await page.locator(".kit-signin").waitFor({ state: "detached" });
   assertSame(await lookAfter(page, ROW), old);
+}
+
+async function forgetsAfterASignOut(page: Page, mac: Mac) {
+  await openFirst(page, mac);
+  await goBack(page);
+  await page.route("**/api/session", (route) =>
+    route.fulfill({ json: { signed_in: true, csrf: "t", seconds_left: 300, device: "new" } }),
+  );
+  mac.chat.isSlow = true;
+  mac.chat.tell("locked", "null");
+  await page.locator(ROW).first().waitFor({ state: "detached" });
+  await page.locator(ROW).first().waitFor();
+  await lookAfter(page, ROW);
+  await page.waitForTimeout(500);
+  assert.equal(await words(page), 0);
 }
 
 const words = (page: Page) => page.locator("[data-item^=a]").count();
@@ -330,6 +343,7 @@ const CHECKS: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
   "a neighbour in the seat gets no kept words": keepsNeighboursApart,
   "a cleared agent takes the gap with it": dropsTheGapOfAClearedOne,
   "a lock hides the words until the unlock": hidesWordsUntilTheUnlock,
+  "a sign-out elsewhere forgets the words": forgetsAfterASignOut,
   "a kept chat costs nothing while it is closed": costsNothingWhileClosed,
 };
 

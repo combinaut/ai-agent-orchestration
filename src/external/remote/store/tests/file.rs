@@ -64,10 +64,39 @@ fn all_sessions_fit_into_the_file_without_an_id() {
     let mac = Mac::new();
     let store = Store::open(mac.folder.clone(), stay("30 days"), &[]);
     let ids: Vec<_> = (0..16).map(|n| sign_in(&store, n / 2)).collect();
+    for n in 0..8 {
+        store.sessions().unwrap().mark(device(n)).unwrap();
+    }
     store.close();
     let paired: Vec<_> = (0..8).map(device).collect();
     let next = Store::open(mac.folder.clone(), stay("30 days"), &paired);
     assert_eq!(next.sessions().unwrap().signed_in(), 16);
     let text = fs::read_to_string(mac.file()).unwrap();
     assert!(ids.iter().all(|id| !text.contains(&id.to_string())));
+}
+
+#[test]
+fn the_mark_of_a_device_stays_over_a_restart_and_changes_with_a_sign_out() {
+    let mac = Mac::new();
+    let store = mac.start();
+    sign_in(&store, 1);
+    let mark = |store: &Store| store.sessions().unwrap().mark(device(1)).unwrap();
+    let first = mark(&store);
+    store.close();
+    let next = mac.start();
+    assert_eq!(mark(&next), first);
+    next.sessions().unwrap().drop_mark(device(1));
+    assert_ne!(mark(&next), first);
+}
+
+#[test]
+fn a_file_without_marks_keeps_every_phone_signed_in() {
+    let mac = Mac::new();
+    let store = mac.start();
+    let id = sign_in(&store, 1);
+    store.close();
+    assert!(!fs::read_to_string(mac.file()).unwrap().contains("mark"));
+    let next = mac.start();
+    assert!(left(&next, id).is_some());
+    assert!(next.sessions().unwrap().mark(device(1)).is_ok());
 }
