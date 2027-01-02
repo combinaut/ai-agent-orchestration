@@ -10,6 +10,7 @@ defineProps<{
   sign?: Sign;
   selected?: boolean;
   stale?: boolean;
+  disabled?: boolean;
 }>();
 const emit = defineEmits<{ pick: [] }>();
 </script>
@@ -18,7 +19,11 @@ const emit = defineEmits<{ pick: [] }>();
   <k-list-item
     link
     link-component="button"
-    :link-props="{ type: 'button', 'aria-current': selected ? 'true' : undefined }"
+    :link-props="{
+      type: 'button',
+      disabled: disabled || undefined,
+      'aria-current': selected ? 'true' : undefined,
+    }"
     class="kit-row"
     :class="{ 'kit-stale': stale }"
     :text="text"

@@ -1,6 +1,7 @@
 import { Chat } from "#app/live/Chat.ts";
 import { Late } from "#app/live/Late.ts";
 import { CONNECTING, needsNotice, type Pause, UNREADABLE } from "#app/live/pause.ts";
+import { createTodo, type Todo } from "#app/todo/Todo.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
@@ -46,6 +47,7 @@ export class Live {
     machine: computed(() => this.shownOf("machine")),
   };
   readonly chat: Chat;
+  readonly todo: Todo;
   private readonly late = {
     todo: new Late(),
     agents: new Late(),
@@ -67,6 +69,20 @@ export class Live {
   constructor(hooks: Hooks) {
     this.hooks = hooks;
     this.chat = new Chat(hooks);
+    this.todo = createTodo({
+      data: this.data.todo,
+      paused: () =>
+        !this.source || this.missing.has("todo") || this.pauses.todo.value !== undefined,
+      post: hooks.post,
+      refresh: () => this.refresh(),
+    });
+  }
+
+  /** Reopens the stream to pull fresh snapshots without wiping visible data. */
+  refresh() {
+    if (!this.waiting) {
+      this.connect();
+    }
   }
 
   start() {
@@ -106,6 +122,7 @@ export class Live {
   clear() {
     this.close();
     this.chat.clear();
+    this.todo.clear();
 
     for (const screen of SCREENS) {
       this.pauses[screen].value = undefined;
@@ -179,6 +196,7 @@ export class Live {
 
   private receive(screen: Screen, text: string) {
     const snapshot = readSnapshot(text);
+    const firstOfStream = this.missing.has(screen);
     this.arrived(screen);
 
     if (!snapshot) {
@@ -186,10 +204,20 @@ export class Live {
       return;
     }
 
+    const current = this.data[screen].value;
+
+    if (screen === "todo" && !firstOfStream && current && snapshot.rev < current.rev) {
+      return;
+    }
+
     this.retries = 0;
     this.data[screen].value = snapshot;
     this.pauses[screen].value = undefined;
     this.late[screen].end();
+
+    if (screen === "todo") {
+      this.todo.reconcile(snapshot);
+    }
   }
 
   private arrived(screen: Screen) {

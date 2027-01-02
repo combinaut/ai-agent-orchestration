@@ -62,7 +62,8 @@ type View = TabName | "more";
 type NarrowTab = "todo" | "agents" | "prs" | "more";
 
 const { session, live } = defineProps<{ session: Session; live: Live }>();
-const { todo, agents, prs, machine } = live.data;
+const { agents, prs, machine } = live.data;
+const todo = live.todo.view;
 
 const ALL_TABS = [
   { name: "todo", label: "To do", icon: "todo" },
@@ -432,6 +433,7 @@ async function pickTab(next: View) {
                 <todo-list
                   v-if="todo"
                   :list="todo"
+                  :todo="live.todo"
                   :agents="agents"
                   :prs="prs"
                   :selected="wide ? todoPick.pickedOrFirst.value?.id : undefined"
@@ -570,8 +572,11 @@ async function pickTab(next: View) {
               <todo-detail
                 :list="todo"
                 :item="openTodo"
+                :todo="live.todo"
+                :agents="agents"
                 :pr="openTodoPr"
                 :paused="pause !== undefined"
+                @agent="openAgent"
               />
             </kit-detail>
             <kit-detail
@@ -661,10 +666,14 @@ async function pickTab(next: View) {
       />
       <todo-detail
         v-if="active === 'todo' && todo && shownTodo"
+        :key="String(sheetOpened)"
         :list="todo"
         :item="shownTodo"
+        :todo="live.todo"
+        :agents="agents"
         :pr="openTodoPr"
         :paused="pause !== undefined"
+        @agent="openAgent"
       />
       <agents-detail
         v-else-if="active === 'agents' && agents && shownFacts"

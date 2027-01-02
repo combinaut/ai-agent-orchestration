@@ -59,7 +59,7 @@ export async function openFeed<Feed extends keyof Snapshots>(
     app,
     newest,
     send,
-    pick: (row: number) => app.findAll(`${listOf(app)} .kit-row button`)[row]?.trigger("click"),
+    pick: (row: number) => app.findAll(`${listOf(app)} .kit-row > button`)[row]?.trigger("click"),
     marked: () => app.findAll('.kit-row [aria-current="true"]').map((row) => row.text()),
     detail: () => app.find("section h2").text(),
     sheet: () => app.find("[role=dialog]"),

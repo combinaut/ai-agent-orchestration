@@ -24,6 +24,23 @@ const STUCK_SIGNS = {
 const TIMED = new Set<StuckReason["kind"]>(["Waiting", "ArchitectIdle"]);
 const HOUR = 60;
 const DAY = 24 * HOUR;
+const AGE_UNIT: Record<string, number> = {
+  s: 1 / 60,
+  sec: 1 / 60,
+  m: 1,
+  min: 1,
+  mins: 1,
+  h: HOUR,
+  hr: HOUR,
+  hrs: HOUR,
+  hour: HOUR,
+  hours: HOUR,
+  d: DAY,
+  day: DAY,
+  days: DAY,
+  w: 7 * DAY,
+  wk: 7 * DAY,
+};
 
 export const stuckSign = (reason: StuckReason) => STUCK_SIGNS[reason.kind];
 
@@ -56,48 +73,60 @@ export const wholeText = ({ title, text }: TodoItem) => text ?? title;
 
 export const fromText = ({ kind, owner }: TodoItem) => `${owner} ${ASKS[kind.kind]}`;
 
-/** The short facts behind the name of who asks. Only a row says here that the answer is queued. */
-export function noteOf({ kind, reminder_due }: TodoItem, inRow = false): string[] {
-  return [
-    ...(kind.kind === "Stuck" ? [stuckText(kind.data.reason, kind.data.minutes)] : []),
-    ...(inRow && kind.kind === "Question" && kind.data.queued ? ["Answer queued"] : []),
-    ...(reminder_due ? ["Reminder due"] : []),
-  ];
+function parseAgeText(raw: string): number | undefined {
+  if (raw === "now") {
+    return 0;
+  }
+
+  const parsed = /^(\d+)\s*([a-z]+)$/.exec(raw);
+  const scale = parsed?.[2] ? AGE_UNIT[parsed[2]] : undefined;
+
+  return parsed?.[1] && scale !== undefined ? Number(parsed[1]) * scale : undefined;
 }
 
-/** Where the item is settled. */
-export function macText({ kind }: TodoItem): string {
-  if (kind.kind === "Merge") {
-    return "Approve on your Mac";
+/** Parses elapsed age in minutes for newest-first sorting; untimed items sort last. */
+export function ageMinutes(item: TodoItem): number {
+  const raw = item.age?.trim().toLowerCase();
+  const fromTextAge = raw ? parseAgeText(raw) : undefined;
+
+  if (fromTextAge !== undefined) {
+    return fromTextAge;
   }
 
-  if (kind.kind === "Stuck") {
-    return "Look at it on your Mac";
-  }
-
-  if (kind.data.queued) {
-    return "Answer queued on Mac";
-  }
-
-  return kind.data.in_pane ? "Answer in pane on Mac" : "Answer on your Mac";
+  return item.kind.kind === "Stuck" && item.kind.data.minutes !== null
+    ? item.kind.data.minutes
+    : Infinity;
 }
 
-export const itemsOf = ({ merges, questions, stuck }: TodoSnapshot) => [
-  ...merges,
-  ...questions,
-  ...stuck,
-];
+const byAge = (items: TodoItem[]): TodoItem[] =>
+  items.toSorted((a, b) => ageMinutes(a) - ageMinutes(b));
 
-/** The first reminder that is due comes first, then the order of the Mac. */
+/** The big first card: due reminder if any, else the newest open question, else newest merge. */
+export function heroOf({ questions, merges }: TodoSnapshot): TodoItem | undefined {
+  const due = byAge([...questions, ...merges]).find(({ reminder_due }) => reminder_due);
+
+  return due ?? byAge(questions)[0] ?? byAge(merges)[0];
+}
+
+/** Remaining entries (questions, merges, stuck) mixed and sorted newest first. */
+export function restOf(list: TodoSnapshot): TodoItem[] {
+  const first = heroOf(list);
+  const all = [...list.questions, ...list.merges, ...list.stuck];
+
+  return byAge(first ? all.filter((item) => item !== first) : all);
+}
+
+export const laterOf = ({ later }: TodoSnapshot): TodoItem[] => later ?? [];
+
 export function orderedOf(list: TodoSnapshot): TodoItem[] {
-  const items = itemsOf(list);
-  const due = items.find(({ reminder_due }) => reminder_due);
+  const first = heroOf(list);
 
-  return due ? [due, ...items.filter((item) => item !== due)] : items;
+  return first ? [first, ...restOf(list)] : restOf(list);
 }
 
-/** Snoozed items are not counted. */
-export const openCount = (list: TodoSnapshot) => itemsOf(list).length + list.omitted;
+/** Deferred items do not count toward the open dot. */
+export const openCount = (list: TodoSnapshot) =>
+  list.merges.length + list.questions.length + list.stuck.length + list.omitted;
 
 export const isStale = ({ status, failures }: TodoSnapshot) =>
   status.kind !== "Live" || failures.length > 0;

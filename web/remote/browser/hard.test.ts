@@ -36,7 +36,7 @@ function countActivity(page: Page) {
 
 /** Opening the page is use, so the pause after that report has to pass first. */
 async function afterOpening(page: Page, posts: () => number) {
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   await skip(page, 61_000);
 
   return posts();
@@ -45,7 +45,7 @@ async function afterOpening(page: Page, posts: () => number) {
 const TOUCHES = [
   { part: "a tab", before: [], name: "Agents", shows: "Other agents" },
   { part: "a row", before: [], name: /date picker/, shows: "First free day" },
-  { part: "Close", before: [/date picker/], name: "Close", shows: "snoozed on Mac" },
+  { part: "Close", before: [/date picker/], name: "Close", shows: "1 for later" },
   { part: "Sign out", before: [/^More/, /^Safety/], name: "Sign out", shows: "Remote app is on" },
 ];
 
@@ -116,7 +116,7 @@ async function readToTheEnd(page: Page, { width, height, size }: (typeof READERS
     document.documentElement.style.fontSize = `${percent}%`;
   }, size);
   const card = page.locator(".todo-card");
-  await card.locator("button").tap();
+  await card.locator("> button").tap();
   assert.ok(!(await card.innerText()).includes(LONG_TEXT), "the list keeps the short title");
   const text = page.locator("[role=dialog]:not([inert])").getByText(LONG_TEXT, { exact: true });
   await text.waitFor();
@@ -136,12 +136,16 @@ async function readToTheEnd(page: Page, { width, height, size }: (typeof READERS
 const PUSH_SCREENS = new Set(["Agents", "PRs"]);
 
 async function readLongDetails(page: Page) {
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   await large(page);
   const sheet = page.getByRole("dialog");
 
-  await page.locator(".kit-row", { hasText: LONG_TITLE.trim() }).first().locator("button").click();
-  await sheet.locator("li").last().click({ trial: true });
+  await page
+    .locator(".kit-row", { hasText: LONG_TITLE.trim() })
+    .first()
+    .locator("> button")
+    .click();
+  await sheet.locator(".todo-btn").last().click({ trial: true });
   await sheet.getByRole("button", { name: "Close" }).click();
   await button(page, "PRs").click();
   await page.locator(".kit-row button").first().click();
@@ -187,7 +191,7 @@ async function findsNoCut(page: Page, tab: string) {
 }
 
 async function visitNarrow(page: Page) {
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   const todo = page.locator("nav button").first();
   assert.doesNotMatch(await todo.innerText(), /\d/);
   assert.ok(await todo.locator(".kit-alert-dot").isVisible());
@@ -213,7 +217,7 @@ async function loseFiles(page: Page) {
 
 async function openWithoutMotion(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   const times = await page
     .locator("[role=dialog] > *, .kit-push")
     .evaluateAll((parts) => parts.map((part) => getComputedStyle(part).transitionDuration));
@@ -222,7 +226,7 @@ async function openWithoutMotion(page: Page) {
 
 async function visitWithNotch(page: Page) {
   await page.setViewportSize({ width: 844, height: 390 });
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   await page.locator(".safe-areas").evaluateAll((parts) => {
     for (const part of parts) {
       if (part instanceof HTMLElement) {
@@ -246,7 +250,7 @@ async function visitWithNotch(page: Page) {
 }
 
 async function readActiveTab(page: Page, look: Setting["look"]) {
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   const word = page.locator("nav").getByText("To do", { exact: true });
   const contrast = await drawnContrast(
     page,
@@ -283,6 +287,18 @@ function testReaders(look: Setting["look"], browser: () => Browser) {
 }
 
 function testContrast(look: Setting["look"], browser: () => Browser) {
+  if (look === "android") {
+    test("dark Android row arrows have at least 3:1 contrast", async () => {
+      const setting = { look, width: 390, colorScheme: "dark", signedIn: true } as const;
+      await onPhone(browser(), setting, async (page) => {
+        const arrow = page.locator(".todo-item svg.opacity-20").first();
+        await arrow.waitFor();
+        const ratio = await drawnContrast(page, arrow);
+        assert.ok(ratio >= 3, `arrow contrast ${ratio.toFixed(2)}`);
+      });
+    });
+  }
+
   for (const colorScheme of ["light", "dark"] as const) {
     test(`the active tab is readable in ${colorScheme}`, async () => {
       const setting = { look, width: 390, colorScheme, signedIn: true };

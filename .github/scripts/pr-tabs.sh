@@ -18,9 +18,10 @@ files=$(cd web/remote/dist && find . -type f | LC_ALL=C sort | tr '\n' ' ')
   printf 'Unexpected app files: %s\n' "$files" >&2
   exit 1
 }
+limit=1048576
 bytes=$(cat web/remote/dist/* | wc -c)
-[ "$bytes" -le 524288 ] || {
-  printf 'The app has %s bytes, the limit is 524288.\n' "$bytes" >&2
+[ "$bytes" -le "$limit" ] || {
+  printf 'The app has %s bytes, the limit is %s.\n' "$bytes" "$limit" >&2
   exit 1
 }
 

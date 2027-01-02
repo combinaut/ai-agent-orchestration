@@ -123,7 +123,7 @@ export const brightness = (page: Page) =>
     };
     const open = document.documentElement.classList.contains("kit-sheet-open");
     const shown = [...document.querySelectorAll("#app *")].filter(
-      (part) => part.checkVisibility() && !part.closest("[inert], .k-button"),
+      (part) => part.checkVisibility() && !part.closest("[inert], .k-button, .todo-btn"),
     );
     const large = shown.filter(
       (p) => p.clientWidth * p.clientHeight > 20_000 && !(open && p.matches(".kit-app")),

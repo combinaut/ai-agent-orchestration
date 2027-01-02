@@ -1,21 +1,25 @@
 <script setup lang="ts">
 import KitEmpty from "#app/kit/KitEmpty.vue";
-import KitRow from "#app/kit/KitRow.vue";
+import KitMark from "#app/kit/KitMark.vue";
+import TodoLater from "#app/todo/TodoLater.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { useMoves } from "#app/kit/useMoves.ts";
-import { bandFor, prFor } from "#app/todo/links.ts";
+import { bandFor } from "#app/todo/links.ts";
+import type { Todo } from "#app/todo/Todo.ts";
 import TodoCalm from "#app/todo/TodoCalm.vue";
 import TodoCard from "#app/todo/TodoCard.vue";
 import TodoFrom from "#app/todo/TodoFrom.vue";
-import { emptyTitle, isStale, orderedOf } from "#app/todo/words.ts";
+import { useAnchor } from "#app/todo/useAnchor.ts";
+import { emptyTitle, heroOf, isStale, laterOf, restOf } from "#app/todo/words.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
-import { kList } from "konsta/vue";
+import { kList, kListItem } from "konsta/vue";
 import { computed } from "vue";
 
-const { list, paused } = defineProps<{
+const { list, todo, paused } = defineProps<{
   list: TodoSnapshot;
+  todo?: Todo;
   agents?: AgentsSnapshot;
   prs?: PrsSnapshot;
   selected?: string;
@@ -23,49 +27,106 @@ const { list, paused } = defineProps<{
 }>();
 const emit = defineEmits<{ pick: [id: string]; agent: [id: string] }>();
 
+const laterOpen = computed(() => todo?.laterOpen.value ?? false);
 const stale = computed(() => paused || isStale(list));
 const empty = computed(() => emptyTitle(list, paused));
-const next = computed(() => orderedOf(list)[0]);
-const rest = computed(() => orderedOf(list).slice(1));
+const next = computed(() => heroOf(list));
+const rest = computed(() => restOf(list));
+const later = computed(() => laterOf(list));
+const offlineLine = computed(() => {
+  if (!stale.value || (!next.value && !rest.value.length && !later.value.length)) {
+    return "";
+  }
+
+  return paused
+    ? "Offline — answers are off until your Mac reconnects."
+    : "Answers are off while to-do data is out of date.";
+});
+
+useAnchor();
 useMoves();
 </script>
 
 <template>
-  <kit-source name="To-do data" :status="list.status" :failures="list.failures" />
-  <todo-card
-    v-if="next"
-    :key="next.id"
-    :data-move="next.id"
-    data-leaves
-    :item="next"
-    :band="bandFor(next, agents)"
-    :pr="prFor(next, prs, paused)"
-    :selected="next.id === selected"
-    :stale="stale"
-    @pick="emit('pick', next.id)"
-  />
-  <k-list v-if="rest.length > 0" strong inset>
-    <kit-row
-      v-for="item in rest"
-      :key="item.id"
-      :data-move="item.id"
-      :title="item.title"
-      :after="item.age ?? undefined"
-      :selected="item.id === selected"
+  <div
+    @pointerdown="todo?.holdStart()"
+    @pointerup="todo?.holdEnd()"
+    @pointercancel="todo?.holdEnd()"
+  >
+    <kit-source name="To-do data" :status="list.status" :failures="list.failures" />
+    <p v-if="offlineLine" class="kit-note" role="status">{{ offlineLine }}</p>
+    <todo-card
+      v-if="next"
+      :key="next.id"
+      :data-move="next.id"
+      data-leaves
+      :item="next"
+      :todo="todo"
+      :band="bandFor(next, agents)"
+      :selected="next.id === selected"
       :stale="stale"
-      @pick="emit('pick', item.id)"
-    >
-      <template #text>
-        <todo-from :item="item" :band="bandFor(item, agents)" :stale="stale" in-row />
+      @pick="emit('pick', next.id)"
+    />
+    <k-list v-if="rest.length" strong inset>
+      <k-list-item
+        v-for="item in rest"
+        :key="item.id"
+        :data-move="item.id"
+        link
+        link-component="button"
+        :link-props="{ type: 'button', 'aria-current': item.id === selected ? 'true' : undefined }"
+        class="kit-row todo-item"
+        title-wrap-class="todo-row-wrap"
+        :class="{ 'kit-stale': stale }"
+        @click="emit('pick', item.id)"
+      >
+        <template #title>
+          <span class="todo-row">
+            <span class="todo-row-main">
+              <span class="todo-row-title">{{ item.title }}</span>
+              <todo-from :item="item" :band="bandFor(item, agents)" :stale="stale" in-row />
+            </span>
+            <span class="todo-row-end">
+              <span v-if="item.age" class="todo-row-age">{{ item.age }}</span>
+            </span>
+          </span>
+        </template>
+      </k-list-item>
+    </k-list>
+    <todo-calm v-if="empty && !stale" :agents="agents" @agent="emit('agent', $event)" />
+    <kit-empty
+      v-else-if="empty"
+      :title="empty"
+      :text="isStale(list) ? 'Check your Mac or refresh in a moment.' : 'Offline view.'"
+    />
+    <k-list v-if="later.length" data-move="later" strong inset>
+      <k-list-item
+        link
+        link-component="button"
+        :link-props="{ type: 'button', 'aria-expanded': laterOpen ? 'true' : 'false' }"
+        class="kit-row todo-later-fold"
+        :class="{ 'kit-stale': stale, 'todo-later-open': laterOpen }"
+        @click="todo?.toggleLater()"
+      >
+        <template #title>
+          <span class="todo-later-label">{{ later.length }} for later</span>
+        </template>
+      </k-list-item>
+      <template v-if="laterOpen">
+        <todo-later
+          v-for="(item, index) in later"
+          :key="JSON.stringify([index, item.id, item.answer?.version])"
+          :item="item"
+          :todo="todo"
+          :band="bandFor(item, agents)"
+          :stale="stale"
+        />
       </template>
-    </kit-row>
-  </k-list>
-  <todo-calm v-if="empty && !stale" :agents="agents" @agent="emit('agent', $event)" />
-  <kit-empty
-    v-else-if="empty"
-    :title="empty"
-    :text="isStale(list) ? 'Check the Mac or refresh in a moment.' : 'Read-only view.'"
-  />
-  <p v-if="list.omitted > 0" class="kit-footnote">+{{ list.omitted }} more items not shown</p>
-  <p v-if="list.snoozed > 0" class="kit-footnote">{{ list.snoozed }} snoozed on Mac</p>
+    </k-list>
+    <p v-if="list.omitted > 0" class="kit-footnote">+{{ list.omitted }} more items not shown</p>
+    <div v-if="todo?.notice.value" class="todo-toast" role="status">
+      <kit-mark v-if="!todo.draftCleared.value" sign="okay" />
+      {{ todo.notice.value }}
+    </div>
+  </div>
 </template>

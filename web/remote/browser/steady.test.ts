@@ -61,7 +61,7 @@ async function backTwice(page: Page) {
 
 async function closeTwice(page: Page) {
   await page.setViewportSize({ width: 390, height: 500 });
-  await page.locator(".kit-row button").first().tap();
+  await page.locator(".kit-row > button").first().tap();
   await page.locator(SHEET_OPEN).waitFor({ state: "attached" });
   await settled(page);
   const close = page.getByRole("button", { name: "Close" });
@@ -73,7 +73,7 @@ async function closeTwice(page: Page) {
 }
 
 async function rowTwice(page: Page) {
-  await doubleTap(page, page.locator(".kit-row button").first());
+  await doubleTap(page, page.locator(".kit-row > button").first());
   await page.waitForTimeout(600);
   assert.equal(await page.locator(SHEET_OPEN).count(), 1);
 }
@@ -89,7 +89,7 @@ async function focusReturns(page: Page) {
   await tab.tap();
   assert.equal(await tab.evaluate((one) => one.matches(":focus:not(:focus-visible)")), true);
   await page.getByRole("button", { name: /^To do/ }).tap();
-  const row = page.locator(".kit-row button").nth(1);
+  const row = page.locator(".kit-row > button").nth(1);
   await row.tap();
   await page.locator(SHEET_OPEN).waitFor({ state: "attached" });
   await settled(page);
@@ -450,7 +450,7 @@ for (const look of ["ios", "android"] as const) {
     function check(name: string, visit: (page: Page) => Promise<void>) {
       test(name, async () => {
         const faults = await onPhone(browser, setting, async (page) => {
-          await page.getByText("snoozed on Mac").waitFor();
+          await page.getByText("1 for later").waitFor();
           await visit(page);
         });
         assert.deepEqual(faults, []);

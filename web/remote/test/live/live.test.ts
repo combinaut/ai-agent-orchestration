@@ -283,3 +283,16 @@ test.each(["{", "null", "[]"])("the text %s pauses its own screen until a good o
   newest().send("prs", { rev: 2 });
   assert.equal(live.pauses.prs.value, undefined);
 });
+
+test("a restarted Mac with a lower rev is shown", async () => {
+  const { live, newest } = open();
+  const empty = { questions: [], merges: [], stuck: [], later: [], failures: [] };
+  newest().send("todo", { rev: 9, ...empty });
+  const old = newest();
+  old.fail();
+  await wait(5_000);
+  assert.notEqual(newest(), old);
+  newest().send("todo", { rev: 1, ...empty });
+  assert.equal(live.data.todo.value?.rev, 1);
+  live.clear();
+});

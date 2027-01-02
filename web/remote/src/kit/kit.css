@@ -431,10 +431,12 @@
 
   /* The second tap of a double tap reaches neither what slides in nor what lies under it. */
   .kit-under {
+    pointer-events: auto;
     transition: pointer-events 0s 400ms allow-discrete;
   }
 
-  .kit-covered {
+  .kit-covered,
+  .kit-covered .kit-under {
     pointer-events: none;
     transition: none;
   }
@@ -737,6 +739,12 @@
   top: 50%;
   transform: translateY(-50%);
   margin: 0;
+
+  @media (prefers-color-scheme: dark) {
+    .k-material & {
+      opacity: 0.4;
+    }
+  }
 }
 
 .kit-row > button :where(div) {

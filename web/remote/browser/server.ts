@@ -115,7 +115,7 @@ async function manyTexts(now: number) {
     id: `w-${index}`,
     title: `${text.slice(0, 159)}…`,
     reminder_due: false,
-    ...(index < fitting ? { text } : { text_on_mac: true }),
+    ...(index < fitting ? { text } : { text_on_mac: true, answer: undefined }),
   }));
 
   return { ...snapshots(now, "full"), todo: { ...emptyTodo, captured_utc: now, questions } };
