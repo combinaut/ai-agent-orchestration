@@ -16,7 +16,7 @@ fn switch_and_restart() {
     let home = setup();
     managers(&home);
     let mut g = Guide::open(&home);
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
     let mut panel = Guide::launch(fixture(&home).arg("--popup"));
     panel.wait("s start sharing");

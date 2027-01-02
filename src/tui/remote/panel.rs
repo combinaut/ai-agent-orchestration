@@ -186,9 +186,10 @@ impl Ui {
     pub(crate) fn ask(&mut self, question: &str) -> io::Result<bool> {
         loop {
             self.message("Remote", question, "y yes · n or Esc keep")?;
-            match self.read_key()? {
+            match self.read(true)? {
                 Some(Key::Char('y')) => return Ok(true),
                 Some(Key::Char('n') | Key::Esc) => return Ok(false),
+                Some(Key::Char('q')) if self.foreground => return Ok(false),
                 Some(Key::Char('q')) => return Err(super::ui::quit()),
                 _ => {}
             }

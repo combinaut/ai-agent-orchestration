@@ -34,7 +34,9 @@ pub(super) fn install(ui: &mut Ui, lease: Lease, app: &App, port: u16) {
             Err(Miss(error)) => ui.route_warning = Some(error.to_string()),
             Err(Changed(error)) => {
                 drop(live.take());
+                ui.foreground = false;
                 live = Some(reopen(ui, &site, port, error)?);
+                ui.foreground = true;
             }
         }
         next = Instant::now() + Duration::from_secs(2);

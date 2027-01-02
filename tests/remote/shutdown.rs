@@ -25,7 +25,7 @@ fn back_from_name_and_code_keeps_remote_on() {
     g.wait("Tab back");
     g.key(b'\t');
     g.wait("Keep this window open");
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
 }
 
@@ -48,7 +48,7 @@ fn guide_asks_before_replacement_and_restores_on_quit() {
     assert!(!install.contains("/pair"));
     g.key(b'\r');
     g.wait("new code");
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
     assert_eq!(fs::read_to_string(home.state("proxy")).unwrap(), "old\n");
     assert!(!home.state("route.json").exists());
@@ -88,7 +88,7 @@ fn quit_interrupts_a_stalled_route_check() {
         assert!(Instant::now() < until);
         std::thread::yield_now();
     }
-    g.key(b'q');
+    g.stop_sharing();
     assert!(
         g.child
             .0
@@ -152,11 +152,36 @@ fn quit_keeps_the_phone_signed_in_across_a_restart() {
     let mut guide = Guide::open(&home);
     assert!(signed_in(&home, cookie));
     fs::remove_file(home.state("sessions.json")).unwrap();
-    guide.key(b'q');
+    guide.stop_sharing();
     assert_eq!(guide.end(), Some(0));
 
     let mut restarted = Guide::open(&home);
     assert!(signed_in(&home, cookie));
-    restarted.key(b'q');
+    restarted.stop_sharing();
     assert_eq!(restarted.end(), Some(0));
+}
+
+impl Guide {
+    pub(in crate::guided) fn stop_sharing(&mut self) {
+        self.key(b'q');
+        self.wait("Stop sharing?");
+        self.key(b'y');
+    }
+}
+
+#[test]
+fn foreground_stop_requires_y() {
+    let home = setup();
+    let mut g = Guide::open(&home);
+    for key in [27, b'q'] {
+        g.key(key);
+        g.wait("Stop sharing? All devices are signed out.");
+        g.key(b'\r');
+        g.key(27);
+        g.wait("Keep this window open");
+    }
+    g.key(b'q');
+    g.wait("Stop sharing?");
+    g.key(b'y');
+    assert_eq!(g.end(), Some(0));
 }

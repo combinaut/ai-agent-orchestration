@@ -139,6 +139,6 @@ fn foreground_start_discards_sessions_from_interrupted_switch_off() {
     fs::write(home.state("unregister"), "{}").unwrap();
     let mut guide = Guide::open(&home);
     assert!(!signed_in(&home, cookie));
-    guide.key(b'q');
+    guide.stop_sharing();
     assert_eq!(guide.end(), Some(0));
 }

@@ -149,7 +149,7 @@ fn restart_after_a_kill_reclaims_the_journal_and_rejects_a_second_server() {
     let home = setup();
     managers(&home);
     let mut guide = Guide::open(&home);
-    guide.key(b'q');
+    guide.stop_sharing();
     assert_eq!(guide.end(), Some(0));
     manage(&home, "on");
     let first = Popup(home.orch(&["background"]).start().unwrap());

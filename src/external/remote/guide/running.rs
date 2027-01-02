@@ -80,7 +80,7 @@ fn running(
     } else {
         (
             "Keep this window open or press k to keep sharing after login.",
-            "a add a device   k keep on in background   q switch off",
+            "a add a device   k keep on in background   q or Esc switch off",
         )
     };
     let body = format!(
@@ -91,6 +91,7 @@ fn running(
 
 pub(super) fn run(ui: &mut Ui, app: &mut Window<'_>, folder: &Folder) -> io::Result<bool> {
     let attached = matches!(app, Window::Attached(_));
+    ui.foreground = !attached;
     let mut current: Option<Pair> = None;
     let mut paired = None;
     let mut first = true;
@@ -149,7 +150,7 @@ fn action(
                 Err(e) => ui.retry(&e.to_string())?,
             }
         }
-        (Some(Key::Esc), None) => return Err(io::ErrorKind::Interrupted.into()),
+        (Some(Key::Esc), None) => ui.stop_sharing()?,
         _ => {}
     }
     Ok(())

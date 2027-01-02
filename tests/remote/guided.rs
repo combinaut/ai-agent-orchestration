@@ -114,7 +114,7 @@ fn a_lost_route_reopens_only_when_free() {
         }
         g.wait("Remote is on");
     }
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
 }
 
@@ -132,7 +132,7 @@ fn serve_exit_is_detected_even_with_stale_status() {
     g.key(b'r');
     g.wait("Remote is on");
     fs::write(home.state("tailscale"), FAKE).unwrap();
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
 }
 

@@ -30,7 +30,7 @@ fn warning_blocks_add_device() {
     g.key(b'a');
     fs::write(home.state("tailscale"), FAKE).unwrap();
     g.wait("Remote is on");
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
 }
 
@@ -40,7 +40,7 @@ fn warning_names_the_failed_command() {
     let mut g = warning(&home);
     g.wait("Tailscale command failed");
     fs::write(home.state("tailscale"), FAKE).unwrap();
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
 }
 
@@ -49,7 +49,7 @@ fn failed_quit_explains_how_to_restore_the_proxy() {
     let home = setup();
     let mut g = Guide::open(&home);
     script(&home, "exit 1");
-    g.key(b'q');
+    g.stop_sharing();
     g.wait("orch remote off");
     assert_eq!(g.end(), Some(1));
     assert!(home.state("route.json").exists());
@@ -118,6 +118,6 @@ fn guide_uses_the_lost_phones_name_for_lock_out() {
     let screen = g.wait("lock-out");
     assert!(screen.contains("orch remote devices"));
     assert!(screen.contains(r#"orch remote lock-out "NAME""#));
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
 }

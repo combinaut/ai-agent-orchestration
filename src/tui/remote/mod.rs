@@ -2,6 +2,7 @@ mod ui;
 use qrcode::{QrCode, render::unicode::Dense1x2};
 pub(crate) use ui::Ui;
 
+pub(crate) const STOP: &str = "Stop sharing? All devices are signed out.";
 pub(crate) const MAC: &str = "https://tailscale.com/download/mac";
 pub(crate) const DNS: &str = "https://console.tailscale.com/admin/dns";
 

@@ -120,7 +120,7 @@ impl Panel {
     ) -> io::Result<Option<Action>> {
         match key {
             Key::Char('s') if matches!(page.mode, Mode::Ready | Mode::Unavailable) => {
-                if !ui.ask("Stop sharing? All devices are signed out.")? {
+                if !ui.ask(crate::tui::remote::STOP)? {
                     return Ok(None);
                 }
                 Ok(Some(Action::Stop(SwitchOff::begin(self.folder.clone())?)))

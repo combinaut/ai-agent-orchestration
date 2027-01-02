@@ -29,7 +29,7 @@ pub(in crate::external::remote::guide) fn phone(ui: &mut Ui, login: &str) -> io:
         )?;
         match ui.read_key()? {
             Some(key @ (Key::Enter | Key::Tab | Key::Esc)) => return Ok(key),
-            Some(Key::Char('q')) => return Err(io::ErrorKind::Interrupted.into()),
+            Some(Key::Char('q')) => ui.stop_sharing()?,
             _ => {}
         }
     }

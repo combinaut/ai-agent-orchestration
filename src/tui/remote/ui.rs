@@ -19,6 +19,7 @@ type Monitor = Box<dyn FnMut(&mut Ui) -> io::Result<()>>;
 
 pub(crate) struct Ui {
     pub(crate) popup: bool,
+    pub(crate) foreground: bool,
     pub(crate) monitor: Option<Monitor>,
     pub(crate) route_warning: Option<String>,
     pub(super) blocked: bool,
@@ -37,6 +38,7 @@ impl Ui {
         let (screen, terminal) = window::Screen::enter()?;
         Ok(Self {
             popup: false,
+            foreground: false,
             monitor: None,
             route_warning: None,
             blocked: true,
@@ -81,6 +83,10 @@ impl Ui {
     }
 
     pub(crate) fn read_key(&mut self) -> io::Result<Option<Key>> {
+        self.read(false)
+    }
+
+    pub(super) fn read(&mut self, confirming: bool) -> io::Result<Option<Key>> {
         if self.stop.load(Ordering::Relaxed) || !window::connected() {
             return Err(quit());
         }
@@ -105,8 +111,9 @@ impl Ui {
         {
             return Ok(None);
         }
-        if self.blocked || self.route_warning.is_some() {
+        if self.blocked || (!confirming && self.route_warning.is_some()) {
             return match key.code {
+                Key::Char('q') if self.foreground => Ok(Some(Key::Esc)),
                 Key::Char('q') => Err(quit()),
                 _ => Ok(None),
             };
@@ -125,7 +132,10 @@ impl Ui {
     pub(crate) fn wait_key(&mut self, until: Instant) -> io::Result<Option<Key>> {
         while Instant::now() < until {
             match self.read_key()? {
-                Some(Key::Char('q')) => return Err(quit()),
+                Some(Key::Char('q')) => {
+                    self.stop_sharing()?;
+                    return Ok(None);
+                }
                 Some(key @ (Key::Esc | Key::Char(_))) => return Ok(Some(key)),
                 _ => {}
             }
@@ -133,12 +143,19 @@ impl Ui {
         Ok(None)
     }
 
+    pub(crate) fn stop_sharing(&mut self) -> io::Result<()> {
+        if !self.foreground || self.ask(super::STOP)? {
+            return Err(quit());
+        }
+        Ok(())
+    }
+
     pub(crate) fn retry(&mut self, message: &str) -> io::Result<()> {
         loop {
             self.draw("Check setup", message, "r try again   Esc quit")?;
-            match self.key()? {
+            match self.read_key()? {
                 Some(Key::Char('r')) => return Ok(()),
-                Some(Key::Char('q')) => return Err(quit()),
+                Some(Key::Char('q') | Key::Esc) => self.stop_sharing()?,
                 _ => {}
             }
         }
