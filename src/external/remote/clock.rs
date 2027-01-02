@@ -28,6 +28,10 @@ pub(super) fn utc(since_1970: u64) -> OffsetDateTime {
     time.unwrap_or(OffsetDateTime::UNIX_EPOCH)
 }
 
+pub(super) fn seconds() -> i64 {
+    i64::try_from(since_1970()).unwrap_or(i64::MAX)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

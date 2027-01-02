@@ -5,8 +5,6 @@ mod event;
 mod json;
 mod limits;
 pub(crate) mod machine;
-#[cfg(test)]
-#[expect(dead_code, reason = "only the types of the phone app are made from it")]
 pub(crate) mod message;
 mod pairing;
 pub(crate) mod prs;
@@ -15,7 +13,7 @@ mod stay;
 pub(crate) mod todo;
 
 pub(crate) use device::{DeviceId, DeviceName, MAX_DEVICES, counter_advances};
-pub(crate) use event::Event;
+pub(crate) use event::{Event, MessageEvent};
 pub(crate) use limits::{Tries, Try, Window};
 pub(crate) use pairing::{Code, Pairing, Refused};
 pub(crate) use session::{Deadline, STEP};

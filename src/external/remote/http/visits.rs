@@ -1,5 +1,6 @@
 pub(super) mod api;
 pub(super) mod chat;
+pub(super) mod message;
 
 use super::App;
 use crate::{

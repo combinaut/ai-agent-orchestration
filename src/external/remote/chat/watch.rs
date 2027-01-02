@@ -22,6 +22,7 @@ impl Hub {
         if request.agent.is_some() {
             admit(&mut phone.selected)?;
         }
+        phone.requested.clone_from(&request.agent);
         phone.epoch = request.epoch;
         if let Some(old) = phone.target.take() {
             state.end(device, &old);
@@ -115,7 +116,7 @@ impl Hub {
                 return Err(STALE);
             }
             Ok(ChatEvent {
-                can_send: None,
+                can_send: state.can_send(&target),
                 agent: target.selected,
                 row: Some(source.binding.agent),
                 epoch: r.epoch,

@@ -85,6 +85,11 @@ impl Session {
         Ok(rows.into_iter().map(|row| row.0).collect())
     }
 
+    pub(crate) fn process_info(&self, pane: &str, end: std::time::Instant) -> io::Result<Value> {
+        let mut result = self.call_until("pane.process_info", &json!({"pane_id":pane}), end)?;
+        Ok(result["process_info"].take())
+    }
+
     fn read_saved_groups(&self) -> (Groups, bool) {
         match publish::read(&self.path) {
             Ok(text) => serde_json::from_str(&text)

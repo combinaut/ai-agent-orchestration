@@ -74,16 +74,11 @@ fn codex_worker_rules_are_repeatable_and_uninstalled() {
     fs::write(&rules, personal).unwrap();
     install(root);
     let installed = fs::read_to_string(&rules).unwrap();
+    check_phone_rules(root, &installed);
     for command in ["orch-signal", "github-write", "heavy-slot"] {
         let path = root.join(".local/bin").join(command);
-        assert!(
-            installed.contains(&format!(r#"pattern=["{command}""#)),
-            "{installed}"
-        );
-        assert!(
-            installed.contains(&format!(r#"pattern=["{}""#, path.display())),
-            "{installed}"
-        );
+        let allowed = |binary: &str| installed.contains(&format!(r#"pattern=["{binary}""#));
+        assert!(allowed(command) && allowed(path.to_str().unwrap()));
     }
     assert!(!installed.contains(r#"pattern=["sh"]"#));
     install(root);
@@ -193,3 +188,12 @@ mod move_setup;
 mod runtime_files;
 #[path = "upgrade.rs"]
 mod upgrade;
+
+fn check_phone_rules(root: &Path, installed: &str) {
+    let remote = cfg!(feature = "remote");
+    assert_eq!(installed.contains(r#"["orch","remote","take"]"#), remote);
+    for path in [".claude/CLAUDE.md", ".codex/AGENTS.md"] {
+        let text = fs::read_to_string(root.join(path)).unwrap();
+        assert_eq!(text.contains("orch inbox <id>"), remote);
+    }
+}

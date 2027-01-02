@@ -40,6 +40,7 @@ pub(in crate::external::setup) fn rules(
         rules.insert(layout.claude().join(path), source.text(path)?);
     }
     let snippet = source.text(Path::new("snippets/CLAUDE.md.snippet"))?;
+    let snippet = phone_rules(snippet);
     Ok(Instructions {
         snippet,
         unsafe_rules,
@@ -102,4 +103,16 @@ fn resolves(path: &Path) -> Result<bool, Error> {
         Err(e) if e.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) => Ok(false),
         result => Ok(result?),
     }
+}
+
+fn phone_rules(mut text: String) -> String {
+    let start = "<!-- remote:start -->\n";
+    let end = "<!-- remote:end -->\n";
+    if let Some((before, tail)) = text.split_once(start)
+        && let Some((rules, after)) = tail.split_once(end)
+    {
+        let rules = if cfg!(feature = "remote") { rules } else { "" };
+        text = format!("{before}{rules}{after}");
+    }
+    text
 }

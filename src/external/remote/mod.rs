@@ -12,6 +12,7 @@ mod kept;
 mod log;
 mod login;
 pub(crate) mod machine;
+pub(crate) mod peers;
 #[cfg(test)]
 mod phone;
 pub(crate) mod prs;
@@ -26,7 +27,7 @@ mod stream;
 pub(crate) mod todo;
 
 use crate::domain::remote::Code;
-pub(crate) use commands::{devices, lock_out, off};
+pub(crate) use commands::{devices, lock_out, off, take};
 pub(crate) use instance::Off;
 pub(crate) use server::{Options, serve};
 use std::io;

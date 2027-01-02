@@ -181,3 +181,17 @@ fn keep(home: &Home) {
 
 #[path = "background/panel.rs"]
 mod panel;
+
+#[test]
+fn restart_finishes_pending_shutdown_with_a_broken_log() {
+    let home = setup();
+    managers(&home);
+    manage(&home, "on");
+    fs::rename(home.state("background.json"), home.state("unregister")).unwrap();
+    let log = home.state("log.db");
+    fs::write(&log, "broken".repeat(99)).unwrap();
+    fs::set_permissions(log, fs::Permissions::from_mode(0o600)).unwrap();
+    manage(&home, "restart-background");
+    assert!(!home.state("unregister").exists());
+    assert!(!home.state("background.json").exists());
+}
