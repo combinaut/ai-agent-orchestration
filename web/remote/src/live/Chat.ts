@@ -104,6 +104,8 @@ export class Chat {
   private isBack = false;
   /** The Mac reads one earlier page at a time. */
   private reading: Promise<unknown> = Promise.resolve();
+  /** Ends the wait before an earlier page is asked for again. */
+  private endPause = () => {};
   /** The last known row of the kept conversation. */
   private agent?: string;
   /** The role of that agent, which its successor takes over. */
@@ -367,11 +369,17 @@ export class Chat {
   ): Promise<Response | undefined> {
     const response = await this.post("/api/chat/earlier", body);
 
-    if (response?.status !== 429 || retries === 0) {
+    if (response?.status !== 429 || retries === 0 || !this.isAsked(body.lease, body.epoch)) {
       return response;
     }
 
-    await new Promise((done) => setTimeout(done, PACE_MS));
+    await new Promise<void>((done) => {
+      const timer = setTimeout(done, PACE_MS);
+      this.endPause = () => {
+        clearTimeout(timer);
+        done();
+      };
+    });
 
     return this.isAsked(body.lease, body.epoch) ? this.askEarlier(body, retries - 1) : undefined;
   }
@@ -465,6 +473,7 @@ export class Chat {
 
   private stop() {
     clearTimeout(this.timer);
+    this.endPause();
     this.gap.forget();
     this.isAsking = false;
     this.isLive.value = false;

@@ -175,3 +175,42 @@ test("kept chats ask for nothing and run no timer", async () => {
   await vi.advanceTimersByTimeAsync(600_000);
   assert.deepEqual(asked, []);
 });
+
+test("a cleared agent takes its gap with it", async () => {
+  const { chat, send } = comeBack();
+  chat.place = { isFollowing: true };
+  send(pageOf([item("y")], { before: "p8" }));
+  assert.equal(ids(chat), "a b");
+  send(pageOf([], { generation: "g2" }));
+  assert.equal(ids(chat), "");
+  await vi.advanceTimersByTimeAsync(10);
+  assert.equal(ids(chat), "");
+});
+
+test.each([
+  ["before the busy answer", 0],
+  ["after the busy answer", 10],
+])("a chat that closes %s leaves no timer", async (_, ms) => {
+  const answer = Promise.withResolvers<Response>();
+  const post = (path: string) =>
+    path === "/api/chat/earlier"
+      ? answer.promise
+      : Promise.resolve(new Response(null, { status: 204 }));
+  const chat = new Chat({ lock() {}, post });
+  chat.watch("work-1");
+  chat.lease("lease-1");
+  chat.receive(JSON.stringify(eventOf(pageOf([item("a")], { before: "p0" }))));
+  const loading = chat.loadEarlier({ near: () => undefined, still: () => Promise.resolve() });
+  await vi.advanceTimersByTimeAsync(0);
+
+  if (ms > 0) {
+    answer.resolve(new Response(null, { status: 429 }));
+    await vi.advanceTimersByTimeAsync(ms);
+  }
+
+  chat.hide();
+  answer.resolve(new Response(null, { status: 429 }));
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(vi.getTimerCount(), 0);
+  await loading;
+});
