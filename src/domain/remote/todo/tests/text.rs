@@ -73,3 +73,26 @@ fn texts_share_one_budget_of_sent_bytes_in_list_order() {
         .sum();
     assert!(sent <= MAX_TEXT_BYTES, "{sent}");
 }
+
+#[test]
+fn structured_answer_keeps_recommendation_and_case() {
+    let text = "Ask: Which day? | Why: Most trips start later. [1: Today] [2: Tomorrow] [pick: 2] -> Architect::Travel";
+    let mut wait = super::row(
+        "workspace-w1.md",
+        "Architect::Travel <!-- workspace-w1.md -->",
+        text,
+        text,
+    );
+    wait.generation = Some(1.into());
+    let list = super::project(&super::empty_inputs(
+        &[wait],
+        &[],
+        &Default::default(),
+        &Default::default(),
+    ));
+    let item = &serde_json::to_value(list).unwrap()["questions"][0];
+    assert_eq!(item["title"], "Which day?");
+    assert_eq!(item["owner"], "Travel");
+    assert_eq!(item["answer"]["pick"], 2);
+    assert_eq!(item["answer"]["why"], "Most trips start later.");
+}
