@@ -17,7 +17,6 @@ pub(crate) enum Mac {
 #[derive(Default)]
 pub(crate) struct Facts {
     pub(crate) mac: Mac,
-    pub(crate) phone: bool,
     pub(crate) name: Name,
     pub(crate) https: bool,
 }
@@ -26,7 +25,6 @@ pub(crate) struct Facts {
 pub(crate) enum Step {
     Install,
     Login,
-    Phone,
     Name,
     Forget,
     Https,
@@ -42,7 +40,6 @@ impl Facts {
             Self {
                 mac: Mac::Login, ..
             } => Step::Login,
-            Self { phone: false, .. } => Step::Phone,
             Self {
                 name: Name::Ask, ..
             } => Step::Name,

@@ -3,10 +3,26 @@
 Use a build with the optional `remote` feature. Releases leave it out.
 
 1. On the Mac, run `orch remote` in a terminal.
-2. Follow the prompts. Allow the VPN on both devices and use the same Tailscale account.
+2. Install Tailscale on the Mac, allow the VPN and sign in.
 3. Choose a Mac name you can make public. HTTPS puts it in a public certificate log. The app stays private.
 4. Approve the route. If the Mac already shares a page, check the address before replacing it.
-5. Choose a name for your device in the Safety list. Scan the address, enter the separate code on your device, save the passkey and sign in.
+5. Follow the steps below to add your first device.
+
+## Add a device
+
+For another device, press **a** in the guide or popup.
+
+1. Name your device for the Safety list and press **Enter**.
+2. On the device, scan the Tailscale download code or open the printed link.
+   Install Tailscale, allow the VPN and sign in with the account shown on the Mac.
+   Switch Tailscale on. If it is already connected, press **Enter** on the Mac.
+3. Scan the new code with your device’s camera or open the printed address.
+   Enter the separate code on your device within five minutes. Save the passkey
+   and sign in. In Safari, tap **Share** and **Add to Home Screen**.
+
+Press **b** at the pairing code to return to Tailscale. Press **Tab** there to
+edit the name, or **Tab** at the name to leave. **Esc** cancels pairing and
+keeps sharing on.
 
 If the Mac waits for Tailscale, open the app. orch checks your PATH and the
 [CLI inside the Mac app](https://tailscale.com/docs/reference/tailscale-cli?tab=macos)
@@ -22,9 +38,7 @@ To remove the popup and shortcut, turn off Remote in **Panels** in
 You can also run `orch remote --open-popup` inside Herdr.
 
 - Press **s** to start sharing in the background. Follow the guide on first use.
-- Press **a**, name your device and scan the address. If the window is too small
-  for the QR code, open the address below the heading. Type the separate code
-  on your device. An unused code changes after five minutes. Press **b** to go back.
+- Press **a** to add a device. An unused pairing code changes after five minutes.
 - Select a device with **↑↓**, then press **x** and **y** to lock it out.
   Last seen uses the live session or the most recent activity in the log preview.
 - Press **r** if Remote needs a restart. **Esc** closes the popup and leaves
@@ -50,7 +64,6 @@ on macOS or Linux. Keep the remote build in place. Setup leaves sharing off.
 ## Share while the window is open
 
 Leave the guide open and press **q** to stop sharing. Press **a** to add a device.
-When adding another device, press **Tab** at the name prompt or **b** at the code to go back.
 If the private route stops, press **r** to reopen it. If another service uses the
 address, free it in Tailscale first or quit to leave that service alone.
 To come back later, run `orch remote` again. If the QR code does not fit or `NO_COLOR` is set, open the printed address. Enlarge the window if prompted.

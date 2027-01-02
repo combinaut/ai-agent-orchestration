@@ -90,6 +90,8 @@ fn service_survives_quitting_the_guide_and_off_restores_the_proxy() {
     window.key(b'a');
     window.wait("Tab back");
     window.key(b'\r');
+    window.wait("Already there? Enter");
+    window.key(b'\r');
     window.wait("b back");
     window.key(b'q');
     assert_eq!(window.end(), Some(0));

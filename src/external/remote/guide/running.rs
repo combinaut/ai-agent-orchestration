@@ -6,6 +6,7 @@ use crate::{
     domain::remote::DeviceName,
     tui::remote::{Problem, Ui, pair},
 };
+use crossterm::event::KeyCode as Key;
 use std::{
     io,
     time::{Duration, Instant},
@@ -18,12 +19,12 @@ fn mark(done: bool) -> char {
     if done { '✔' } else { '○' }
 }
 
-fn pairing(ui: &mut Ui, app: &View, attached: bool, current: &Pair, back: bool) -> io::Result<()> {
+fn pairing(ui: &mut Ui, app: &View, attached: bool, current: &Pair) -> io::Result<()> {
     let (w, h) = ui.qr_size()?;
     let p = app.progress;
     let seconds = app.remaining;
     let body = if p.passkey() {
-        "Passkey saved. Sign in on your device.".into()
+        crate::tui::remote::SAVED.into()
     } else if seconds == 0 {
         Problem::Expired.text()
     } else {
@@ -44,12 +45,11 @@ fn pairing(ui: &mut Ui, app: &View, attached: bool, current: &Pair, back: bool) 
     let hint = hint(app, current, p);
     let body = format!("{body}\n{status}\n{hint}");
     ui.draw(
-        "Pair your device",
+        "3 of 3 · Pair your device",
         &body,
         &format!(
-            "{}{}q {}   Esc quit",
+            "{}b back   q {}   Esc cancel",
             if p.passkey() { "" } else { "n new code   " },
-            if back { "b back   " } else { "" },
             if attached { "close" } else { "switch off" }
         ),
     )
@@ -93,6 +93,7 @@ pub(super) fn run(ui: &mut Ui, app: &Window<'_>, folder: &Folder) -> io::Result<
     let attached = matches!(app, Window::Attached(_));
     let mut current: Option<Pair> = None;
     let mut paired = None;
+    let mut first = true;
     loop {
         let view = app.ask(Request::View)?;
         if current.is_some() && view.progress.signed() {
@@ -101,45 +102,51 @@ pub(super) fn run(ui: &mut Ui, app: &Window<'_>, folder: &Folder) -> io::Result<
         let devices = super::super::devices(folder.path("")).map_err(io::Error::other)?;
         let count = devices.len();
         paired = still_paired(paired, devices.iter().map(|d| &d.name));
-        if count == 0 && current.is_none() {
-            current = issue(ui, app, false)?;
+        if std::mem::take(&mut first) && count == 0 {
+            current = issue(ui, app, &view.login, None)?;
             continue;
         }
         if let Some(active) = &current {
-            pairing(ui, &view, attached, active, count > 0)?;
+            pairing(ui, &view, attached, active)?;
         } else {
             running(ui, &view, attached, folder, count, paired.as_ref())?;
         }
-        let key = ui.wait(Instant::now() + Duration::from_millis(500))?;
-        if key == Some('k') && !attached && current.is_none() {
+        let key = ui.wait_key(Instant::now() + Duration::from_millis(500))?;
+        if key == Some(Key::Char('k')) && !attached && current.is_none() {
             return Ok(true);
         }
-        action(ui, app, count, &mut current, key)?;
+        action(ui, app, &view, count, &mut current, key)?;
     }
 }
 
 fn action(
     ui: &mut Ui,
     app: &Window<'_>,
+    view: &View,
     count: usize,
     current: &mut Option<Pair>,
-    key: Option<char>,
+    key: Option<Key>,
 ) -> io::Result<()> {
     match (key, current.as_ref()) {
-        (Some('a'), None) if count < 8 => *current = issue(ui, app, true)?,
-        (Some('b'), Some(_)) if count > 0 => {
+        (Some(Key::Char('a')), None) if count < 8 => *current = issue(ui, app, &view.login, None)?,
+        (Some(key @ (Key::Char('b') | Key::Esc)), Some(active)) => {
             app.ask(Request::Cancel)?;
-            *current = None;
+            *current = if key == Key::Char('b') {
+                issue(ui, app, &view.login, Some(active.name.clone()))?
+            } else {
+                None
+            };
         }
-        (Some('a'), None) => {
+        (Some(Key::Char('a')), None) => {
             ui.retry("8 devices are paired. Use orch remote lock-out to remove one.")?;
         }
-        (Some('n'), Some(active)) if !app.ask(Request::View)?.progress.passkey() => {
+        (Some(Key::Char('n')), Some(active)) if !app.ask(Request::View)?.progress.passkey() => {
             match make(app, active.name.clone()) {
                 Ok((pair, _)) => *current = Some(pair),
                 Err(e) => ui.retry(&e.to_string())?,
             }
         }
+        (Some(Key::Esc), None) => return Err(io::ErrorKind::Interrupted.into()),
         _ => {}
     }
     Ok(())

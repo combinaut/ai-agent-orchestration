@@ -58,6 +58,7 @@ pub(super) fn live(folder: &Folder, view: &View) -> io::Result<Page> {
             hint => hint.into(),
         }),
         address: view.origin.clone(),
+        login: view.login.clone(),
         phones: phones(folder, Some(view), false)?,
         ..Page::default()
     })

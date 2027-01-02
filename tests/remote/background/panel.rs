@@ -56,9 +56,15 @@ fn pair_and_remove() {
     panel.key(b'a');
     panel.wait("Tab back");
     panel.key(b'\r');
+    let install = panel.wait("Already there? Enter");
+    assert!(install.contains("user@example.org"));
+    assert!(!install.contains("/pair"));
+    panel.key(b'\r');
     panel.wait("https://mac.demo.ts.net/pair");
     camera(panel.screen());
     panel.key(b'b');
+    panel.wait("Already there? Enter");
+    panel.key(27);
     panel.wait("x lock out");
     panel.key(b'x');
     panel.wait("Lock out Phone 1?");

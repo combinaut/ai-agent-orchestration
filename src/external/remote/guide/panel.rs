@@ -36,6 +36,7 @@ pub(crate) fn panel(state: PathBuf) -> io::Result<()> {
         folder,
         window: None,
         current: None,
+        resume: None,
         notice: String::new(),
     };
     match panel.drive(&mut ui) {
@@ -48,6 +49,7 @@ struct Panel {
     folder: Folder,
     window: Option<Window<'static>>,
     current: Option<Pair>,
+    resume: Option<crate::domain::remote::DeviceName>,
     notice: String,
 }
 
@@ -86,6 +88,7 @@ impl Panel {
 
     fn disconnect(&mut self) {
         self.current = None;
+        self.resume = None;
         self.window = None;
     }
 

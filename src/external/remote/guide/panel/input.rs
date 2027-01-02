@@ -10,7 +10,7 @@ enum Action {
     Stop(SwitchOff),
     Remove(LockOut),
     Add(DeviceName),
-    Back,
+    Back(bool),
 }
 
 impl Panel {
@@ -51,7 +51,7 @@ impl Panel {
             Action::Start(_) => "Starting Remote…",
             Action::Stop(_) => "Switching off…",
             Action::Remove(_) => "Locking out the device…",
-            Action::Add(_) | Action::Back => {
+            Action::Add(_) | Action::Back(_) => {
                 return super::work(ui, pending, move || self.execute(action));
             }
         };
@@ -76,18 +76,24 @@ impl Panel {
     ) -> io::Result<Option<Action>> {
         loop {
             *selected = (*selected).min(page.phones.len().saturating_sub(1));
+            if page.mode == Mode::Ready
+                && let Some(name) = self.resume.take()
+            {
+                return Ok(running::name(ui, &page.login, Some(name))?.map(Action::Add));
+            }
             ui.show(page, *selected)?;
             let key = if let Some(key) = pending.take() {
                 key
             } else if Instant::now() >= next {
                 return Ok(None);
-            } else if let Some(key) = ui.key()? {
+            } else if let Some(key) = ui.read_key()? {
                 key
             } else {
                 continue;
             };
             match key {
-                Key::Char('q') => return Err(io::ErrorKind::Interrupted.into()),
+                Key::Esc if self.current.is_some() => return Ok(Some(Action::Back(false))),
+                Key::Esc | Key::Char('q') => return Err(io::ErrorKind::Interrupted.into()),
                 Key::Up => {
                     *selected = selected.saturating_sub(1);
                     continue;
@@ -135,9 +141,9 @@ impl Panel {
                 Ok(Some(Action::Remove(change)))
             }
             Key::Char('a') if page.mode == Mode::Ready => {
-                Ok(running::name(ui, "My device", true)?.map(Action::Add))
+                Ok(running::name(ui, &page.login, None)?.map(Action::Add))
             }
-            Key::Char('b') if self.current.is_some() => Ok(Some(Action::Back)),
+            Key::Char('b') if self.current.is_some() => Ok(Some(Action::Back(true))),
             _ => Ok(None),
         }
     }
@@ -173,9 +179,12 @@ impl Panel {
                     self.current = Some(running::make(window, name)?.0);
                 }
             }
-            Action::Back => {
+            Action::Back(back) => {
                 self.ask(Request::Cancel)?;
-                self.current = None;
+                let pair = self.current.take();
+                if back {
+                    self.resume = pair.map(|pair| pair.name);
+                }
             }
         }
         Ok(())

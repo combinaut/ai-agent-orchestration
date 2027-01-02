@@ -7,8 +7,6 @@ fn setup_resumes_at_the_first_unfinished_step() {
     facts.mac = Mac::Login;
     assert_eq!(facts.next(), Step::Login);
     facts.mac = Mac::Ready;
-    assert_eq!(facts.next(), Step::Phone);
-    facts.phone = true;
     assert_eq!(facts.next(), Step::Name);
     facts.name = Name::Changed;
     assert_eq!(facts.next(), Step::Forget);

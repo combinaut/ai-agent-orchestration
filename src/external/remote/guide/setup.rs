@@ -16,7 +16,8 @@ use std::{
 };
 
 mod waiting;
-use waiting::{login, page, phone};
+pub(super) use waiting::phone;
+use waiting::{login, page};
 const POLL: Duration = Duration::from_secs(2);
 
 fn name(host: &str, saved: &str) -> Name {
@@ -41,7 +42,6 @@ fn check(saved: &str) -> io::Result<(Step, Option<Identity>)> {
         Ok(Status::Ready(id)) => {
             facts = Facts {
                 mac: Mac::Ready,
-                phone: id.phone,
                 name: name(&id.host, saved),
                 https: id.https,
             };
@@ -79,7 +79,6 @@ pub(super) fn setup(
                 forget(ui)?;
                 file.accept(instance, &id.host, Some(&saved))?;
             }
-            (Step::Phone, Some(id)) => phone(ui, &id.login, again)?,
             (Step::Login, _) => login(ui, again)?,
             (Step::Install | Step::Https, _) => page(ui, step, again)?,
             _ => return Err(io::Error::other("Missing Tailscale details").into()),

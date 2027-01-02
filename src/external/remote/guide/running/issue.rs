@@ -1,4 +1,5 @@
 use super::{DeviceName, Instant, Request, Ui, Window, io};
+use crossterm::event::KeyCode as Key;
 pub(in crate::external::remote::guide) struct Pair {
     pub(in crate::external::remote::guide) name: DeviceName,
     pub(in crate::external::remote::guide) code: String,
@@ -8,14 +9,15 @@ pub(in crate::external::remote::guide) struct Pair {
 pub(in crate::external::remote::guide) fn issue(
     ui: &mut Ui,
     app: &Window<'_>,
-    back: bool,
+    login: &str,
+    previous: Option<DeviceName>,
 ) -> io::Result<Option<Pair>> {
-    let mut initial = "My device".to_owned();
+    let mut previous = previous;
     loop {
-        let Some(name) = name(ui, &initial, back)? else {
+        let Some(name) = name(ui, login, previous.take())? else {
             return Ok(None);
         };
-        name.as_str().clone_into(&mut initial);
+        previous = None;
         match make(app, name) {
             Ok((pair, _)) => return Ok(Some(pair)),
             Err(e) => ui.retry(&e.to_string())?,
@@ -43,19 +45,34 @@ pub(in crate::external::remote::guide) fn make(
 
 pub(in crate::external::remote::guide) fn name(
     ui: &mut Ui,
-    initial: &str,
-    back: bool,
+    login: &str,
+    previous: Option<DeviceName>,
 ) -> io::Result<Option<DeviceName>> {
-    let mut initial = initial.to_owned();
+    let mut initial = previous
+        .as_ref()
+        .map_or("My device", DeviceName::as_str)
+        .to_owned();
+    let mut edit = previous.is_none();
     loop {
-        let hint = "This name appears in the Safety list.";
-        let Some(value) = ui.entry("Name of your device", hint, &initial, back)? else {
-            return Ok(None);
+        if edit {
+            let hint = "This name appears in the Safety list.";
+            let Some(value) = ui.entry("1 of 3 · Name of your device", hint, &initial, true)?
+            else {
+                return Ok(None);
+            };
+            initial = value;
+        }
+        let name = match initial.parse::<DeviceName>() {
+            Ok(name) => name,
+            Err(e) => {
+                ui.retry(&e.to_string())?;
+                continue;
+            }
         };
-        initial = value;
-        match initial.parse::<DeviceName>() {
-            Ok(name) => return Ok(Some(name)),
-            Err(e) => ui.retry(&e.to_string())?,
+        match super::super::setup::phone(ui, login)? {
+            Key::Enter => return Ok(Some(name)),
+            Key::Tab => edit = true,
+            _ => return Ok(None),
         }
     }
 }

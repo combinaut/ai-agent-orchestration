@@ -3,25 +3,36 @@ use crate::{
     external::remote::tailscale::control::{browser, sign_in},
     tui::remote::{DNS, MAC, scan},
 };
+use crossterm::event::KeyCode as Key;
 const IOS: &str = "https://tailscale.com/download/ios";
-pub(super) fn phone(ui: &mut Ui, login: &str, again: bool) -> io::Result<()> {
+pub(in crate::external::remote::guide) fn phone(ui: &mut Ui, login: &str) -> io::Result<Key> {
     let (w, h) = ui.qr_size()?;
     let qr = scan(IOS, w, h);
     let action = if qr == IOS {
         "Open this address on your device."
     } else {
-        "Scan this with the camera."
+        "Scan this code with your device’s camera."
     };
-    let hint = if again {
-        Problem::Phone.text()
-    } else {
-        "Waiting for your device…".into()
+    let ready = super::super::panel::check(ui, super::status)?;
+    let hint = match ready {
+        Ok(super::Status::Ready(id)) if id.phone => "",
+        _ => "\nCheck that Tailscale is connected.",
     };
     let body = format!(
-        "✔ Tailscale on this Mac\n✔ Signed in as {login}\n● Tailscale on your device\n{action} Install the app, same account.\n{qr}\n{hint}"
+        "{action}\n{qr}\nInstall the app. Sign in with the same account as this Mac.\n{login}\nSwitch Tailscale on.{hint}"
     );
-    ui.draw("Connect your device to orch", &body, "Esc quit")?;
-    ui.wait(Instant::now() + POLL).map(drop)
+    loop {
+        ui.draw(
+            "2 of 3 · Tailscale on your device",
+            &body,
+            "Already there? Enter   Tab back   Esc cancel",
+        )?;
+        match ui.read_key()? {
+            Some(key @ (Key::Enter | Key::Tab | Key::Esc)) => return Ok(key),
+            Some(Key::Char('q')) => return Err(io::ErrorKind::Interrupted.into()),
+            _ => {}
+        }
+    }
 }
 
 pub(super) fn login(ui: &mut Ui, again: bool) -> io::Result<()> {

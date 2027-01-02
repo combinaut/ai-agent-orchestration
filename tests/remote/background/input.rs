@@ -63,12 +63,13 @@ fn busy_guide_waits_for_a_key() {
     assert_eq!(panel.end(), Some(0));
 }
 
-#[test]
-fn stalled_service_does_not_block_close() {
-    use rustix::fs::{FlockOperation, fcntl_lock};
-    use std::{io::Read, os::unix::net::UnixListener};
+use std::{
+    io::{Read, Write},
+    os::unix::net::{UnixListener, UnixStream},
+};
 
-    let home = setup();
+fn service(home: &Home) -> (Guide, UnixStream, fs::File) {
+    use rustix::fs::{FlockOperation, fcntl_lock};
     let lock = fs::File::create(home.state("instance.lock")).unwrap();
     lock.set_permissions(fs::Permissions::from_mode(0o600))
         .unwrap();
@@ -76,9 +77,9 @@ fn stalled_service_does_not_block_close() {
     fs::write(home.state("background.json"), "{}").unwrap();
     let socket = UnixListener::bind(home.state("ui")).unwrap();
     socket.set_nonblocking(true).unwrap();
-    let mut panel = Guide::launch(home.orch(&["--popup"]));
+    let panel = Guide::launch(home.orch(&["--popup"]));
     let until = Instant::now() + Duration::from_secs(3);
-    let mut peer = loop {
+    let peer = loop {
         if let Ok((peer, _)) = socket.accept() {
             break peer;
         }
@@ -87,6 +88,13 @@ fn stalled_service_does_not_block_close() {
     };
     peer.set_nonblocking(false).unwrap();
     peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    (panel, peer, lock)
+}
+
+#[test]
+fn stalled_service_does_not_block_close() {
+    let home = setup();
+    let (mut panel, mut peer, _lock) = service(&home);
     peer.read_exact(&mut [0; 2]).unwrap();
     let start = Instant::now();
     panel.key(b'q');
@@ -115,4 +123,56 @@ fn local_read_error_keeps_the_panel_open() {
     panel.wait("Cannot read Remote");
     panel.key(b'q');
     assert_eq!(panel.end(), Some(0));
+}
+
+fn request(peer: &mut UnixStream) -> serde_json::Value {
+    let mut header = [0; 2];
+    peer.read_exact(&mut header).unwrap();
+    let mut body = vec![0; u16::from_be_bytes(header) as usize];
+    peer.read_exact(&mut body).unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+fn reply(peer: &mut UnixStream, stage: &str, code: Option<&str>) {
+    let view = serde_json::json!({"Ok": {
+        "origin": "https://mac.demo.ts.net", "login": "user@example.org",
+        "progress": {"page": false, "wrong": false, "stage": stage},
+        "remaining": 300, "percent": 0, "expired": false, "activity": [], "code": code
+    }});
+    let body = serde_json::to_vec(&view).unwrap();
+    peer.write_all(&(body.len() as u16).to_be_bytes()).unwrap();
+    peer.write_all(&body).unwrap();
+}
+
+#[test]
+fn pairing_starts_only_after_the_device_setup_step() {
+    let home = setup();
+    fs::write(home.state("health"), "Ready").unwrap();
+    fs::set_permissions(home.state("health"), fs::Permissions::from_mode(0o600)).unwrap();
+    let (mut panel, mut peer, _lock) = service(&home);
+    assert_eq!(request(&mut peer), "View");
+    reply(&mut peer, "Waiting", None);
+    panel.wait("a add a device");
+    panel.key(b'a');
+    panel.wait("Name of your device");
+    panel.key(b'\r');
+    panel.wait("Already there? Enter");
+    peer.set_nonblocking(true).unwrap();
+    assert_eq!(
+        peer.read(&mut [0; 1]).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    peer.set_nonblocking(false).unwrap();
+    panel.key(b'\r');
+    assert_eq!(request(&mut peer)["Issue"], "My device");
+    reply(&mut peer, "Waiting", Some("sample"));
+    assert_eq!(request(&mut peer), "View");
+    reply(&mut peer, "Registered", None);
+    panel.wait("Add to Home Screen");
+    panel.key(27);
+    assert_eq!(request(&mut peer), "Cancel");
+    reply(&mut peer, "Registered", None);
+    panel.key(b'q');
+    assert_eq!(panel.end(), Some(0));
+    assert!(home.state("background.json").exists());
 }

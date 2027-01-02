@@ -31,6 +31,7 @@ pub(crate) enum Mode {
 pub(crate) struct Page {
     pub(crate) mode: Mode,
     pub(crate) address: String,
+    pub(crate) login: String,
     pub(crate) note: String,
     pub(crate) phones: Vec<Phone>,
     pub(crate) pairing: Option<(String, u64)>,
@@ -44,7 +45,7 @@ impl Page {
             ..Self::default()
         };
         if saved {
-            page.note = "Passkey saved. Sign in on your device.".into();
+            page.note = super::SAVED.into();
         } else if seconds == 0 {
             page.note = "Finish on your device, or go back to try again.".into();
         } else {
@@ -79,7 +80,7 @@ impl Page {
             Mode::Ready | Mode::Foreground => "Remote is on",
             Mode::Unavailable => "Remote needs attention",
             Mode::Off => "Remote is off",
-            Mode::Adding => "Add a device",
+            Mode::Adding => "3 of 3 · Pair your device",
         };
         let mut body = format!("{}\n{}\n", self.address, self.note);
         for (i, phone) in self.phones.iter().enumerate() {
@@ -99,7 +100,12 @@ fn frame(f: &mut Frame<'_>, title: &str, keys: &str) -> Rect {
     f.render_widget(Line::from(window::tab(title, true, true)), row(0));
     window::divider(f, row(1));
     let last = area.height.saturating_sub(1);
-    window::buttons(f, row(last), None, "esc close", true);
+    let close = if keys == "b back" {
+        "esc cancel"
+    } else {
+        "esc close"
+    };
+    window::buttons(f, row(last), None, close, true);
     f.render_widget(
         Line::styled(keys, theme::HINT),
         window::text_area(row(last.saturating_sub(1))),
@@ -126,11 +132,11 @@ fn message(f: &mut Frame<'_>, title: &str, body: &str, keys: &str) -> bool {
 }
 
 fn pairing(f: &mut Frame<'_>, url: &str, code: &str, seconds: u64) -> bool {
-    let title = "Add a device";
+    let title = "3 of 3 · Pair your device";
     let area = frame(f, title, "b back");
     let timer = format!("{}:{:02} left", seconds / 60, seconds % 60);
     let prompt = format!("Enter on your device\n{code}\n{timer}");
-    let fallback = format!("Open this address\n{url}\n{prompt}");
+    let fallback = format!("Open this address on your device\n{url}\n{prompt}");
     let Some(qr) = symbol(url) else {
         return message(f, title, &fallback, "b back");
     };
@@ -143,6 +149,10 @@ fn pairing(f: &mut Frame<'_>, url: &str, code: &str, seconds: u64) -> bool {
         f.render_widget(row(line), Rect::new(area.x, y, width, 1));
     }
     f.render_widget(url, Rect::new(area.x, area.y + height, area.width, 1));
+    f.render_widget(
+        "Scan with your device",
+        Rect::new(area.x + width + 3, area.y + height / 2 - 3, 21, 1),
+    );
     f.render_widget(
         Paragraph::new(prompt),
         Rect::new(area.x + width + 3, area.y + height / 2 - 1, 20, 3),

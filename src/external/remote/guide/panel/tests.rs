@@ -15,6 +15,7 @@ fn refused_renewal_returns_to_phone_list() {
     let mut panel = Panel {
         folder,
         window: Some(window),
+        resume: None,
         current: Some(Pair {
             name: "Phone".parse().unwrap(),
             code: String::new(),

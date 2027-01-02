@@ -80,7 +80,7 @@ impl Ui {
         }
     }
 
-    pub(super) fn read_key(&mut self) -> io::Result<Option<Key>> {
+    pub(crate) fn read_key(&mut self) -> io::Result<Option<Key>> {
         if self.stop.load(Ordering::Relaxed) || !window::connected() {
             return Err(quit());
         }
@@ -115,10 +115,18 @@ impl Ui {
     }
 
     pub(crate) fn wait(&mut self, until: Instant) -> io::Result<Option<char>> {
+        match self.wait_key(until)? {
+            Some(Key::Esc) => Err(quit()),
+            Some(Key::Char(c)) => Ok(Some(c)),
+            _ => Ok(None),
+        }
+    }
+
+    pub(crate) fn wait_key(&mut self, until: Instant) -> io::Result<Option<Key>> {
         while Instant::now() < until {
-            match self.key()? {
+            match self.read_key()? {
                 Some(Key::Char('q')) => return Err(quit()),
-                Some(Key::Char(c)) => return Ok(Some(c)),
+                Some(key @ (Key::Esc | Key::Char(_))) => return Ok(Some(key)),
                 _ => {}
             }
         }
@@ -164,52 +172,5 @@ impl Ui {
             Err(quit())
         }
     }
-
-    pub(crate) fn input(&mut self, title: &str, initial: &str) -> io::Result<String> {
-        self.entry(title, "", initial, false)?.ok_or_else(quit)
-    }
-
-    pub(crate) fn entry(
-        &mut self,
-        title: &str,
-        hint: &str,
-        initial: &str,
-        back: bool,
-    ) -> io::Result<Option<String>> {
-        let keys = if back {
-            "Type to replace   Enter accept   Tab back   Esc quit"
-        } else {
-            "Type to replace   Enter accept   Esc quit"
-        };
-        let mut value = initial.to_owned();
-        let mut fresh = true;
-        loop {
-            let mut body = format!("› {value}▏");
-            if !hint.is_empty() {
-                body.push('\n');
-                body.push_str(hint);
-            }
-            self.draw(title, &body, keys)?;
-            match self.key()? {
-                Some(Key::Tab) if back => return Ok(None),
-                Some(Key::Enter) => return Ok(Some(value)),
-                Some(Key::Backspace) => {
-                    value.pop();
-                }
-                Some(Key::Char(c)) if !c.is_control() && value.len() < 128 => {
-                    value = append(value, fresh, c);
-                }
-                _ => continue,
-            }
-            fresh = false;
-        }
-    }
 }
-
-fn append(mut value: String, fresh: bool, c: char) -> String {
-    if fresh {
-        value.clear();
-    }
-    value.push(c);
-    value
-}
+mod entry;
