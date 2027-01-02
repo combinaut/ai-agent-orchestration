@@ -1,3 +1,4 @@
+import type { Item } from "#app/chat/upload.ts";
 import type { ChatSent } from "#app/types/ChatSent.ts";
 import { ref } from "vue";
 
@@ -5,12 +6,13 @@ export const KEY = "orch-messages";
 export const LIMITS = { drafts: 16, messages: 16, bytes: 4_096 };
 
 export interface Draft {
-  /** New with each change of the words. It becomes the id of the message. */
+  files?: Item[];
   id: string;
   text: string;
 }
 
 export interface Message {
+  files?: Item[];
   id: string;
   /** The seat of the agent, which a successor takes over. */
   seat: string;
@@ -46,8 +48,23 @@ export interface Kept {
   messages: Message[];
 }
 
+function validFiles(files: unknown) {
+  return (
+    files === undefined ||
+    (Array.isArray(files) &&
+      files.length <= 4 &&
+      files.every(
+        (file) =>
+          typeof file?.name === "string" &&
+          typeof file.id === "string" &&
+          typeof file.size === "number" &&
+          typeof file.ready === "boolean",
+      ))
+  );
+}
+
 const isDraft = (draft: Partial<Draft> | null) =>
-  typeof draft?.id === "string" && typeof draft.text === "string";
+  typeof draft?.id === "string" && typeof draft.text === "string" && validFiles(draft.files);
 
 const TYPES = {
   id: "string",
@@ -61,7 +78,8 @@ const STATES = new Set(["sending", "sent", "read", "not_sent", "unknown"]);
 
 const isMessage = (message: Record<string, unknown> | null) =>
   Object.entries(TYPES).every(([key, type]) => typeof message?.[key] === type) &&
-  STATES.has(String(message?.["state"]));
+  STATES.has(String(message?.["state"])) &&
+  validFiles(message?.["files"]);
 
 /** A closed storage holds nothing. */
 function storedText(): string | null {

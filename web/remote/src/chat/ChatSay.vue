@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import ChatAdd from "#app/chat/ChatAdd.vue";
+import ChatStrip from "#app/chat/ChatStrip.vue";
+import type { Item } from "#app/chat/upload.ts";
 import ChatField from "#app/chat/ChatField.vue";
 import type { Outbox } from "#app/chat/outbox.ts";
 import { useKeyboard } from "#app/chat/useKeyboard.ts";
 import KitIcon from "#app/kit/KitIcon.vue";
-import { computed, useId } from "vue";
+import { computed, useId, useTemplateRef } from "vue";
 
 /** The message box of one agent. */
 const { outbox, seat, name, after, gone } = defineProps<{
@@ -17,6 +20,47 @@ const { outbox, seat, name, after, gone } = defineProps<{
 }>();
 const emit = defineEmits<{ sent: [] }>();
 
+const { uploads } = outbox;
+const items = computed(() => outbox.kept.value.drafts[seat]?.files ?? []);
+const canSend = computed(
+  () =>
+    !gone &&
+    (text.value.trim() !== "" || items.value.length > 0) &&
+    items.value.every((item) => item.ready),
+);
+const again = useTemplateRef("again");
+let replacing: Item | undefined;
+function pick(files: FileList, replace?: Item) {
+  const issue = uploads.pick(seat, files, replace);
+  if (issue) {
+    outbox.notices.value[seat] = issue;
+  } else {
+    delete outbox.notices.value[seat];
+  }
+}
+function retry(item: Item) {
+  if (!item.pick) {
+    uploads.retry(item);
+    return;
+  }
+  replacing = item;
+  again.value?.click();
+}
+function picked() {
+  const input = again.value;
+  if (input?.files?.length) {
+    pick(input.files, replacing);
+  }
+  if (input) {
+    input.value = "";
+  }
+}
+function drop(event: DragEvent) {
+  if (event.dataTransfer?.files.length) {
+    event.preventDefault();
+    pick(event.dataTransfer.files);
+  }
+}
 const noticeId = useId();
 const text = computed({
   get: () => outbox.draftOf(seat),
@@ -30,17 +74,27 @@ const notice = computed(
 const { fit } = useKeyboard();
 
 async function send() {
-  if (!gone && (await outbox.send(seat, after))) {
+  if (canSend.value && (await outbox.send(seat, after))) {
     emit("sent");
   }
 }
 </script>
 
 <template>
-  <form class="chat-say" @submit.prevent="send">
+  <form class="chat-say" @submit.prevent="send" @dragover.prevent @drop="drop">
     <p :id="noticeId" class="chat-say-notice" role="status">{{ notice }}</p>
+    <input ref="again" type="file" hidden @change="picked" />
+    <chat-strip
+      v-if="items.length"
+      :items="items"
+      :uploads="uploads"
+      @remove="uploads.remove($event)"
+      @retry="retry"
+    />
     <div class="chat-say-box kit-glass">
+      <chat-add v-if="uploads.available.value && !gone" @pick="pick" />
       <chat-field
+        @pick="pick"
         v-model="text"
         :label="`Message to ${name}`"
         :described-by="noticeId"
@@ -51,7 +105,7 @@ async function send() {
         type="submit"
         class="chat-say-send"
         aria-label="Send"
-        :disabled="gone || text.trim() === ''"
+        :disabled="!canSend"
         @pointerdown.prevent
       >
         <kit-icon name="up" />

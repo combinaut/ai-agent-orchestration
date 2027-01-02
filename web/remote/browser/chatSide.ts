@@ -50,7 +50,16 @@ export class ChatSide {
     return this.chosen?.agent ? this.chosen : undefined;
   }
 
+  private tooSoon(agent?: string) {
+    return agent && performance.now() - this.chosenAt < 1000;
+  }
+
   async answer(response: ServerResponse) {
+    if (response.req.url === "/api/chat/upload") {
+      response.writeHead(204).end();
+      return;
+    }
+
     if (/\/sen[dt]$/.test(response.req.url ?? "")) {
       await this.inbox.answer(response, this.address);
       return;
@@ -63,7 +72,7 @@ export class ChatSide {
       return;
     }
 
-    if (body.agent && performance.now() - this.chosenAt < 1_000) {
+    if (this.tooSoon(body.agent)) {
       response.writeHead(429).end();
       return;
     }

@@ -15,6 +15,7 @@ import { watch } from "vue";
 
 const look = lookOf(navigator.userAgent);
 const live: Live = new Live({
+  authorize: (xhr) => session.authorize(xhr),
   check: () => session.check(),
   lock: () => session.lock(),
   post: (path, body) => session.post(path, body),

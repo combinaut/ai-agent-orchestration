@@ -18,6 +18,7 @@ const SCREENS = ["todo", "agents", "prs", "machine"] as const;
 type Screen = (typeof SCREENS)[number];
 
 interface Hooks {
+  authorize?: (xhr: XMLHttpRequest) => void;
   check: () => Promise<unknown>;
   lock: () => void;
   post: (path: string, body: unknown) => Promise<Response>;

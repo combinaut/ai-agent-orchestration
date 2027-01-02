@@ -19,6 +19,7 @@ const BUSY = "The Mac is busy.";
 const UNAVAILABLE = "The Mac cannot show this conversation.";
 
 interface Hooks {
+  authorize?: (xhr: XMLHttpRequest) => void;
   post: (path: string, body: unknown) => Promise<Response>;
   lock: () => void;
 }
@@ -111,6 +112,8 @@ export class Chat {
   constructor(hooks: Hooks) {
     this.hooks = hooks;
     this.outbox = new Outbox({
+      authorize: hooks.authorize,
+      lock: hooks.lock,
       post: (path, body) => this.post(path, body),
       address: (seat) => this.addressOf(seat),
     });

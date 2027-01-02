@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ChatStrip from "#app/chat/ChatStrip.vue";
 import type { Message } from "#app/chat/draft.ts";
 import { computed } from "vue";
 
@@ -42,6 +43,7 @@ const canRepeat = computed(
   <div class="chat-sent">
     <p class="chat-mine chat-text">
       <span class="sr-only">You:</span>
+      <chat-strip v-if="message.files?.length" :items="message.files" />
       <span>{{ message.text }}</span>
     </p>
     <div

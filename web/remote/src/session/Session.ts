@@ -179,6 +179,10 @@ export class Session {
     this.reportTimer = undefined;
   }
 
+  authorize(xhr: XMLHttpRequest) {
+    xhr.setRequestHeader("X-CSRF", this.csrf);
+  }
+
   private send(path: string, body: unknown) {
     return limited(path, {
       limit: POST_LIMIT_MS,
