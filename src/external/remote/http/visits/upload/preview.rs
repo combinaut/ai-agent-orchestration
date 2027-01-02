@@ -10,29 +10,28 @@ use subprocess::{Exec, Redirection};
 
 static CONVERTER: Mutex<()> = Mutex::new(());
 
-pub(super) fn make(file: &Transfer, live: impl Fn() -> bool) -> bool {
-    let Ok(_permit) = CONVERTER.try_lock() else {
-        return false;
-    };
+pub(super) fn make(file: &Transfer, live: impl Fn() -> bool) -> Option<Vec<u8>> {
+    let _permit = CONVERTER.try_lock().ok()?;
+    let start = Instant::now();
     let jpeg = file.jpeg();
-    if convert(file, live).is_ok_and(|ok| ok)
+    if convert(file, start, &live).is_ok_and(|ok| ok)
         && jpeg.metadata().is_ok_and(|m| valid_size(m.len()))
         && fs::set_permissions(&jpeg, fs::Permissions::from_mode(0o600)).is_ok()
+        && let Ok(bytes) = thumbnail(file, start, &live)
     {
-        return true;
+        return Some(bytes);
     }
     let _ = fs::remove_file(jpeg);
-    false
+    None
 }
 
-fn convert(file: &Transfer, live: impl Fn() -> bool) -> io::Result<bool> {
-    let start = Instant::now();
+fn convert(file: &Transfer, start: Instant, live: &impl Fn() -> bool) -> io::Result<bool> {
     let mut info = tempfile::tempfile()?;
     let probe = Exec::cmd("/usr/bin/sips")
-        .args(["-g", "pixelWidth", "-g", "pixelHeight"])
+        .args(["-g", "format", "-g", "pixelWidth", "-g", "pixelHeight"])
         .arg(&file.path)
         .stdout(info.try_clone()?);
-    if !run(probe, start, &live)? {
+    if !run(probe, start, live)? {
         return Ok(false);
     }
     info.rewind()?;
@@ -42,7 +41,7 @@ fn convert(file: &Transfer, live: impl Fn() -> bool) -> io::Result<bool> {
         return Ok(false);
     };
     let mut job = Exec::cmd("/usr/bin/sips").args(["-s", "format", "jpeg"]);
-    if edge > 1600 {
+    if edge > 1600.0 {
         job = job.args(["-Z", "1600"]);
     }
     run(
@@ -51,23 +50,34 @@ fn convert(file: &Transfer, live: impl Fn() -> bool) -> io::Result<bool> {
             .arg(file.jpeg())
             .stdout(Redirection::Null),
         start,
-        &live,
+        live,
     )
 }
 
-fn edge(output: &str) -> Option<u64> {
+fn edge(output: &str) -> Option<f64> {
+    let format = output
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("format:"))?
+        .trim();
+    if !crate::domain::remote::message::previewable(format) {
+        return None;
+    }
     let value = |field: &str| {
-        output
+        let number = output
             .lines()
             .find_map(|line| line.trim().strip_prefix(field))?
             .trim()
-            .parse::<u64>()
-            .ok()
+            .parse::<f64>()
+            .ok()?;
+        if !(0.0..=16_000_000.0).contains(&number) {
+            return None;
+        }
+        Some(number.ceil())
     };
     let width = value("pixelWidth:")?;
     let height = value("pixelHeight:")?;
-    (1..=16_000_000)
-        .contains(&width.checked_mul(height)?)
+    (1.0..=16_000_000.0)
+        .contains(&(width * height))
         .then_some(width.max(height))
 }
 
@@ -91,61 +101,6 @@ fn run(job: Exec, start: Instant, live: &impl Fn() -> bool) -> io::Result<bool> 
     Ok(false)
 }
 
-#[cfg(test)]
-fn fixture() -> (tempfile::TempDir, Transfer) {
-    use crate::domain::remote::DeviceId;
-    use crate::external::remote::{
-        folder::Folder,
-        log::{Log, MAX_PAGES, uploads::*},
-    };
-    use std::sync::Arc;
-    let home = tempfile::tempdir().unwrap();
-    let log = Arc::new(Log::new(
-        Folder::open(home.path().join("remote")).unwrap(),
-        MAX_PAGES,
-    ));
-    let key = Key {
-        device: DeviceId::from_random([1; 16]),
-        draft: "draft".into(),
-        item: "file".into(),
-    };
-    let start = log
-        .start(key, Operation::Upload("a.HEIC".into(), 1000))
-        .unwrap();
-    let Start::Write(file) = start else { panic!() };
-    (home, file)
-}
-#[test]
-fn upload_heic_has_a_private_jpeg_and_skips_a_busy_converter() {
-    let (_home, file) = fixture();
-    assert!(file.preview);
-    let output = std::process::Command::new("/usr/bin/sips")
-        .args([
-            "-s",
-            "format",
-            "heic",
-            "web/remote/public/h180.png",
-            "--out",
-        ])
-        .arg(&file.path)
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let busy = CONVERTER.lock().unwrap();
-    assert!(!make(&file, || true));
-    drop(busy);
-    assert!(make(&file, || true));
-    let jpeg = file.jpeg();
-    let info = std::process::Command::new("/usr/bin/sips")
-        .args(["-g", "pixelWidth"])
-        .arg(&jpeg)
-        .output()
-        .unwrap();
-    assert!(String::from_utf8_lossy(&info.stdout).contains("pixelWidth: 180"));
-    assert_eq!(jpeg.metadata().unwrap().permissions().mode() & 0o777, 0o600);
-    assert!(fs::read(jpeg).unwrap().starts_with(&[0xff, 0xd8]));
-}
-
 fn in_time(elapsed: Duration) -> bool {
     elapsed < Duration::from_secs(15)
 }
@@ -153,31 +108,30 @@ fn valid_size(bytes: u64) -> bool {
     (1..=2 * MIB).contains(&bytes)
 }
 
-#[test]
-fn upload_preview_deadline_and_size() {
-    for (seconds, ok) in [(14, true), (15, false), (30, false)] {
-        assert_eq!(in_time(Duration::from_secs(seconds)), ok);
+fn thumbnail(file: &Transfer, start: Instant, live: &impl Fn() -> bool) -> io::Result<Vec<u8>> {
+    use crate::external::remote::log::cards::SMALL;
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("small.jpg");
+    let job = Exec::cmd("/usr/bin/sips")
+        .args([
+            "-Z",
+            "256",
+            "-s",
+            "format",
+            "jpeg",
+            "-s",
+            "formatOptions",
+            "65",
+        ])
+        .arg(file.jpeg())
+        .arg("--out")
+        .arg(&path)
+        .stdout(Redirection::Null);
+    if !run(job, start, live)? || fs::metadata(&path)?.len() > SMALL {
+        return Err(io::Error::other("thumbnail unavailable"));
     }
-    for (size, ok) in [
-        (0, false),
-        (1, true),
-        (2 * MIB, true),
-        (2 * MIB + 1, false),
-        (4 * MIB, false),
-    ] {
-        assert_eq!(valid_size(size), ok);
-    }
+    fs::read(path)
 }
 
-#[test]
-fn upload_skips_large_pixel_counts() {
-    let (_home, file) = fixture();
-    let result = std::process::Command::new("/usr/bin/sips")
-        .args(["-Z", "4100", "web/remote/public/h180.png", "--out"])
-        .arg(&file.path)
-        .output()
-        .unwrap();
-    assert!(result.status.success());
-    assert!(!convert(&file, || true).unwrap());
-    assert!(file.path.exists() && !file.jpeg().exists());
-}
+#[cfg(test)]
+mod tests;

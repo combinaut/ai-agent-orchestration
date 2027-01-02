@@ -1,5 +1,6 @@
 mod disconnect;
 mod files;
+mod previews;
 use files::{FILE, upload};
 mod pressure;
 use super::browser::ORIGIN;

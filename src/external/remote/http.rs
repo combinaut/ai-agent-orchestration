@@ -21,7 +21,7 @@ use std::sync::Arc;
 use tokio::sync::OwnedSemaphorePermit;
 use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::SameSite};
 
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; manifest-src 'self'; img-src 'self'";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; manifest-src 'self'; img-src 'self' blob:";
 
 /// The app reads its tab, or the pairing view, from the address.
 const PAGES: [&str; 7] = [
@@ -51,6 +51,8 @@ pub(super) fn router(app: App) -> Router {
         .route("/api/safety", get(visits::api::safety))
         .route("/api/chat", post(visits::chat::select))
         .route("/api/chat/upload", post(visits::upload::handle))
+        .route("/api/chat/files", post(visits::previews::files))
+        .route("/api/chat/preview", post(visits::previews::image))
         .route("/api/chat/send", post(visits::message::send))
         .route("/api/chat/sent", post(visits::message::sent))
         .route("/api/chat/earlier", post(visits::chat::earlier))

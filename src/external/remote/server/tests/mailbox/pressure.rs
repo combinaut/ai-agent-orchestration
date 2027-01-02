@@ -2,7 +2,7 @@ mod admission;
 use super::*;
 use std::time::Instant;
 
-fn additional(addr: SocketAddr, own: &Own, n: u8) -> Browser {
+pub(super) fn additional(addr: SocketAddr, own: &Own, n: u8) -> Browser {
     let name = format!("Phone {n}").parse().unwrap();
     let code = own.app.auth.issue(name, clock::now()).unwrap();
     let mut browser = Browser::open(addr);

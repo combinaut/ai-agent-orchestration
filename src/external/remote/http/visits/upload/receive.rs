@@ -109,11 +109,10 @@ impl Writer {
         drop(out);
         file.close()?;
         #[cfg(target_os = "macos")]
-        let preview =
-            file.preview && super::preview::make(&file, || self.authorized(&file).is_ok());
-        #[cfg(not(target_os = "macos"))]
-        let preview = false;
-        file.preview = preview;
+        if file.preview {
+            file.thumb = super::preview::make(&file, || self.authorized(&file).is_ok());
+        }
+        file.preview = file.thumb.is_some();
         self.authorized(&file)?;
         Ok(file)
     }

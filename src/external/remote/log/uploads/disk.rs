@@ -13,6 +13,7 @@ pub(in crate::external::remote) struct Transfer {
     pub size: u64,
     pub path: PathBuf,
     pub preview: bool,
+    pub thumb: Option<Vec<u8>>,
     cancel: tokio::sync::watch::Receiver<bool>,
     saved: bool,
 }
@@ -32,7 +33,7 @@ pub(super) fn begin(
         slots,
         &key,
         size,
-        cfg!(target_os = "macos") && ext == "heic",
+        cfg!(target_os = "macos") && crate::domain::remote::message::previewable(&ext),
         available(&folder)?,
     )?;
     let random = crate::external::remote::random().map_err(|_| BUSY)?;
@@ -55,6 +56,7 @@ pub(super) fn begin(
         preview,
         cancel,
         saved: false,
+        thumb: None,
     })
 }
 
@@ -105,7 +107,7 @@ impl Transfer {
         self.path.with_extension("part")
     }
     pub(in crate::external::remote) fn jpeg(&self) -> PathBuf {
-        self.path.with_extension("heic.jpg")
+        super::jpeg(&self.path)
     }
     pub(in crate::external::remote) fn create(&self) -> std::result::Result<File, Code> {
         OpenOptions::new()
@@ -166,6 +168,9 @@ impl Transfer {
                         clock::seconds()
                     ],
                 )?;
+                if let Some(bytes) = self.thumb.as_deref() {
+                    super::super::cards::save(db, &self.key, bytes)?;
+                }
                 Ok(Ok(()))
             })
             .map_err(|_| BUSY)??;

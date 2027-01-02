@@ -1,3 +1,4 @@
+mod cards;
 mod limits;
 mod upload_session;
 use super::*;
@@ -29,7 +30,8 @@ fn begin(log: &Arc<Log>, key: Key) -> Transfer {
 }
 
 fn ready(log: &Arc<Log>, key: Key) -> PathBuf {
-    let file = begin(log, key);
+    let mut file = begin(log, key);
+    file.preview = false;
     file.create().unwrap().write_all(b"abc").unwrap();
     file.close().unwrap();
     let path = file.path.clone();

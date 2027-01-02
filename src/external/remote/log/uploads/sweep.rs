@@ -80,7 +80,7 @@ impl Log {
         {
             keep.insert(slot.path.clone());
             keep.insert(slot.path.with_extension("part"));
-            keep.insert(slot.path.with_extension("heic.jpg"));
+            keep.insert(super::jpeg(&slot.path));
         }
         let mut query = db.prepare("SELECT path,preview FROM uploads")?;
         let mut rows = query.query([])?;
@@ -136,7 +136,10 @@ fn generated(path: &Path) -> bool {
         .and_then(|v| v.split_once('.'))
         .is_some_and(|(id, ext)| {
             valid_id(id)
-                && (matches!(ext, "part" | "heic.jpg")
+                && (ext == "part"
+                    || ext.strip_suffix(".jpg").is_some_and(|s| {
+                        crate::domain::remote::message::extension(&format!("x.{s}")) == Some(s)
+                    })
                     || crate::domain::remote::message::suffix(&format!("x.{ext}")) == ext)
         })
 }

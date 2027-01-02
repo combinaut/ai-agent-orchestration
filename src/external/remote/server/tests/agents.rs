@@ -81,7 +81,7 @@ fn run_multi(
     test: impl FnOnce(SocketAddr, &Own) + Send + 'static,
 ) {
     let runtime = tokio::runtime::Builder::new_current_thread()
-        .max_blocking_threads(2)
+        .max_blocking_threads(4)
         .enable_all()
         .build()
         .unwrap();

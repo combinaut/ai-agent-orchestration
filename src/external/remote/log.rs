@@ -1,3 +1,4 @@
+pub(super) mod cards;
 mod mailbox;
 mod stop;
 pub(super) use mailbox::Refusal;
@@ -10,7 +11,7 @@ use std::{path::PathBuf, sync::Mutex, time::Duration};
 use time::OffsetDateTime;
 
 const FILE: &str = "log.db";
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 const PAGE_BYTES: u32 = 4096;
 const WRITER_WAIT: Duration = Duration::from_secs(1);
 /// 32 MiB with room for the journal.
@@ -71,8 +72,11 @@ fn prepare(transaction: &Transaction<'_>) -> rusqlite::Result<()> {
     if version <= 1 {
         mailbox::migrate(transaction)?;
     }
+    if version <= 2 {
+        uploads::migrate(transaction)?;
+    }
     match version {
-        0..=2 => uploads::migrate(transaction),
+        0..=3 => cards::migrate(transaction),
         VERSION => Ok(()),
         _ => Err(rusqlite::Error::InvalidQuery),
     }

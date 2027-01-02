@@ -101,7 +101,7 @@ impl Options {
         }
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
-            .max_blocking_threads(2)
+            .max_blocking_threads(4)
             .build()?;
         if !self.local {
             if !io::stdout().is_terminal() {

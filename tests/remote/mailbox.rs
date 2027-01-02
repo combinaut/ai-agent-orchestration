@@ -26,7 +26,7 @@ fn take_migrates_events_and_delivers_only_once() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        3
+        4
     );
     db.execute("INSERT INTO messages(id,device,role,text,state,wakes,made,changed) VALUES(?1,?1,7,'green','waiting',0,unixepoch(),unixepoch())",[ID]).unwrap();
     let pair = std::thread::scope(|s| {

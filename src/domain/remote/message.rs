@@ -107,6 +107,13 @@ pub(crate) fn extension(name: &str) -> Option<&str> {
     ((1..128).contains(&ext.len()) && ext.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(ext)
 }
 
+pub(crate) fn previewable(ext: &str) -> bool {
+    matches!(
+        ext,
+        "heic" | "heif" | "png" | "jpg" | "jpeg" | "webp" | "gif" | "pdf"
+    )
+}
+
 pub(crate) fn suffix(name: &str) -> String {
     extension(name).unwrap_or("bin").to_ascii_lowercase()
 }

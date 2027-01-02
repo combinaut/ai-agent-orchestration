@@ -18,6 +18,12 @@ use std::{
 
 pub(in crate::external::remote) use disk::Transfer;
 
+pub(super) fn jpeg(path: &std::path::Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".jpg");
+    name.into()
+}
+
 pub(super) fn migrate(db: &Transaction<'_>) -> Result<()> {
     db.execute_batch(
         "CREATE TABLE uploads(
@@ -164,6 +170,7 @@ fn existing(
 }
 
 pub(super) fn discard_drafts(db: &Transaction<'_>, device: Option<&str>) -> Result<()> {
+    db.execute("DELETE FROM cards WHERE ?1 IS NULL OR device=?1", [device])?;
     db.execute(
         "UPDATE uploads SET expires=0 WHERE position IS NULL AND device=?1",
         [device],
