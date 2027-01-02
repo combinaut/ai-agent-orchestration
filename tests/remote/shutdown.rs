@@ -3,6 +3,33 @@ use std::{net::TcpStream, time::Instant};
 use tower_sessions::session::Id;
 
 #[test]
+fn back_from_name_and_code_keeps_remote_on() {
+    let home = setup();
+    let mut g = Guide::open(&home);
+    g.key(b'a');
+    g.wait("Tab back");
+    g.key(b'I');
+    g.key(b'\r');
+    g.wait("Already there? Enter");
+    g.key(b'\t');
+    assert!(g.wait("Name of your device").contains("› I"));
+    g.key(b'\r');
+    g.wait("Already there? Enter");
+    g.key(b'\r');
+    g.wait("new code");
+    g.key(b'b');
+    g.wait("Already there? Enter");
+    g.key(27);
+    g.wait("Keep this window open");
+    g.key(b'a');
+    g.wait("Tab back");
+    g.key(b'\t');
+    g.wait("Keep this window open");
+    g.key(b'q');
+    assert_eq!(g.end(), Some(0));
+}
+
+#[test]
 fn guide_asks_before_replacement_and_restores_on_quit() {
     let home = setup();
     fs::remove_file(home.state("devices.json")).unwrap();

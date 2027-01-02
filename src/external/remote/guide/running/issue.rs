@@ -50,14 +50,10 @@ pub(in crate::external::remote::guide) fn name(
     let mut initial = previous.map_or("My device", DeviceName::as_str).to_owned();
     let mut edit = previous.is_none();
     loop {
-        if edit {
-            let hint = "Choose a name you’ll recognize in the Safety list.";
-            let Some(value) = ui.entry("1 of 3 · Name of your device", hint, &initial, true)?
-            else {
-                return Ok(None);
-            };
-            initial = value;
-        }
+        let Some(value) = prompt(ui, &initial, edit)? else {
+            return Ok(None);
+        };
+        initial = value;
         let name = match initial.parse::<DeviceName>() {
             Ok(name) => name,
             Err(e) => {
@@ -71,4 +67,12 @@ pub(in crate::external::remote::guide) fn name(
             _ => return Ok(None),
         }
     }
+}
+
+fn prompt(ui: &mut Ui, initial: &str, edit: bool) -> io::Result<Option<String>> {
+    if !edit {
+        return Ok(Some(initial.to_owned()));
+    }
+    let hint = "Choose a name you’ll recognize in the Safety list.";
+    ui.entry("1 of 3 · Name of your device", hint, initial, true)
 }
