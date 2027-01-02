@@ -141,3 +141,29 @@ fn upload_expiry_removes_the_jpeg() {
     log.sweep(clock::seconds() + 3600, false).unwrap();
     assert!(!jpg.exists());
 }
+
+#[test]
+fn signout_cleanup_skips_files_and_previews_outside_uploads() {
+    let (_home, log) = home();
+    let dir = log.directory().unwrap();
+    let outside = log.folder.path("other.heic");
+    let jpeg = log.folder.path("other.heic.jpg");
+    fs::write(&outside, b"original").unwrap();
+    fs::write(&jpeg, b"preview").unwrap();
+    for path in [outside.clone(), dir.join("../other.heic")] {
+        let original = ready(&log, key(1));
+        log.mailbox(|db| {
+            db.execute(
+                "UPDATE uploads SET path=?1,preview=1",
+                [path.to_str().unwrap()],
+            )
+        })
+        .unwrap();
+        log.sign_out(key(1).device).unwrap();
+        assert_eq!(fs::read(&outside).unwrap(), b"original");
+        assert_eq!(fs::read(&jpeg).unwrap(), b"preview");
+        assert_eq!(count(&log), 0);
+        log.sweep(clock::seconds(), true).unwrap();
+        assert!(!original.exists());
+    }
+}

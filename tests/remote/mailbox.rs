@@ -158,10 +158,16 @@ fn take_uses_the_running_tool_when_session_ids_are_inherited() {
 
 #[test]
 fn upload_off_reports_taken_files_and_devices_cleans_expired_files() {
+    use std::os::unix::fs::DirBuilderExt;
     let home = Home::new();
     assert_eq!(home.run(&["take", ID]).code, Some(1));
     let db = Connection::open(home.state("log.db")).unwrap();
-    let path = home.state("read.pdf");
+    let uploads = home.state("uploads");
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&uploads)
+        .unwrap();
+    let path = uploads.canonicalize().unwrap().join("read.pdf");
     std::fs::write(&path, b"x").unwrap();
     db.execute(
         "INSERT INTO uploads(device,draft,item,name,size,path,preview,ready,position,expires)

@@ -77,7 +77,7 @@ impl Log {
         let result = self
             .mailbox(|db| {
                 let now = clock::seconds();
-                Self::expired(db, now)?;
+                self.expired(db, now)?;
                 let record = db
                     .query_row(
                         "SELECT name,size,position IS NOT NULL FROM uploads

@@ -18,13 +18,7 @@ impl Mailbox {
         let Ok(rows) = app.auth.log.waiting(now) else {
             return;
         };
-        if self
-            .swept
-            .is_none_or(|t| t.elapsed() >= Duration::from_secs(600))
-            && app.auth.log.sweep(now, true).is_ok()
-        {
-            self.swept = Some(Instant::now());
-        }
+        self.sweep(&app.auth.log, now);
         self.gone
             .retain(|role, _| rows.iter().any(|row| row.role == *role));
         if rows.is_empty() {
@@ -43,6 +37,16 @@ impl Mailbox {
             {
                 break;
             }
+        }
+    }
+
+    fn sweep(&mut self, log: &Log, now: i64) {
+        if self
+            .swept
+            .is_none_or(|t| t.elapsed() >= Duration::from_secs(600))
+            && log.sweep(now, true).is_ok()
+        {
+            self.swept = Some(Instant::now());
         }
     }
 
@@ -152,4 +156,18 @@ fn waiting(wakes: u8) -> Waiting {
         round: 1,
         woken: 1,
     }
+}
+
+#[test]
+fn signout_cleanup_periodic_mailbox_sweep_removes_orphans() {
+    use crate::external::remote::{folder::Folder, log::MAX_PAGES};
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::new(Folder::open(home.path().join("remote")).unwrap(), MAX_PAGES);
+    let path = log
+        .directory()
+        .unwrap()
+        .join("aa887766-1111-4000-8000-111111111111.part");
+    std::fs::write(&path, b"partial").unwrap();
+    Mailbox::default().sweep(&log, clock::seconds());
+    assert!(!path.exists());
 }

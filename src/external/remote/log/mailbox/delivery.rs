@@ -77,7 +77,7 @@ impl Log {
     ) -> Result<Option<String>, Error> {
         self.mailbox(|db| {
             expire(db, now)?;
-            Self::expired(db, now)?;
+            self.expired(db, now)?;
             let select = "SELECT text FROM messages WHERE id=?1 AND state='waiting'
                           AND (?2 IS NULL OR session IS NULL OR session=?2)";
             let mut text = db

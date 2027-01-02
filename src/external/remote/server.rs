@@ -110,7 +110,7 @@ pub(super) async fn accept(listener: TcpListener, app: Router) {
         }
         let router = app.clone();
         tokio::spawn(async move {
-            let _permit = permit;
+            let router = router.layer(Extension(Arc::new(permit)));
             serve_connection(stream, router).await;
         });
     }

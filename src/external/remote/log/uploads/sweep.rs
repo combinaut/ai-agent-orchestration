@@ -60,7 +60,7 @@ impl Log {
         include_orphans: bool,
     ) -> std::result::Result<(), super::super::Error> {
         self.mailbox(|db| {
-            Self::expired(db, now)?;
+            self.expired(db, now)?;
             if include_orphans {
                 self.orphans(db)?;
             }
@@ -100,13 +100,28 @@ impl Log {
         Ok(())
     }
 
-    pub(in crate::external::remote::log) fn expired(db: &Transaction<'_>, now: i64) -> Result<()> {
+    pub(in crate::external::remote::log) fn expired(
+        &self,
+        db: &Transaction<'_>,
+        now: i64,
+    ) -> Result<()> {
         let mut query = db.prepare("SELECT path,preview FROM uploads WHERE expires<=?1")?;
-        let mut rows = query.query([now])?;
-        while let Some(row) = rows.next()? {
-            let path: String = row.get(0)?;
+        let mut rows = query
+            .query_map([now], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?))
+            })?
+            .peekable();
+        if rows.peek().is_none() {
+            return Ok(());
+        }
+        let dir = self.directory().map_err(failure)?;
+        for row in rows {
+            let (path, preview) = row?;
+            if Path::new(&path).parent() != Some(dir.as_path()) {
+                continue;
+            }
             remove(Path::new(&path))?;
-            if row.get::<_, bool>(1)? {
+            if preview {
                 remove(Path::new(&format!("{path}.jpg")))?;
             }
         }

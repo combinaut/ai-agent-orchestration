@@ -1,3 +1,4 @@
+mod disconnect;
 mod files;
 use files::{FILE, upload};
 mod pressure;
