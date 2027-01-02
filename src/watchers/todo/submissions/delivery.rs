@@ -14,14 +14,13 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
     let Some((path, mut row)) = find(&root, &files.state, a)? else {
         return Ok(true);
     };
-    let Some(owner) = row.resolve(&path, &names)? else {
-        names?;
+    let Some(owner) = resolve(&mut row, &path, names)? else {
         return Ok(false);
     };
-    if row.event(owner) != *a {
+    if row.event(&owner) != *a {
         return Ok(true);
     }
-    if row.waiting(&path, paths.claude.root(), &cfg, owner, agents.as_deref())? {
+    if row.waiting(&path, paths.claude.root(), &cfg, &owner, agents.as_deref())? {
         return Ok(false);
     }
     row.other.insert("sending".into(), now.into());
@@ -29,6 +28,16 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
     drop(guard);
     let result = watch::send(paths, a, message);
     finish(&files.questions, &path, row, now, result)
+}
+
+fn resolve(
+    row: &mut Submission,
+    path: &Path,
+    names: Result<super::BTreeMap<String, String>>,
+) -> Result<Option<String>> {
+    let owner = row.resolve(path, &names)?.map(str::to_owned);
+    names?;
+    Ok(owner)
 }
 
 fn find(root: &Path, state: &Path, alert: &Alert) -> Result<Option<(PathBuf, Submission)>> {
