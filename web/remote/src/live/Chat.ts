@@ -68,6 +68,10 @@ export class Chat {
   readonly isLoading = computed(
     () => !this.talk.value?.items.length && this.row.value !== null && !this.firstLate.isOn.value,
   );
+  /** No words have come for so long that the page says so. */
+  readonly isQuiet = computed(
+    () => !this.talk.value?.items.length && this.row.value !== null && this.quiet.isOn.value,
+  );
   place: Place = { isFollowing: true };
   readonly outbox: Outbox;
   private readonly hooks: Hooks;
@@ -76,6 +80,7 @@ export class Chat {
   readonly isProven = ref(false);
   private readonly late = new Late();
   private readonly firstLate = new Late(PAGE_LIMIT_MS);
+  private readonly quiet = new Late(PAGE_LIMIT_MS);
   private newest?: ChatPage;
   private readonly gap = new Gap({
     kept: () => this.talk.value,
@@ -128,6 +133,7 @@ export class Chat {
 
     this.seat = seat;
     this.isWatching = true;
+    this.quiet.wait();
     this.again();
   }
 
@@ -160,6 +166,7 @@ export class Chat {
     this.askedAt = -Infinity;
 
     if (this.isWatching) {
+      this.quiet.wait();
       this.again();
     }
   }
@@ -174,6 +181,7 @@ export class Chat {
   /** The page is out of view. */
   leave() {
     this.unlease();
+    this.quiet.end();
     this.endNow();
   }
 
@@ -188,6 +196,13 @@ export class Chat {
     this.retries = 0;
     this.trouble.value = undefined;
     void this.ask();
+  }
+
+  tryAgain() {
+    this.firstLate.end();
+    this.quiet.end();
+    this.quiet.wait();
+    this.again();
   }
 
   /** The list of agents tells of this one again. */
@@ -438,6 +453,7 @@ export class Chat {
   private forget() {
     this.endNow();
     this.firstLate.end();
+    this.quiet.end();
     this.isClosed = false;
     this.agent = undefined;
     this.chosen = null;

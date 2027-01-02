@@ -108,3 +108,35 @@ test("letters count as well as items", () => {
   assert.equal(hasRoom(talk), false);
   assert.equal(ids(withEarlier(talk, pageOf([big("z")], { before: "o" }), "a")), "z a b");
 });
+
+/** The newest 100 items with three pages of 400 before them, read one by one. */
+const stitched = () => {
+  let talk = withLatest(undefined, pageOf(many(1_299, 100), { before: "p1299" }), false);
+
+  for (const from of [899, 499, 99]) {
+    talk = withEarlier(talk, pageOf(many(from, 400), { before: `p${from}` }));
+  }
+
+  return talk;
+};
+
+test.for([
+  ["that overlaps", 0, 100],
+  ["without a common item", 0, 99],
+] as const)("a long stitched window %s keeps a true cursor and the cap", ([, from, count]) => {
+  const kept = withLatest(undefined, pageOf(many(from, count)), false);
+  const next = withLatest(kept, stitched(), false);
+
+  assert.equal(next.items[0]?.id, "n499");
+  assert.equal(next.items.length, 900);
+  assert.equal(next.before, "p499");
+  assert.equal(next.behind, undefined);
+});
+
+test("a page that is larger than the cap stays whole with its cursor", () => {
+  const first = withLatest(undefined, pageOf(many(0, 10)), false);
+  const next = withLatest(first, pageOf(many(5, 1_100), { before: "p5" }), false);
+
+  assert.equal(next.items.length, 1_100);
+  assert.equal(next.before, "p5");
+});

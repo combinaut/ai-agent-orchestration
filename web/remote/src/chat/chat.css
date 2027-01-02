@@ -53,11 +53,12 @@
       @apply font-semibold;
     }
 
-    /* Words decide the least width of a column, and only a word wider than this breaks. */
+    /* The most width that the words of a cell take. */
     & :is(th, td) > div {
       @apply max-w-[min(18rem,75cqw)] wrap-break-word;
     }
 
+    /* The least width of a cell with a long text. */
     & .chat-long > div {
       @apply min-w-[min(9rem,60cqw)];
     }
@@ -187,6 +188,20 @@
     @apply flex flex-wrap items-center gap-x-3;
   }
 
+  /* The first spinner stands in the middle of the free page above the box. */
+  .k-page:has(.chat-now-first) > .kit-detail-head {
+    @apply flow-root;
+  }
+
+  .chat-now-first {
+    @apply m-auto;
+
+    & ~ .chat-foot,
+    & ~ .chat-foot .chat-say {
+      @apply mt-0;
+    }
+  }
+
   .chat-now-line {
     @apply flex min-h-11 min-w-0 items-center gap-2 text-[0.89rem] wrap-anywhere text-(--kit-soft);
   }
@@ -237,6 +252,17 @@
   .k-page > .chat {
     @apply flex flex-col;
     flex: 1 0 auto;
+  }
+
+  /* The button takes no height, and the title leaves room for it. */
+  .k-page:has(> .chat) > .kit-detail-head {
+    & > .kit-detail-end {
+      @apply top-4 h-0 self-end pt-0;
+    }
+
+    & > :not(.kit-detail-end) {
+      margin-right: calc(max(2.75rem, 44px) + 0.5rem);
+    }
   }
 
   /* Its padding is the gap below the jump button. */

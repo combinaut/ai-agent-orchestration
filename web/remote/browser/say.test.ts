@@ -455,6 +455,27 @@ async function assertGap(page: Page, below: string) {
   assert.ok(gap >= 8 && gap <= 12, `${gap} above ${below}`);
 }
 
+async function staysAtTheRight(page: Page) {
+  const about = () => boxOf(page, ".kit-detail-end button");
+
+  for (const top of [0, 200]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await page.locator(PAGE).evaluate((box, y) => box.scrollTo(0, y), top);
+    // oxlint-disable-next-line no-await-in-loop
+    const { x, y, right } = await about();
+    assert.ok(right <= SHAPES.wide.width && right > SHAPES.wide.width - 40, `${right}`);
+    assert.ok(y >= 0 && y < 60, `${y}`);
+    // oxlint-disable-next-line no-await-in-loop
+    const text = await page
+      .locator(".kit-detail-head h2")
+      .evaluate(
+        (title) =>
+          title.getBoundingClientRect().right - parseFloat(getComputedStyle(title).paddingRight),
+      );
+    assert.ok(text <= x, `title ${text} ${x}`);
+  }
+}
+
 async function grows(page: Page, shape: string, size: typeof PHONE) {
   const start = await boxOf(page, ".chat-say-box");
   assert.ok(start.x >= 0 && start.right <= size.width && start.bottom <= size.height);
@@ -501,5 +522,8 @@ for (const look of ["ios", "android"] as const) {
       test(`the box stands free and grows, ${shape}`, async () =>
         assert.deepEqual(await on(size, (page) => grows(page, shape, size)), []));
     }
+
+    test("the button About this agent stays at the right of the title, wide", async () =>
+      assert.deepEqual(await on(SHAPES.wide, staysAtTheRight), []));
   });
 }

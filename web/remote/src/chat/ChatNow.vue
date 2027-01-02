@@ -16,10 +16,15 @@ const { chat, row, gone, pause } = defineProps<{
   pause?: Pause;
 }>();
 
-const isNow = computed(() => chat.isNow.value && !chat.isLoading.value && !pause && !gone);
+const isNow = computed(
+  () => chat.isNow.value && !chat.isLoading.value && !chat.isQuiet.value && !pause && !gone,
+);
 const state = computed(() => stateOf(row.state));
 /** The page still waits for its first words or for a new stream. */
-const isWaiting = computed(() => !gone && !(pause ? needsNotice(pause) : chat.trouble.value));
+const isWaiting = computed(
+  () => !gone && !chat.isQuiet.value && !(pause ? needsNotice(pause) : chat.trouble.value),
+);
+const isFirst = computed(() => isWaiting.value && !chat.talk.value?.items.length);
 const why = computed(() => {
   const known = gone ?? pause?.text;
 
@@ -27,12 +32,20 @@ const why = computed(() => {
     return known;
   }
 
-  return chat.trouble.value?.text ?? (chat.isLoading.value ? "Loading…" : "Connecting…");
+  if (chat.trouble.value) {
+    return chat.trouble.value.text;
+  }
+
+  if (chat.isQuiet.value) {
+    return "No messages have come yet.";
+  }
+
+  return chat.isLoading.value ? "Loading…" : "Connecting…";
 });
 </script>
 
 <template>
-  <div class="chat-now">
+  <div class="chat-now" :class="{ 'chat-now-first': isFirst }">
     <p class="chat-now-line" role="status">
       <template v-if="isNow">
         <kit-work v-if="isWorking(row)" :band="bandOf(row)" />
@@ -47,10 +60,10 @@ const why = computed(() => {
       <span v-else>{{ why }}</span>
     </p>
     <button
-      v-if="chat.trouble.value?.isOver && !pause && !gone"
+      v-if="(chat.trouble.value?.isOver || chat.isQuiet.value) && !pause && !gone"
       type="button"
       class="kit-link min-h-11 min-w-11"
-      @click="chat.again()"
+      @click="chat.tryAgain()"
     >
       Try again
     </button>

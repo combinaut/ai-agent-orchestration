@@ -216,7 +216,10 @@ async function findsTheSuccessorAfterAnAbsence(page: Page, mac: Mac) {
     });
   });
   mac.chat.isSlow = true;
+  // The new stream has sent its own list before the page can choose an agent.
+  const taken = page.waitForResponse((response) => response.url().endsWith("/api/chat"));
   await leaveAndReturn(page, 120_000);
+  await (await taken).finished();
   await now(page).getByText("Connecting…").waitFor();
   const coordinator = { ...full.coordinator, id: "next", name: "Coordinator two" };
   mac.chat.tell("agents", JSON.stringify({ ...full, rev: 99, coordinator }));
