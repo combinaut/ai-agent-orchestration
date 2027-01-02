@@ -69,9 +69,7 @@ impl Mailbox {
         };
         self.gone.remove(&row.role);
         let idle = matches!(agent.state, AgentState::Idle | AgentState::Done);
-        if matches!(agent.state, AgentState::Working | AgentState::Waiting)
-            || !row.due(now, &agent.session, idle)
-        {
+        if agent.state == AgentState::Waiting || !row.due(now, &agent.session, idle) {
             return None;
         }
         Some(agent)
@@ -103,7 +101,7 @@ fn mailbox_refresh_and_absence_clocks() {
 }
 
 #[test]
-fn mailbox_visits_settled_agents_after_a_turn_or_handover() {
+fn mailbox_first_wake_and_retry_states() {
     use crate::domain::remote::chat::Runtime;
     use crate::external::remote::{folder::Folder, log::MAX_PAGES};
     let home = tempfile::tempdir().unwrap();
@@ -128,7 +126,7 @@ fn mailbox_visits_settled_agents_after_a_turn_or_handover() {
         assert!(visit(state, "two", 1, 2));
     }
     for state in [AgentState::Working, AgentState::Waiting] {
-        assert!(!visit(state, "one", 0, 1));
+        assert_eq!(visit(state, "one", 0, 1), state == AgentState::Working);
         assert!(!visit(state, "one", 1, 31));
         assert!(!visit(state, "two", 1, 2));
     }
@@ -144,4 +142,54 @@ fn waiting(wakes: u8) -> Waiting {
         round: 1,
         woken: 1,
     }
+}
+
+#[test]
+fn mailbox_wakes_two_messages_once_in_order_during_one_turn() {
+    use crate::domain::remote::{DeviceId, message::ChatSend};
+    use crate::external::remote::{folder::Folder, log::MAX_PAGES};
+    let home = tempfile::tempdir().unwrap();
+    let log = Log::new(Folder::open(home.path().join("remote")).unwrap(), MAX_PAGES);
+    let device = DeviceId::from_random([1; 16]);
+    let ids = [2, 1].map(|n| format!("01234567-1234-4123-8123-{n:012}"));
+    for id in &ids {
+        let body = ChatSend {
+            lease: String::new(),
+            epoch: 1,
+            id: id.clone(),
+            text: id.clone(),
+            again: false,
+        };
+        log.send(device, &body, 1, || Ok(1)).unwrap();
+    }
+    let mut wakes = Vec::new();
+    for now in [1, 2, 400] {
+        if let Some(row) = next_working(&log, now) {
+            assert!(log.claim(&row, "one", now).unwrap());
+            log.woken(&row, now).unwrap();
+            wakes.push(row.id);
+        }
+    }
+    assert_eq!(wakes, ids);
+    for id in ids {
+        assert_eq!(log.take(&id, Some("one"), 401).unwrap(), Some(id.clone()));
+        assert_eq!(log.take(&id, Some("one"), 402).unwrap(), None);
+    }
+}
+
+#[cfg(test)]
+fn next_working(log: &Log, now: i64) -> Option<Waiting> {
+    log.waiting(now).unwrap().into_iter().find(|row| {
+        let agent = Binding {
+            agent: "agent".into(),
+            role: 1,
+            generation: 1,
+            session: "one".into(),
+            runtime: crate::domain::remote::chat::Runtime::Claude,
+            state: AgentState::Working,
+        };
+        Mailbox::default()
+            .visit(log, Some(agent), row, now)
+            .is_some()
+    })
 }
