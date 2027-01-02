@@ -49,6 +49,25 @@ const openKeyboard = (page: Page, px = KEYBOARD_PX) =>
 const submit = (page: Page) =>
   page.evaluate(() => document.querySelector<HTMLFormElement>(".chat-say")?.requestSubmit());
 
+/** Keeps the lock of all tabs. Returns what frees it and waits for the next in line. */
+async function holdLock(page: Page) {
+  const free = await page.evaluateHandle(
+    () =>
+      new Promise<() => void>((held) => {
+        void navigator.locks.request(
+          "orch-messages",
+          () => new Promise<void>((done) => held(done)),
+        );
+      }),
+  );
+
+  return () =>
+    free.evaluate(async (done) => {
+      done();
+      await navigator.locks.request("orch-messages", () => undefined);
+    });
+}
+
 /** The page goes out of view and comes back. */
 const visitAgain = (page: Page) =>
   page.evaluate(() => {
@@ -388,6 +407,47 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await visitAgain(page);
     await enterChat(page);
     assert.equal(await field(page).inputValue(), "");
+  },
+
+  "a sign-out in another tab stops a message that waits for the lock": async (page, mac) => {
+    const free = await holdLock(page);
+    await field(page).fill("Old");
+    await submit(page);
+    await field(page).fill("New");
+    const other = await page.context().newPage();
+    await other.goto(`${mac.url}/safety`);
+    await other.getByRole("button", { name: "Sign out" }).waitFor();
+    mac.now.signedIn = false;
+    await other.getByRole("button", { name: "Sign out" }).tap();
+    await other.getByRole("button", { name: "Sign in" }).waitFor();
+    await visitAgain(page);
+    await page.getByRole("button", { name: "Sign in" }).waitFor();
+    await free();
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+    mac.now.signedIn = true;
+    await visitAgain(page);
+    await enterChat(page);
+    assert.equal(await field(page).inputValue(), "");
+    assert.equal(await page.locator(".chat-sent").count(), 0);
+    assert.equal(mac.chat.inbox.sends.length, 0);
+  },
+
+  "a second message stays in the box while the first one waits for the lock": async (page, mac) => {
+    const free = await holdLock(page);
+    await field(page).fill("One");
+    await submit(page);
+    await field(page).fill("Two");
+    await submit(page);
+    assert.equal(await field(page).inputValue(), "Two");
+    await free();
+    await mine(page, "One").getByText("Sent", { exact: true }).waitFor();
+    assert.equal(await field(page).inputValue(), "Two");
+    await send(page).tap();
+    await mine(page, "Two").getByText("Sent", { exact: true }).waitFor();
+    assert.deepEqual(
+      mac.chat.inbox.sends.map(({ text }) => text),
+      ["One", "Two"],
+    );
   },
 
   "a Mac without the routes and a cut question leave the choice to the owner": async (

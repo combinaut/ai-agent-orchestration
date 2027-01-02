@@ -47,6 +47,8 @@ interface Visit {
 interface Leaving extends Draft {
   /** New words of this tab stand in its place. */
   isReplaced: boolean;
+  /** A sign-out has cleared it. */
+  isForgotten: boolean;
 }
 
 /** These answers give the words back to the field. */
@@ -102,19 +104,26 @@ export class Outbox {
   /** Why the words of a seat are back in its field. */
   readonly uploads: Uploads;
   readonly notices = ref<Record<string, string>>({});
-  private readonly shelf = new Shelf(() => {
-    this.uploads.sync();
-    this.deliver();
+  private readonly shelf = new Shelf(
+    () => {
+      this.uploads.sync();
+      this.deliver();
 
-    if (this.visit?.askTimer === undefined) {
-      this.planAsk(STATUS_MS);
-    }
-  });
+      if (this.visit?.askTimer === undefined) {
+        this.planAsk(STATUS_MS);
+      }
+    },
+    () => {
+      if (this.leaving.value) {
+        this.leaving.value.isForgotten = true;
+      }
+    },
+  );
   readonly kept = this.shelf.kept;
   readonly isFull = this.shelf.isFull;
   private readonly hooks: Hooks;
   private visit?: Visit | undefined;
-  /** The draft that waits for the lock. The field is free for new words. */
+  /** The draft that waits for the lock. New words stay in the field until it is through. */
   private readonly leaving = ref<Leaving>();
 
   constructor(hooks: Hooks) {
@@ -156,7 +165,7 @@ export class Outbox {
 
     if (
       !draft ||
-      draft.id === this.leaving.value?.id ||
+      this.leaving.value ||
       draft.files?.some((item) => !item.ready) ||
       !this.fits(seat, draft.text.trim(), !!draft.files?.length)
     ) {
@@ -164,8 +173,10 @@ export class Outbox {
     }
 
     const snapshot = copyDraft(draft);
-    this.leaving.value = { ...snapshot, isReplaced: false };
-    const isSent = await alone(() => this.enter(seat, snapshot, after)).finally(() => {
+    this.leaving.value = { ...snapshot, isReplaced: false, isForgotten: false };
+    const isSent = await alone(
+      () => !this.leaving.value?.isForgotten && this.enter(seat, snapshot, after),
+    ).finally(() => {
       this.leaving.value = undefined;
     });
     this.deliver();
