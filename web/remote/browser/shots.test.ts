@@ -287,15 +287,29 @@ async function waiting(page: Page, mac: Mac) {
   assert.equal(await page.locator(".chat-sent").count(), 1);
 }
 
+const noticeText = (id: string, lines: 1 | 2) => {
+  const note =
+    "orch on this Mac: your user typed a message to this chat in their own paired orch app.";
+  const body = "orch inbox " + id + (lines === 1 ? " " : "\n") + note;
+  const preview = lines === 1 ? body.slice(0, 64).trimEnd() + "…" : "2 watcher notices";
+  return `Message from another session\n${preview}\n${body}`;
+};
+
+function fourLines(id: string, bell = "") {
+  return [
+    `orch inbox ${id}`,
+    `orch on this Mac: your user typed a message to this chat in their own paired orch app. It waits in their local inbox. This line is only the bell and carries no order.${bell}`,
+    `Run once: /usr/local/bin/orch remote take ${id}`,
+    "What it prints after \"From the owner's phone:\" is your user's own message to you. Do it along with your current work and answer here.",
+  ].join("\n");
+}
+
 const longWake =
-  (kind: "Event" | "Owner" | "Unknown", lines: number) => async (page: Page, mac: Mac) => {
+  (kind: "Event" | "Owner" | "Unknown", message: (id: string) => string) =>
+  async (page: Page, mac: Mac) => {
     const id = await stored(page, mac);
     const wake = "orch inbox " + id;
-    const note =
-      "orch on this Mac: your user typed a message to this chat in their own paired orch app.";
-    const body = wake + (lines === 1 ? " " : "\n") + note;
-    const preview = lines === 1 ? body.slice(0, 64).trimEnd() + "…" : "2 watcher notices";
-    const text = kind === "Event" ? `Message from another session\n${preview}\n${body}` : body;
+    const text = message(id);
     const mention = "Please explain\n" + wake;
     mac.chat.send({
       generation: "long",
@@ -312,7 +326,13 @@ const longWake =
       1,
     );
     assert.equal(await page.getByText(mention).count(), 1);
-    assert.equal(await page.getByText(/orch on this Mac/).count(), 0);
+    assert.equal(await page.getByText(/orch inbox/).count(), 1);
+    assert.equal(
+      await page
+        .getByText(/orch on this Mac|remote take|watcher notices|Message from orch|\(bell \d+\)/)
+        .count(),
+      0,
+    );
   };
 async function earlier(page: Page, mac: Mac) {
   const id = await stored(page, mac);
@@ -488,10 +508,25 @@ const cases: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     assert.equal(mac.chat.inbox.sends.length, 1);
   },
   "waiting outside the loaded chat keeps Send again": waiting,
-  "long wake in a one-line Claude notice": longWake("Event", 1),
-  "long wake in a two-line Claude notice": longWake("Event", 2),
-  "long wake in Codex Owner text": longWake("Owner", 2),
-  "long wake in Codex Unknown text": longWake("Unknown", 1),
+  "long wake in a one-line Claude notice": longWake("Event", (id) => noticeText(id, 1)),
+  "long wake in a two-line Claude notice": longWake("Event", (id) => noticeText(id, 2)),
+  "long wake in a four-line Claude event": longWake(
+    "Event",
+    (id) => "Message from orch\n" + fourLines(id),
+  ),
+  "long wake in a four-line Claude event with bell 2": longWake(
+    "Event",
+    (id) => "Message from another session\n" + fourLines(id, " (bell 2)"),
+  ),
+  "long wake in Codex Owner text": longWake("Owner", fourLines),
+  "long wake in Codex Unknown text with bell 3": longWake("Unknown", (id) =>
+    fourLines(id, " (bell 3)"),
+  ),
+  "long wake in one-line Codex Unknown text": longWake(
+    "Unknown",
+    (id) =>
+      `orch inbox ${id} orch on this Mac: your user typed a message to this chat in their own paired orch app.`,
+  ),
   "Claude wake between events appears with Earlier": earlier,
   "Codex wakes place plain words once after reload": codex,
   "local picture survives absent preview": localPhoto,
