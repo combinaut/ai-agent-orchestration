@@ -5,6 +5,8 @@ mod flood;
 mod guided;
 #[path = "remote/home.rs"]
 mod home;
+#[path = "remote/mailbox.rs"]
+mod mailbox;
 #[path = "support/terminal.rs"]
 mod terminal;
 use flood::Flood;

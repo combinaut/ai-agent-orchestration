@@ -55,7 +55,7 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-fn open(path: &Path, max: u64) -> io::Result<(fs::File, fs::Metadata)> {
+pub(super) fn open(path: &Path, max: u64) -> io::Result<(fs::File, fs::Metadata)> {
     use rustix::fs::{Mode, OFlags};
     let fd = rustix::fs::open(
         path,

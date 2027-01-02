@@ -3,6 +3,7 @@ mod api;
 mod assets;
 mod browser;
 mod limits;
+mod mailbox;
 mod pages;
 mod progress;
 mod sessions;

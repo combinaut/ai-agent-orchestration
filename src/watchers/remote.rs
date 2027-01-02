@@ -1,3 +1,4 @@
+pub(crate) mod mailbox;
 mod producer;
 
 mod types;
@@ -147,7 +148,7 @@ impl AgentsHub {
         }
     }
 
-    fn fresh_or_request(&self) -> bool {
+    pub(crate) fn fresh_or_request(&self) -> bool {
         let Ok(mut state) = self.shared.state.lock() else {
             return false;
         };

@@ -1,4 +1,5 @@
 mod history;
+mod reach;
 use history::seed_logs;
 mod pairing;
 mod seat;
@@ -81,7 +82,7 @@ fn occupant_swap_discards_an_inflight_read() {
         .unwrap()
         .binding
         .role = 9;
-    assert_eq!(hub.store(&source, None), Err(STALE));
+    assert_eq!(hub.store(&source, None, Some(false)), Err(STALE));
     assert!(hub.work().unwrap().logs.is_empty());
     assert_eq!(hub.event(device).unwrap().page.items, vec![]);
 }
@@ -100,7 +101,7 @@ fn four_busy_logs_keep_eight_phones_isolated() {
     assert_eq!(generation(), "");
     for (source, stamp) in logs {
         let capture = source.read(None, stamp);
-        hub.store(&source, capture).unwrap();
+        hub.store(&source, capture, Some(false)).unwrap();
     }
     assert_ne!(generation(), "");
     for phone in phones {

@@ -1,3 +1,5 @@
+mod mailbox;
+mod pending;
 use super::{clock, folder::Folder};
 use crate::domain::remote::{DeviceId, Event};
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction, TransactionBehavior};
@@ -10,7 +12,7 @@ use std::{
 use time::OffsetDateTime;
 
 const FILE: &str = "log.db";
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 const PAGE_BYTES: u32 = 4096;
 const WRITER_WAIT: Duration = Duration::from_secs(1);
 /// 32 MiB with room for the journal.
@@ -45,8 +47,14 @@ pub(super) struct Glance {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("cannot write the log {0}: {1}. Nobody can sign in. Move the file away and start again")]
-pub(crate) struct Error(PathBuf, String);
+pub(crate) enum Error {
+    #[error(
+        "cannot write the log {0}: {1}. Nobody can sign in. Move the file away and start again"
+    )]
+    Database(PathBuf, String),
+    #[error("cannot process sign-outs in {0}: {1}")]
+    Pending(PathBuf, std::io::Error),
+}
 
 /// Events in the order they happened.
 pub(super) struct Log {
@@ -58,7 +66,11 @@ pub(super) struct Log {
 
 fn prepare(transaction: &Transaction<'_>) -> rusqlite::Result<()> {
     match transaction.pragma_query_value(None, "user_version", |row| row.get(0))? {
-        0 => transaction.execute_batch(SCHEMA),
+        0 => {
+            transaction.execute_batch(SCHEMA)?;
+            mailbox::migrate(transaction)
+        }
+        1 => mailbox::migrate(transaction),
         VERSION => Ok(()),
         _ => Err(rusqlite::Error::InvalidQuery),
     }
@@ -75,26 +87,30 @@ impl Log {
 
     /// Returns after the event is on the disk.
     pub(super) fn write(&self, event: Event) -> Result<(), Error> {
-        self.change(|events| {
+        self.change(|db| {
+            let events = begin(db)?;
+            if let Event::SignedOut(id) | Event::LockedOut(id) = event {
+                mailbox::cancel(&events, Some(id), true)?;
+            }
             add(&events, event)?;
             events.commit()
         })
     }
 
     pub(super) fn read(&self) -> Result<Glance, Error> {
-        self.change(|events| self.newest(&events))
+        self.change(|db| self.newest(&begin(db)?))
     }
 
     /// Changes nothing without a commit.
     fn change<T>(
         &self,
-        work: impl FnOnce(Transaction<'_>) -> rusqlite::Result<T>,
+        work: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
     ) -> Result<T, Error> {
-        let failed = |reason: String| Error(self.folder.path(FILE), reason);
+        let failed = |reason: String| Error::Database(self.folder.path(FILE), reason);
         let _writer = self.writer.lock().map_err(|e| failed(e.to_string()))?;
         let file = self.folder.open_or_create(FILE);
         drop(file.map_err(|e| failed(e.to_string()))?);
-        let done = self.connect().and_then(|mut db| work(begin(&mut db)?));
+        let done = self.connect().and_then(|mut db| work(&mut db));
         done.map_err(|e| failed(e.to_string()))
     }
 
@@ -126,6 +142,8 @@ impl Log {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let db = Connection::open_with_flags(self.folder.path(FILE), flags)?;
         db.busy_timeout(WRITER_WAIT)?;
+        db.pragma_update(None, "journal_mode", "DELETE")?;
+        db.pragma_update(None, "secure_delete", true)?;
         db.pragma_update(None, "synchronous", "EXTRA")?;
         db.pragma_update(None, "fullfsync", true)?;
         db.query_row(

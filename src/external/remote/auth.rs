@@ -37,8 +37,8 @@ pub(super) enum Reply {
 /// Checks of passkey answers and file changes run without the state lock.
 pub(super) struct Auth {
     rp: Webauthn,
-    file: DeviceFile,
-    log: Arc<Log>,
+    pub(super) file: DeviceFile,
+    pub(super) log: Arc<Log>,
     state: Mutex<State>,
     registered: Mutex<Option<DeviceId>>,
 }

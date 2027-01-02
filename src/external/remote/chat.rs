@@ -1,4 +1,5 @@
 mod capture;
+mod mailbox;
 mod page;
 mod priority;
 mod reconnect;
@@ -35,6 +36,7 @@ type Result<T> = std::result::Result<T, Code>;
 pub(super) struct Hub {
     inner: Arc<Mutex<State>>,
     history: Jobs,
+    pub(super) routes: super::peers::Index,
 }
 
 #[derive(Default)]
@@ -46,7 +48,7 @@ struct State {
     phones: HashMap<DeviceId, Phone>,
     sources: HashMap<String, Source>,
     refreshed: Option<Instant>,
-    cache: HashMap<u64, page::Capture>,
+    cache: HashMap<u64, capture::Cached>,
     ends: Vec<Event>,
     earlier: watch::HistoryRate,
     fetching: HashSet<(u64, String)>,
