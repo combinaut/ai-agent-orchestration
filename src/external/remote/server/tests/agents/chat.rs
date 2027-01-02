@@ -84,7 +84,7 @@ fn check_handover(own: &Own, stream: &mut Client, body: &Value) {
     assert!(!next.to_string().contains("harbour"));
 }
 
-fn open_chat(addr: SocketAddr, browser: &Browser) -> (Client, String) {
+pub(super) fn open_chat(addr: SocketAddr, browser: &Browser) -> (Client, String) {
     let mut stream = open_stream(addr, &browser.cookie);
     let first = read_frame(&mut stream, "chat-lease");
     assert!(first.contains("event: machine\n"));

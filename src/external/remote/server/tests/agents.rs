@@ -1,3 +1,4 @@
+mod agreement;
 mod chat;
 mod guards;
 mod live;

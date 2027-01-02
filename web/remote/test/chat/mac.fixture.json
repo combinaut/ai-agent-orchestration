@@ -1,0 +1,26 @@
+{
+  "send": {
+    "lease": "l1",
+    "epoch": 1,
+    "id": "aa887766-1111-4000-8000-111111111111",
+    "text": "Hello",
+    "again": false
+  },
+  "ask": { "ids": ["aa887766-1111-4000-8000-111111111111"] },
+  "taken": {
+    "id": "aa887766-1111-4000-8000-111111111111",
+    "state": "sent",
+    "waits": null,
+    "why": null,
+    "at_utc": 1
+  },
+  "working": {
+    "id": "aa887766-1111-4000-8000-111111111111",
+    "state": "sent",
+    "waits": "busy",
+    "why": null,
+    "at_utc": 1
+  },
+  "no_route": 424,
+  "signed_out": 401
+}
