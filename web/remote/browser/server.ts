@@ -1,4 +1,5 @@
 import { empty as emptyAgents, full as fullAgents } from "#test/agents/sample.ts";
+import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import { ChatSide } from "#browser/chatSide.ts";
 import { empty as emptyMachine, full as fullMachine } from "#test/machine/sample.ts";
 import { empty as emptyPrs, full as fullPrs } from "#test/prs/sample.ts";
@@ -121,7 +122,7 @@ async function manyTexts(now: number) {
   return { ...snapshots(now, "full"), todo: { ...emptyTodo, captured_utc: now, questions } };
 }
 
-function snapshots(now: number, mode: DataMode) {
+function snapshots(now: number, mode: DataMode, agents: AgentsSnapshot = fullAgents) {
   if (mode === "failed") {
     return failedSnapshots(now);
   }
@@ -136,7 +137,7 @@ function snapshots(now: number, mode: DataMode) {
 
   return {
     todo: { ...(mode === "calm" ? emptyTodo : fullTodo), captured_utc: now },
-    agents: { ...fullAgents, captured_utc: now },
+    agents: { ...agents, captured_utc: now },
     prs: { ...fullPrs, captured_utc: now },
     machine: { ...fullMachine, captured_utc: now, usage },
   };
@@ -153,8 +154,9 @@ async function trickle(response: ServerResponse, bytes: Buffer) {
 
 export type Mac = Awaited<ReturnType<typeof serve>>;
 
-async function stream(response: ServerResponse, mode: DataMode, now: number) {
-  const events = mode === "weak" ? await manyTexts(now) : snapshots(now, mode);
+async function stream(response: ServerResponse, { mode, nextUtc, now }: Options) {
+  const utc = nextUtc();
+  const events = mode === "weak" ? await manyTexts(utc) : snapshots(utc, mode, now.agents);
   response.writeHead(200, { "content-type": "text/event-stream" });
 
   const frames = Object.entries(events)
@@ -201,17 +203,35 @@ function file(response: ServerResponse, path: string, files: Files) {
   response.end(asset.bytes);
 }
 
-function route(
-  url: string,
-  response: ServerResponse,
-  options: { session: string; mode: DataMode; files: Files; nextUtc: () => number; chat: ChatSide },
-) {
+/** What a test changes while the Mac runs. */
+interface Now {
+  signedIn: boolean;
+  agents?: AgentsSnapshot;
+}
+
+interface Options {
+  now: Now;
+  mode: DataMode;
+  files: Files;
+  nextUtc: () => number;
+  chat: ChatSide;
+}
+
+const sessionOf = ({ signedIn }: Now) =>
+  JSON.stringify({
+    signed_in: signedIn,
+    csrf: "t",
+    seconds_left: 300,
+    device: signedIn ? "phone" : null,
+  });
+
+function route(url: string, response: ServerResponse, options: Options) {
   if (url === "/api/stream") {
-    void stream(response, options.mode, options.nextUtc()).then(() => options.chat.open(response));
+    void stream(response, options).then(() => options.chat.open(response));
   } else if (url.startsWith("/api/chat")) {
     void options.chat.answer(response);
   } else if (url === "/api/session") {
-    response.end(options.session);
+    response.end(sessionOf(options.now));
   } else if (url === "/api/safety") {
     safety(response, options.mode);
   } else if (url === "/api/activity") {
@@ -238,14 +258,13 @@ function minutesFromNow() {
 /** Serves the committed build with sample data on 127.0.0.1. */
 export async function serve(signedIn: boolean, mode: DataMode = "full") {
   const [csp, files] = await Promise.all([policy(), loadFiles()]);
-  const device = signedIn ? "phone" : null;
-  const session = JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300, device });
+  const now: Now = { signedIn };
   const nextUtc = minutesFromNow();
   const chat = new ChatSide();
   const server = createServer((request, response) => {
     response.setHeader("content-security-policy", csp);
     response.setHeader("cache-control", "no-store");
-    route(request.url ?? "", response, { session, mode, files, nextUtc, chat });
+    route(request.url ?? "", response, { now, mode, files, nextUtc, chat });
   });
 
   server.maxConnections = 16;
@@ -261,6 +280,7 @@ export async function serve(signedIn: boolean, mode: DataMode = "full") {
   return {
     url: `http://127.0.0.1:${address.port}`,
     chat,
+    now,
     close() {
       server.closeAllConnections();
       server.close();

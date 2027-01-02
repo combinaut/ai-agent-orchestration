@@ -1,4 +1,5 @@
 import type { ChatEvent } from "#app/types/ChatEvent.ts";
+import { SaySide } from "#browser/saySide.ts";
 import type { ChatItem } from "#app/types/ChatItem.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
 import type { ChatSelection } from "#app/types/ChatSelection.ts";
@@ -8,6 +9,7 @@ import fixture from "#app/agents/chat.fixture.json" with { type: "json" };
 
 /** The conversation side of the fake Mac. A test changes `page` and sends it. */
 export class ChatSide {
+  readonly inbox = new SaySide();
   page = fixture.page as ChatPage;
   /** The whole conversation, if it is longer than `page`. */
   log: ChatItem[] = [];
@@ -24,6 +26,8 @@ export class ChatSide {
   private isAnswering = false;
   /** The row that is shown for the chosen agent, if it is another one. */
   row?: string | null;
+  /** Whether the shown agent can get messages. An older Mac does not say it. */
+  canSend?: boolean;
   /** Each choice of an agent that the Mac took. */
   readonly choices: string[] = [];
   /** The seat that came with the last choice. */
@@ -43,7 +47,17 @@ export class ChatSide {
     stream.write(`event: chat-lease\ndata: lease-${this.leases}\n\n`);
   }
 
+  /** The lease and epoch of the last choice of an agent. */
+  get address() {
+    return this.chosen?.agent ? this.chosen : undefined;
+  }
+
   async answer(response: ServerResponse) {
+    if (/\/sen[dt]$/.test(response.req.url ?? "")) {
+      await this.inbox.answer(response, this.address);
+      return;
+    }
+
     const body = JSON.parse(await text(response.req));
 
     if (response.req.url === "/api/chat/earlier") {
@@ -153,6 +167,7 @@ export class ChatSide {
       epoch,
       agent: agent ?? "",
       row: this.row === undefined ? (agent ?? null) : this.row,
+      ...(this.canSend !== undefined && { can_send: this.canSend }),
       page,
     };
   }

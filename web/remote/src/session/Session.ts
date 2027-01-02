@@ -1,3 +1,4 @@
+import { forgetKept } from "#app/chat/draft.ts";
 import { limited } from "#app/session/limited.ts";
 import type { SessionInfo } from "#app/types/SessionInfo.ts";
 import { ref } from "vue";
@@ -149,6 +150,7 @@ export class Session {
       throw new Error("refused");
     }
 
+    forgetKept();
     this.lock();
   }
 

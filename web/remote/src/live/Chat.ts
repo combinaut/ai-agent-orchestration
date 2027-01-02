@@ -1,3 +1,4 @@
+import { type Address, Outbox } from "#app/chat/outbox.ts";
 import {
   hasRoom,
   isNext,
@@ -56,6 +57,8 @@ export class Chat {
   readonly status = ref("");
   /** The row of the agent that is shown now. Null when the agent is gone. */
   readonly row = ref<string | null>();
+  /** Whether the Mac can bring messages to the agent. An older Mac does not say it. */
+  readonly canSend = ref<boolean>();
   /** The newest page belongs to the open stream and to this agent. */
   readonly isLive = ref(false);
   readonly trouble = ref<Trouble>();
@@ -80,6 +83,7 @@ export class Chat {
     () => !this.talk.value?.items.length && this.row.value !== null && this.quiet.isOn.value,
   );
   place: Place = { isFollowing: true };
+  readonly outbox: Outbox;
   private readonly hooks: Hooks;
   private readonly wasLive = ref(false);
   /** The open stream has sent the kept words. */
@@ -116,13 +120,24 @@ export class Chat {
 
   constructor(hooks: Hooks) {
     this.hooks = hooks;
+    this.outbox = new Outbox({
+      post: (path, body) => this.post(path, body),
+      address: (seat) => this.addressOf(seat),
+    });
+  }
+
+  /** A message goes to the agent of the last choice, and only while its page is live. */
+  private addressOf(seat: string): Address | undefined {
+    const { leaseId: lease, epoch } = this;
+
+    return this.isLive.value && lease && seat === this.seat ? { lease, epoch } : undefined;
   }
 
   watch(agent: string, seat?: string) {
     if (agent !== this.agent || this.isClosed) {
       this.forget();
       this.agent = agent;
-    } else if (this.isWatching && !this.trouble.value) {
+    } else if (this.isWatching && !this.trouble.value && seat === this.seat) {
       return;
     }
 
@@ -184,6 +199,7 @@ export class Chat {
 
   clear() {
     this.leave();
+    this.outbox.reload();
     this.isWatching = false;
     this.forget();
   }
@@ -223,6 +239,7 @@ export class Chat {
     this.isAsking = false;
     this.retries = 0;
     this.trouble.value = undefined;
+    this.noteReach(event.can_send);
     this.newest = event.page.items.length === 0 ? this.newest : event.page;
     this.row.value = event.row;
     this.agent = event.row ?? this.agent;
@@ -231,6 +248,14 @@ export class Chat {
     this.isLive.value = true;
     this.wasLive.value = true;
     this.proveWords(event.page);
+  }
+
+  private noteReach(canSend?: boolean) {
+    if (canSend && this.seat) {
+      this.outbox.reach(this.seat);
+    }
+
+    this.canSend.value = canSend;
   }
 
   private put(page: Window) {
@@ -474,6 +499,7 @@ export class Chat {
     this.talk.value = undefined;
     this.status.value = "";
     this.row.value = undefined;
+    this.canSend.value = undefined;
     this.trouble.value = undefined;
     this.place = { isFollowing: true };
   }

@@ -1,3 +1,4 @@
+import { KEY } from "#app/chat/draft.ts";
 import { Session } from "#app/session/Session.ts";
 import { fakeMac, json, signedIn, signedOut } from "#test/fakeMac.ts";
 import assert from "node:assert/strict";
@@ -230,6 +231,7 @@ test.each([
     [CHECK]: [signedIn(60), ...Array.from({ length: 4 }, () => signedIn(50, "t-other", "other"))],
     "/signout": [late.promise, json(null)],
   });
+  localStorage.setItem(KEY, "kept");
   const ending = session.signOut();
   await session.check();
   await vi.advanceTimersByTimeAsync(0);
@@ -242,6 +244,17 @@ test.each([
   );
   assert.equal(mac.sent(CHECK).length, 3);
   assert.equal(clearData.mock.calls.length, 1);
+  assert.equal(localStorage.getItem(KEY), "kept");
+});
+
+test("a sign-out clears the kept words", async () => {
+  const { session } = await open({
+    [CHECK]: [signedIn(), signedOut()],
+    "/signout": [json(null)],
+  });
+  localStorage.setItem(KEY, "kept");
+  await session.signOut();
+  assert.equal(localStorage.getItem(KEY), null);
 });
 
 test.each([
@@ -251,9 +264,9 @@ test.each([
   const late = Promise.withResolvers<Response>();
   const { session, clearData } = await open({
     [CHECK]: [signedIn(60), ...Array.from({ length: 4 }, () => signedIn(50, csrf, device))],
-    "/api/chat/earlier": [late.promise],
+    "/api/chat/send": [late.promise],
   });
-  const asked = session.post("/api/chat/earlier", {});
+  const asked = session.post("/api/chat/send", {});
   await session.check();
   await vi.advanceTimersByTimeAsync(0);
   clearData.mockClear();

@@ -1,3 +1,4 @@
+import { CANNOT_SEND } from "#app/chat/outbox.ts";
 import { Chat } from "#app/live/Chat.ts";
 import type { ChatEvent } from "#app/types/ChatEvent.ts";
 import { eventOf, item, pageOf } from "#test/chat/sample.ts";
@@ -59,8 +60,55 @@ test("only an event of this lease, epoch and agent counts", () => {
   }
 
   chat.receive("{");
+  chat.receive(JSON.stringify(eventOf(page("a"), { can_send: "no" } as never)));
   chat.receive(JSON.stringify(eventOf({ ...page("a"), items: [{ id: 1 }] } as never)));
   assert.equal(chat.talk.value, undefined);
+});
+
+test("the newest event says whether the agent gets messages", async () => {
+  const { chat, send } = open();
+  chat.lease("lease-1");
+  chat.watch("work-1", "seat");
+  const told = [undefined, false, true, undefined].map((can_send) => {
+    send(eventOf(page("a"), can_send === undefined ? {} : { can_send }));
+
+    return chat.canSend.value;
+  });
+  assert.deepEqual(told, [undefined, false, true, undefined]);
+
+  send(eventOf(page("a"), { can_send: false }));
+  chat.unlease();
+  assert.equal(chat.canSend.value, false);
+  chat.watch("work-2");
+  assert.equal(chat.canSend.value, undefined);
+});
+
+test("only a yes of the Mac takes the refusal away", async () => {
+  const { chat, send } = open([204, 424]);
+  const notice = () => chat.outbox.notices.value["seat"];
+  chat.lease("lease-1");
+  chat.watch("work-1", "seat");
+  send(eventOf(page("a"), { can_send: false }));
+  chat.outbox.resume("seat");
+  await wait(0);
+  chat.outbox.write("seat", "Hello");
+  await chat.outbox.send("seat");
+  await wait(0);
+  assert.equal(notice(), CANNOT_SEND);
+  assert.equal(chat.outbox.draftOf("seat"), "Hello");
+  send(eventOf(page("a")));
+  assert.equal(notice(), CANNOT_SEND);
+  send(eventOf(page("a"), { can_send: true }));
+  assert.equal(notice(), undefined);
+  assert.equal(chat.outbox.draftOf("seat"), "Hello");
+  chat.outbox.notices.value["seat"] = CANNOT_SEND;
+  send(eventOf(page("a"), { can_send: true }));
+  assert.equal(notice(), undefined);
+  chat.outbox.notices.value["seat"] = "Too long";
+  send(eventOf(page("a")));
+  send(eventOf(page("a"), { can_send: true }));
+  assert.equal(notice(), "Too long");
+  chat.outbox.pause();
 });
 
 test("another agent starts empty, a return to the same one keeps its words", async () => {
@@ -667,6 +715,23 @@ test("only a page that has stopped trying recovers", async () => {
     epoch: 5,
     agent: "work-1",
     seat: "seat-1",
+  });
+});
+
+test("an agent that gets another seat is asked for again", async () => {
+  const { chat, sent } = open();
+  chat.lease("lease-1");
+  chat.watch("work-1", "seat-1");
+  chat.watch("work-1", "seat-1");
+  await wait(2_000);
+  assert.equal(sent.length, 1);
+  chat.watch("work-1", "seat-2");
+  await wait(2_000);
+  assert.deepEqual(sent[1]?.[1], {
+    lease: "lease-1",
+    epoch: 2,
+    agent: "work-1",
+    seat: "seat-2",
   });
 });
 

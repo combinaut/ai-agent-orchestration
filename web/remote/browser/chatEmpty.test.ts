@@ -31,7 +31,9 @@ const offOf = (page: Page) =>
     const { x, y, width, height } = spinner.getBoundingClientRect();
     const head = box.querySelector(".kit-detail-head")?.getBoundingClientRect();
     const top = head?.bottom ?? room.top + parseFloat(paddingTop);
-    const bottom = room.bottom - parseFloat(paddingBottom);
+    const say = box.querySelector(".chat-say-box")?.getBoundingClientRect();
+    // The jump button has a gap of 10 px above the box.
+    const bottom = say ? say.top - 10 : room.bottom - parseFloat(paddingBottom);
 
     return {
       x: Math.abs(x + width / 2 - (room.left + room.right) / 2),

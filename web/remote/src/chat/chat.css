@@ -188,21 +188,18 @@
     @apply flex flex-wrap items-center gap-x-3;
   }
 
-  /* The first spinner stands in the middle of the free page. */
-  .k-page:has(.chat-now-first) {
-    @apply flex flex-col;
-
-    & > .kit-detail-head {
-      @apply flow-root;
-    }
-  }
-
-  .chat:has(> .chat-now-first) {
-    @apply flex flex-auto flex-col;
+  /* The first spinner stands in the middle of the free page above the box. */
+  .k-page:has(.chat-now-first) > .kit-detail-head {
+    @apply flow-root;
   }
 
   .chat-now-first {
     @apply m-auto;
+
+    & ~ .chat-foot,
+    & ~ .chat-foot .chat-say {
+      @apply mt-0;
+    }
   }
 
   .chat-now-line {
@@ -224,9 +221,138 @@
     @apply min-w-0 font-medium text-(--kit-ink);
   }
 
+  .chat-sent {
+    @apply mb-3.5;
+
+    & .chat-mine {
+      @apply mb-0;
+    }
+  }
+
+  .chat-sent-line {
+    @apply mt-1 flex min-h-7 flex-wrap items-center justify-end gap-x-3 pr-1 text-end text-[0.89rem] text-(--kit-soft);
+  }
+
+  .chat-sent-bad > span {
+    @apply text-(--kit-bad);
+  }
+
+  .k-page:has(> .chat) {
+    @apply flex flex-col;
+    --end: calc(100% - var(--foot, 0rem));
+    padding-bottom: calc(var(--foot, 0rem) + 0.4rem);
+    scroll-padding-bottom: calc(var(--foot, 0rem) + 5rem);
+
+    /* The browser scrolls to the caret when the box stands in this padding. */
+    &:has(.chat-say :focus) {
+      scroll-padding-bottom: 0;
+    }
+  }
+
+  .k-page > .chat {
+    @apply flex flex-col;
+    flex: 1 0 auto;
+  }
+
+  /* The button takes no height, and the title leaves room for it. */
+  .k-page:has(> .chat) > .kit-detail-head {
+    & > .kit-detail-end {
+      @apply top-4 h-0 self-end pt-0;
+    }
+
+    & > :not(.kit-detail-end) {
+      margin-right: calc(max(2.75rem, 44px) + 0.5rem);
+    }
+  }
+
+  /* Its padding is the gap below the jump button. */
+  .chat-foot {
+    @apply sticky bottom-0 z-10 mt-auto;
+    --gap: 10px;
+    padding-top: var(--gap);
+
+    /* The chat fades out behind the box and stays out of sight down to the end of the page. */
+    &::before {
+      @apply pointer-events-none absolute inset-x-0 -z-10;
+      content: "";
+      top: 0;
+      bottom: calc(var(--foot, 0rem) * -1 - 0.4rem);
+      background: linear-gradient(transparent, var(--kit-ground) 2rem);
+    }
+  }
+
+  .chat-say-notice:not(:empty) {
+    @apply mb-1.5 w-fit rounded-full px-3 py-1 text-[0.89rem] text-(--kit-bad);
+    background: var(--kit-card);
+  }
+
+  .chat-say-notice.chat-say-calm {
+    @apply text-(--kit-soft);
+  }
+
+  /* The line stands in the room of the box and its draft. */
+  .chat-say-off {
+    @apply grid grid-cols-1;
+
+    & > * {
+      @apply col-start-1 row-start-1;
+    }
+
+    & .chat-say-notice {
+      @apply mb-0 flex w-auto items-center justify-center bg-transparent px-0 text-center text-balance;
+    }
+
+    & .chat-say-box {
+      @apply invisible;
+    }
+  }
+
+  .chat-foot:has(.chat-say-off)::before {
+    background: linear-gradient(transparent, var(--kit-ground) var(--gap));
+  }
+
+  /* One row with room for a button before the field and one before Send. */
+  .chat-say-box {
+    @apply flex items-end gap-1.5 rounded-[1.75rem] p-1.5;
+  }
+
+  /* Words behind them never show through. */
+  .chat-say-box.kit-glass,
+  .chat-jump .kit-glass {
+    background: var(--kit-card);
+    backdrop-filter: none;
+  }
+
+  .chat-say-field {
+    @apply grid min-w-0 flex-1 self-center overflow-y-auto;
+    max-height: min(9.5rem, 30vh);
+
+    & > * {
+      @apply col-start-1 row-start-1 min-w-0 px-3 py-1.5 wrap-anywhere whitespace-pre-wrap;
+      font: inherit;
+    }
+
+    & textarea {
+      @apply resize-none overflow-hidden bg-transparent text-(--kit-ink) outline-none placeholder:text-(--kit-soft);
+    }
+  }
+
+  .chat-say-copy {
+    @apply invisible;
+  }
+
+  .chat-say-send {
+    @apply grid size-11 min-h-[44px] min-w-[44px] flex-none cursor-pointer place-items-center rounded-full text-white;
+    background: var(--kit-key);
+
+    &:disabled {
+      @apply cursor-default text-(--kit-soft);
+      background: var(--kit-fill);
+    }
+  }
+
   .chat-jump {
-    @apply pointer-events-none sticky z-10 h-0;
-    bottom: calc(var(--foot, 0rem) + 1.5rem);
+    @apply pointer-events-none absolute inset-x-0 top-0 h-0;
 
     & button {
       @apply pointer-events-auto absolute bottom-0 left-1/2 grid size-11 min-h-[44px] min-w-[44px] -translate-x-1/2 cursor-pointer place-items-center rounded-full text-(--kit-ink);
@@ -238,7 +364,6 @@
     }
 
     .k-material & button {
-      background: var(--kit-card);
       box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
     }
   }
@@ -327,7 +452,8 @@
   @container kit-pane ((width < 18rem) or (height < 18rem)) {
     .kit-page:has(.chat) {
       --head: var(--bar);
-      max-height: calc(100% - var(--head) - var(--foot));
+      /* The tabs stop growing at 62px. */
+      max-height: calc(100% - var(--head) - min(var(--foot), var(--tabs-bottom, 0rem) + 62px));
       margin-top: var(--head);
       padding-block: 0.5rem;
       scroll-padding-block: 0;
@@ -351,6 +477,19 @@
       @apply min-w-0;
     }
 
+    .chat-foot {
+      @apply contents;
+
+      &::before {
+        content: none;
+      }
+    }
+
+    .chat-say {
+      @apply mt-auto;
+      padding-top: var(--gap);
+    }
+
     .chat > .kit-banner {
       @apply mx-0;
     }
@@ -363,9 +502,14 @@
       @apply contents;
 
       & button {
-        @apply sticky -mt-[44px] size-[44px] translate-x-0;
-        bottom: 0.5rem;
+        @apply sticky z-10 -mt-[44px] size-[44px] translate-x-0;
+        /* The page has a padding of 0.5rem here. */
+        bottom: calc(var(--gap) - 0.5rem);
         margin-left: calc(50% - 22px);
+      }
+
+      & svg {
+        @apply size-[24px]!;
       }
 
       & .chat-old {
