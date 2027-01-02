@@ -178,7 +178,7 @@ fn active(
     Serve.ready(host, port)?;
     monitor::install(ui, lease, app, port);
     super::background::remember(folder, &app.site, approved)?;
-    running::run(ui, &control::Window::Here(app), folder)
+    running::run(ui, &mut control::Window::Here(app), folder)
 }
 
 fn finish(close: impl FnOnce() -> io::Result<()>, stop: impl FnOnce()) -> io::Result<()> {

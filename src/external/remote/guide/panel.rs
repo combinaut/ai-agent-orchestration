@@ -18,6 +18,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod input;
+use input::Action;
 mod phones;
 
 const TICK: Duration = Duration::from_secs(1);
@@ -54,6 +55,32 @@ struct Panel {
 }
 
 impl Panel {
+    fn add(
+        mut self,
+        ui: &mut Ui,
+        pending: &mut Option<Key>,
+        name: crate::domain::remote::DeviceName,
+    ) -> io::Result<Self> {
+        loop {
+            let action = Action::Add(name.clone());
+            let (panel, result) = work(ui, pending, move || {
+                let result = self.apply(action);
+                (self, result)
+            })?;
+            self = panel;
+            match result {
+                Err(e) if e.kind() == io::ErrorKind::ConnectionAborted => (),
+                result => {
+                    self.notice = result.err().map_or_else(String::new, |e| e.to_string());
+                    return Ok(self);
+                }
+            }
+            if !running::retry_pairing(ui)? {
+                return Ok(self);
+            }
+        }
+    }
+
     fn poll(&mut self) -> io::Result<Page> {
         let active = background::enabled(&self.folder)?;
         let running = instance::running(&self.folder)?;

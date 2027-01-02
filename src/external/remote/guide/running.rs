@@ -13,7 +13,7 @@ use std::{
 };
 
 mod issue;
-pub(super) use issue::{Pair, issue, make, name};
+pub(super) use issue::{Pair, issue, make, name, retry_pairing, start};
 
 fn mark(done: bool) -> char {
     if done { '✔' } else { '○' }
@@ -89,7 +89,7 @@ fn running(
     ui.draw("Remote is on", &body, keys)
 }
 
-pub(super) fn run(ui: &mut Ui, app: &Window<'_>, folder: &Folder) -> io::Result<bool> {
+pub(super) fn run(ui: &mut Ui, app: &mut Window<'_>, folder: &Folder) -> io::Result<bool> {
     let attached = matches!(app, Window::Attached(_));
     let mut current: Option<Pair> = None;
     let mut paired = None;
@@ -103,7 +103,7 @@ pub(super) fn run(ui: &mut Ui, app: &Window<'_>, folder: &Folder) -> io::Result<
         let count = devices.len();
         paired = still_paired(paired, devices.iter().map(|d| &d.name));
         if std::mem::take(&mut first) && count == 0 {
-            current = issue(ui, app, &view.login, None)?;
+            current = issue(ui, app, folder, &view.login, None)?;
             continue;
         }
         if let Some(active) = &current {
@@ -115,24 +115,27 @@ pub(super) fn run(ui: &mut Ui, app: &Window<'_>, folder: &Folder) -> io::Result<
         if key == Some(Key::Char('k')) && !attached && current.is_none() {
             return Ok(true);
         }
-        action(ui, app, &view, count, &mut current, key)?;
+        action(ui, app, folder, &view, count, &mut current, key)?;
     }
 }
 
 fn action(
     ui: &mut Ui,
-    app: &Window<'_>,
+    app: &mut Window<'_>,
+    folder: &Folder,
     view: &View,
     count: usize,
     current: &mut Option<Pair>,
     key: Option<Key>,
 ) -> io::Result<()> {
     match (key, current.as_ref()) {
-        (Some(Key::Char('a')), None) if count < 8 => *current = issue(ui, app, &view.login, None)?,
+        (Some(Key::Char('a')), None) if count < 8 => {
+            *current = issue(ui, app, folder, &view.login, None)?
+        }
         (Some(key @ (Key::Char('b') | Key::Esc)), Some(active)) => {
             app.ask(Request::Cancel)?;
             *current = if key == Key::Char('b') {
-                issue(ui, app, &view.login, Some(&active.name))?
+                issue(ui, app, folder, &view.login, Some(&active.name))?
             } else {
                 None
             };

@@ -69,6 +69,10 @@ use std::{
 };
 
 fn service(home: &Home) -> (Guide, UnixStream, fs::File) {
+    connect(home, &["--popup"])
+}
+
+fn connect(home: &Home, args: &[&str]) -> (Guide, UnixStream, fs::File) {
     use rustix::fs::{FlockOperation, fcntl_lock};
     let lock = fs::File::create(home.state("instance.lock")).unwrap();
     lock.set_permissions(fs::Permissions::from_mode(0o600))
@@ -77,7 +81,20 @@ fn service(home: &Home) -> (Guide, UnixStream, fs::File) {
     fs::write(home.state("background.json"), "{}").unwrap();
     let socket = UnixListener::bind(home.state("ui")).unwrap();
     socket.set_nonblocking(true).unwrap();
-    let panel = Guide::launch(home.orch(&["--popup"]));
+    let attached = args.is_empty();
+    let server = std::thread::spawn(move || {
+        let mut peer = accept(&socket);
+        if attached {
+            assert_eq!(request(&mut peer), "View");
+            reply(&mut peer, "Waiting", None);
+        }
+        peer
+    });
+    let panel = Guide::launch(home.orch(args).env("NO_COLOR", "1"));
+    (panel, server.join().unwrap(), lock)
+}
+
+fn accept(socket: &UnixListener) -> UnixStream {
     let until = Instant::now() + Duration::from_secs(3);
     let peer = loop {
         if let Ok((peer, _)) = socket.accept() {
@@ -88,7 +105,7 @@ fn service(home: &Home) -> (Guide, UnixStream, fs::File) {
     };
     peer.set_nonblocking(false).unwrap();
     peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-    (panel, peer, lock)
+    peer
 }
 
 #[test]
@@ -145,35 +162,5 @@ fn reply(peer: &mut UnixStream, stage: &str, code: Option<&str>) {
     peer.write_all(&body).unwrap();
 }
 
-#[test]
-fn pairing_starts_only_after_the_device_setup_step() {
-    let home = setup();
-    fs::write(home.state("health"), "Ready").unwrap();
-    fs::set_permissions(home.state("health"), fs::Permissions::from_mode(0o600)).unwrap();
-    let (mut panel, mut peer, _lock) = service(&home);
-    assert_eq!(request(&mut peer), "View");
-    reply(&mut peer, "Waiting", None);
-    panel.wait("a add a device");
-    panel.key(b'a');
-    panel.wait("Name of your device");
-    panel.key(b'\r');
-    panel.wait("Already there? Enter");
-    peer.set_nonblocking(true).unwrap();
-    assert_eq!(
-        peer.read(&mut [0; 1]).unwrap_err().kind(),
-        std::io::ErrorKind::WouldBlock
-    );
-    peer.set_nonblocking(false).unwrap();
-    panel.key(b'\r');
-    assert_eq!(request(&mut peer)["Issue"], "My device");
-    reply(&mut peer, "Waiting", Some("sample"));
-    assert_eq!(request(&mut peer), "View");
-    reply(&mut peer, "Registered", None);
-    panel.wait("Add to Home Screen");
-    panel.key(27);
-    assert_eq!(request(&mut peer), "Cancel");
-    reply(&mut peer, "Registered", None);
-    panel.key(b'q');
-    assert_eq!(panel.end(), Some(0));
-    assert!(home.state("background.json").exists());
-}
+#[path = "resume.rs"]
+mod resume;

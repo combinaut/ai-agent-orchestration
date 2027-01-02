@@ -5,7 +5,7 @@ use super::{
 use crate::external::remote::commands::{LockOut, SwitchOff};
 use crate::{domain::remote::DeviceName, tui::remote::panel::Mode};
 
-enum Action {
+pub(super) enum Action {
     Start(bool),
     Stop(SwitchOff),
     Remove(LockOut),
@@ -51,7 +51,8 @@ impl Panel {
             Action::Start(_) => "Starting Remote…",
             Action::Stop(_) => "Switching off…",
             Action::Remove(_) => "Locking out the device…",
-            Action::Add(_) | Action::Back(_) => {
+            Action::Add(name) => return self.add(ui, pending, name),
+            Action::Back(_) => {
                 return super::work(ui, pending, move || self.execute(action));
             }
         };
@@ -162,7 +163,7 @@ impl Panel {
         background::remember(&self.folder, &site, &route)
     }
 
-    fn apply(&mut self, action: Action) -> io::Result<()> {
+    pub(super) fn apply(&mut self, action: Action) -> io::Result<()> {
         let path = self.folder.path("");
         match action {
             Action::Start(restart) => {
@@ -175,8 +176,8 @@ impl Panel {
             }
             Action::Remove(change) => change.finish().map_err(io::Error::other)?,
             Action::Add(name) => {
-                if let Some(window) = &self.window {
-                    self.current = Some(running::make(window, name)?.0);
+                if let Some(window) = &mut self.window {
+                    self.current = Some(running::start(window, &self.folder, name)?);
                 }
             }
             Action::Back(back) => {

@@ -10,6 +10,7 @@ use tokio::{
 
 const SOCKET: &str = "ui";
 const LIMIT: Duration = Duration::from_secs(3);
+const CLOSED: &str = "Connection closed. Press Esc, then run orch remote again.";
 const MAX: usize = 4096;
 
 #[derive(Serialize, Deserialize)]
@@ -101,9 +102,7 @@ impl Window<'_> {
         let result = peer
             .runtime
             .block_on(async { timeout(LIMIT, query(&mut socket, &request)).await? })
-            .map_err(|_| {
-                io::Error::other("Connection closed. Press Esc, then run orch remote again.")
-            })?;
+            .map_err(|_| io::Error::new(io::ErrorKind::ConnectionAborted, CLOSED))?;
         result.map_err(io::Error::other)
     }
 }
@@ -179,14 +178,14 @@ pub(super) fn claim(folder: &Folder) -> io::Result<std::fs::File> {
 }
 pub(super) fn attached(folder: &Folder) -> io::Result<()> {
     let _lock = claim(folder)?;
-    let window = Window::attach(folder)?;
+    let mut window = Window::attach(folder)?;
     let mut ui = super::Ui::enter()?;
     let state = folder.clone();
     ui.monitor = Some(Box::new(move |ui| {
         ui.route_warning = super::super::background::warning(&state)?;
         Ok(())
     }));
-    match super::running::run(&mut ui, &window, folder) {
+    match super::running::run(&mut ui, &mut window, folder) {
         Err(e) if e.kind() == io::ErrorKind::Interrupted => Ok(()),
         result => result.map(drop),
     }
