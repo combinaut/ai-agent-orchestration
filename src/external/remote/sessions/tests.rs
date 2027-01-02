@@ -109,7 +109,10 @@ fn saving_needs_a_live_session_and_keeps_its_device() {
 fn sweep_ends_sessions_of_devices_that_left() {
     let mut sessions = Sessions::default();
     let ids = [Some(1), Some(2), None].map(|seed| add(&mut sessions, seed, NOW).unwrap());
+    let marks = [1, 2].map(|seed| sessions.mark(id(seed)).unwrap());
     sessions.sweep(&[id(2)], NOW);
+    assert_ne!(sessions.mark(id(1)).unwrap(), marks[0]);
+    assert_eq!(sessions.mark(id(2)).unwrap(), marks[1]);
     let live = ids.map(|id| sessions.load(id, NOW).is_some());
     assert_eq!(live, [false, true, true]);
 }

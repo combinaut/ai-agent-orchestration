@@ -7,9 +7,11 @@ import {
   withLatest,
 } from "#app/chat/talk.ts";
 import { Gap } from "#app/live/Gap.ts";
+import { Kept } from "#app/live/Kept.ts";
 import { Late } from "#app/live/Late.ts";
 import { UNREADABLE } from "#app/live/pause.ts";
 import { readChat } from "#app/live/readChat.ts";
+import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { ChatEarlier } from "#app/types/ChatEarlier.ts";
 import type { ChatEvent } from "#app/types/ChatEvent.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
@@ -28,6 +30,8 @@ const UNAVAILABLE = "The Mac cannot show this conversation.";
 
 interface Hooks {
   post: (path: string, body: unknown) => Promise<Response>;
+  /** The Mac has confirmed the session since the page came into view. */
+  isConfirmed: () => boolean;
 }
 
 /** `isOver` says that the page has stopped trying. */
@@ -50,7 +54,7 @@ export interface Reader {
   still: () => Promise<void>;
 }
 
-/** Holds the one conversation that the phone watches. It lives in memory only. */
+/** Holds the one conversation that the phone watches, and the words of closed ones. It lives in memory only. */
 export class Chat {
   readonly talk = shallowRef<Talk>();
   readonly status = ref("");
@@ -80,6 +84,8 @@ export class Chat {
     () => !this.talk.value?.items.length && this.row.value !== null && this.quiet.isOn.value,
   );
   place: Place = { isFollowing: true };
+  /** Each step of an open run. */
+  readonly openSteps = ref(new Set<string>());
   private readonly hooks: Hooks;
   private readonly wasLive = ref(false);
   /** The open stream has sent the kept words. */
@@ -93,10 +99,13 @@ export class Chat {
     load: (before) => this.loadGap(before),
     put: (page) => this.put(page),
   });
+  private readonly kept = new Kept();
   /** The reader was away, and the Mac has sent no words since. */
   private isBack = false;
   /** The Mac reads one earlier page at a time. */
   private reading: Promise<unknown> = Promise.resolve();
+  /** Ends the wait before an earlier page is asked for again. */
+  private endPause = () => {};
   /** The last known row of the kept conversation. */
   private agent?: string;
   /** The role of that agent, which its successor takes over. */
@@ -120,7 +129,8 @@ export class Chat {
 
   watch(agent: string, seat?: string) {
     if (agent !== this.agent || this.isClosed) {
-      this.forget();
+      this.putAway();
+      this.takeBack(agent, seat);
       this.agent = agent;
     } else if (this.isWatching && !this.trouble.value) {
       return;
@@ -139,7 +149,7 @@ export class Chat {
     }
   }
 
-  /** Stops watching. Only a closed conversation loses its words. */
+  /** Stops watching. The words of a closed conversation leave the page. */
   rest() {
     if (this.isWatching) {
       this.isWatching = false;
@@ -150,7 +160,7 @@ export class Chat {
     }
 
     if (this.isClosed) {
-      this.forget();
+      this.putAway();
     }
   }
 
@@ -160,6 +170,10 @@ export class Chat {
     this.leaseId = id;
     this.epoch = 0;
     this.askedAt = -Infinity;
+
+    if (this.isWatching && this.agent && !this.talk.value) {
+      this.takeBack(this.agent, this.seat);
+    }
 
     if (this.isWatching) {
       this.quiet.wait();
@@ -182,10 +196,19 @@ export class Chat {
     this.endNow();
   }
 
-  clear() {
+  /** Nothing stays in view. The words wait for the same device. */
+  hide() {
     this.leave();
     this.isWatching = false;
-    this.forget();
+    this.putAway();
+  }
+
+  see(agents: AgentsSnapshot) {
+    this.kept.see(agents);
+  }
+
+  forgetKept() {
+    this.kept.clear();
   }
 
   again() {
@@ -354,11 +377,17 @@ export class Chat {
   ): Promise<Response | undefined> {
     const response = await this.post("/api/chat/earlier", body);
 
-    if (response?.status !== 429 || retries === 0) {
+    if (response?.status !== 429 || retries === 0 || !this.isAsked(body.lease, body.epoch)) {
       return response;
     }
 
-    await new Promise((done) => setTimeout(done, PACE_MS));
+    await new Promise<void>((done) => {
+      const timer = setTimeout(done, PACE_MS);
+      this.endPause = () => {
+        clearTimeout(timer);
+        done();
+      };
+    });
 
     return this.isAsked(body.lease, body.epoch) ? this.askEarlier(body, retries - 1) : undefined;
   }
@@ -446,6 +475,7 @@ export class Chat {
 
   private stop() {
     clearTimeout(this.timer);
+    this.endPause();
     this.gap.forget();
     this.isAsking = false;
     this.isLive.value = false;
@@ -462,6 +492,31 @@ export class Chat {
     this.late.end();
   }
 
+  private putAway() {
+    const { agent, seat, place } = this;
+    const talk = this.talk.value;
+
+    if (agent && talk?.items.length) {
+      const newest = talk.behind && this.newest;
+      const openSteps = this.openSteps.value;
+      this.kept.keep({ agent, seat, talk, place, newest, openSteps });
+    }
+
+    this.forget();
+  }
+
+  private takeBack(agent: string, seat?: string) {
+    const chat = this.hooks.isConfirmed() ? this.kept.take({ agent, seat }) : undefined;
+
+    if (chat) {
+      this.isBack = true;
+      this.newest = chat.newest;
+      this.place = chat.place;
+      this.openSteps.value = chat.openSteps;
+      this.talk.value = chat.talk;
+    }
+  }
+
   private forget() {
     this.endNow();
     this.firstLate.end();
@@ -475,6 +530,7 @@ export class Chat {
     this.status.value = "";
     this.row.value = undefined;
     this.trouble.value = undefined;
+    this.openSteps.value = new Set();
     this.place = { isFollowing: true };
   }
 }

@@ -1,4 +1,5 @@
 mod keeping;
+mod marks;
 
 use super::kept::Key;
 use crate::domain::remote::{Deadline, DeviceId, STEP, Stay};
@@ -45,6 +46,8 @@ impl Row {
 pub(super) struct Sessions {
     rows: Vec<Row>,
     stay: Stay,
+    /// Of paired devices only.
+    marks: HashMap<DeviceId, String>,
     /// The file does not have the signed-in sessions as they are.
     changed: bool,
 }
@@ -169,6 +172,7 @@ impl Sessions {
     pub(super) fn sweep(&mut self, paired: &[DeviceId], now: Duration) {
         let stays = |device: DeviceId| paired.contains(&device);
         self.retain(|row| !row.deadline.is_over(now) && row.device.is_none_or(stays));
+        self.marks.retain(|device, _| stays(*device));
     }
 
     #[cfg(test)]

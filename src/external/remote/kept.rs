@@ -4,7 +4,7 @@ mod key;
 use super::{clock, folder::Folder, sessions::MAX_SIGNED_IN};
 use crate::{domain::remote::DeviceId, external::publish::remove_if_exists};
 pub(super) use key::Key;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::{io, time::Duration};
 
 const FILE: &str = "sessions.json";
@@ -43,10 +43,24 @@ impl Stamp {
 pub(super) struct KeptSession {
     pub(super) key: Key,
     pub(super) device: DeviceId,
+    /// 32 hex digits. Anything else counts as none.
+    #[serde(
+        default,
+        deserialize_with = "whole_mark",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(super) mark: Option<String>,
     /// Seconds without use when the file was written.
     pub(super) idle: u64,
     /// Seconds that the session lasts without use.
     pub(super) limit: u64,
+}
+
+fn whole_mark<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
+    let found = serde_json::Value::deserialize(from)?;
+    let is_digit = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    let is_whole = |mark: &&str| mark.len() == 32 && mark.bytes().all(is_digit);
+    Ok(found.as_str().filter(is_whole).map(str::to_owned))
 }
 
 #[derive(Serialize, Deserialize)]

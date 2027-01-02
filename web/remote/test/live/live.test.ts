@@ -1,6 +1,7 @@
 import { Live } from "#app/live/Live.ts";
 import type { Answer } from "#app/session/Session.ts";
 import { FakeStream, fakeStreams } from "#test/fakeStream.ts";
+import { empty } from "#test/agents/sample.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
 
@@ -14,6 +15,7 @@ function open(answer: Answer = "in") {
   const newest = fakeStreams();
   const lock = vi.fn<() => void>();
   const live = new Live({
+    isConfirmed: () => true,
     check: () => Promise.resolve(answer),
     lock,
     post: () => Promise.resolve(new Response(null, { status: 204 })),
@@ -28,7 +30,7 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 test("one stream fills each screen", () => {
   const { live, newest } = open();
 
-  newest().send("agents", { rev: 2 });
+  newest().send("agents", { ...empty, rev: 2 });
   newest().send("todo", { rev: 7 });
   live.start();
   assert.deepEqual([live.data.agents.value?.rev, live.data.todo.value?.rev], [2, 7]);
@@ -93,7 +95,7 @@ test("connecting ends after 8 seconds, also while the browser tries again by its
 
 const ALL = ["todo", "agents", "prs", "machine"] as const;
 const sendTo = (stream: FakeStream, screens: readonly string[]) =>
-  screens.forEach((screen) => stream.send(screen, { rev: 1 }));
+  screens.forEach((screen) => stream.send(screen, { ...empty, rev: 1 }));
 
 const pausedOf = ({ pauses }: Live) => ALL.filter((screen) => pauses[screen].value);
 
@@ -261,7 +263,7 @@ test.each([
   ["early waits for the browser", 29_000, 1],
 ])("a complete stream that ends %s", async (_, lasted, streams) => {
   const { live, newest } = open();
-  ALL.forEach((screen) => newest().send(screen, { rev: 1 }));
+  ALL.forEach((screen) => newest().send(screen, { ...empty, rev: 1 }));
   await wait(lasted);
   newest().fail(FakeStream.CONNECTING);
   assert.equal(FakeStream.all.length, streams);

@@ -21,6 +21,7 @@ interface Hooks {
   check: () => Promise<unknown>;
   lock: () => void;
   post: (path: string, body: unknown) => Promise<Response>;
+  isConfirmed: () => boolean;
 }
 
 /** Holds the newest snapshot of each live screen and the one stream that brings them. */
@@ -103,9 +104,10 @@ export class Live {
     }
   }
 
+  /** Takes everything out of view. Only the words of chats stay in memory. */
   clear() {
     this.close();
-    this.chat.clear();
+    this.chat.hide();
 
     for (const screen of SCREENS) {
       this.pauses[screen].value = undefined;
@@ -188,6 +190,11 @@ export class Live {
 
     this.retries = 0;
     this.data[screen].value = snapshot;
+
+    if (screen === "agents") {
+      this.chat.see(snapshot);
+    }
+
     this.pauses[screen].value = undefined;
     this.late[screen].end();
   }

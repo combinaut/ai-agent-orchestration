@@ -9,6 +9,13 @@ const REPORT_PAUSE_MS = 60_000;
 const TIMER_LIMIT_MS = 3_600_000;
 const TOKEN_IS_OLD = 410;
 
+interface Hooks {
+  /** Takes all data out of view. */
+  clear: () => void;
+  /** Drops what waits for the same device to sign in again. */
+  forget: () => void;
+}
+
 export type Phase = "checking" | "out" | "in";
 export type Answer = "in" | "out" | "unreachable" | "dropped";
 
@@ -22,10 +29,10 @@ export class Session {
   readonly isAway = ref(false);
   /** The answer of a session check can replace the cookie of a sign-in beside it. */
   readonly isChecking = ref(false);
-  private readonly clearData: () => void;
+  private readonly hooks: Hooks;
   private asking = false;
   private csrf = "";
-  /** The device that was signed in last. */
+  /** What the Mac called the last sign-in. It changes with a sign-out. */
   private device: string | null = null;
   private running?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
@@ -38,8 +45,8 @@ export class Session {
   private reportTimer?: ReturnType<typeof setTimeout>;
   private generation = 0;
 
-  constructor(clearData: () => void) {
-    this.clearData = clearData;
+  constructor(hooks: Hooks) {
+    this.hooks = hooks;
   }
 
   /** Only the newest check counts, and none that began before a lock-out. */
@@ -71,6 +78,17 @@ export class Session {
   lock() {
     this.clear();
     void this.check();
+  }
+
+  /** Nobody comes back for what this page showed. */
+  end() {
+    this.forget();
+    this.lock();
+  }
+
+  forget() {
+    this.device = null;
+    this.hooks.forget();
   }
 
   /** The page is out of view. What it shows stays, and a return after the time left clears it. */
@@ -149,7 +167,7 @@ export class Session {
       throw new Error("refused");
     }
 
-    this.lock();
+    this.end();
   }
 
   /** A person uses the page. The Mac hears of it now, or when the pause since the last report is over. */
@@ -215,17 +233,21 @@ export class Session {
   }
 
   private follow(info: SessionInfo): Answer {
-    const isOther = info.signed_in && info.device !== this.device;
+    if (info.signed_in && info.device !== this.device) {
+      const wasIn = this.phase.value === "in";
 
-    if (isOther) {
+      if (wasIn) {
+        this.lock();
+      }
+
+      this.forget();
       this.device = info.device;
-    }
 
-    if (isOther && this.phase.value === "in") {
-      this.lock();
-      this.phase.value = "checking";
+      if (wasIn) {
+        this.phase.value = "checking";
 
-      return "dropped";
+        return "dropped";
+      }
     }
 
     if (!info.signed_in) {
@@ -295,7 +317,7 @@ export class Session {
     this.reportedAt = -Infinity;
     this.csrf = "";
     this.phase.value = "out";
-    this.clearData();
+    this.hooks.clear();
   }
 }
 

@@ -2,6 +2,6 @@
 
 export type SessionInfo = { signed_in: boolean, csrf: string, seconds_left: number, 
 /**
- * The same for each session of one paired device.
+ * The same for each session of one paired device until a sign-out.
  */
 device: string | null, };

@@ -78,6 +78,22 @@ fn each_session_of_a_device_has_the_same_tag() {
 }
 
 #[test]
+fn a_sign_out_changes_the_tag_of_the_device() {
+    run(|addr, own| {
+        let tag = |browser: &Browser| read(browser, "api/session")["device"].clone();
+        let mut first = Browser::signed_in(addr, own);
+        let old = tag(&first);
+        let mut other = Browser::open(addr);
+        other.sign_in(2);
+        first.reload();
+        assert_eq!(status(&first.post_to("signout", &Value::Null)), "200");
+        let new = tag(&other);
+        assert!(new.is_string());
+        assert_ne!(new, old);
+    });
+}
+
+#[test]
 fn removed_device_loses_api_access() {
     run(|addr, own| {
         let browser = Browser::signed_in(addr, own);

@@ -1,3 +1,4 @@
+import { signIn } from "#app/session/passkey.ts";
 import { Session } from "#app/session/Session.ts";
 import { fakeMac, json, signedIn, signedOut } from "#test/fakeMac.ts";
 import assert from "node:assert/strict";
@@ -13,11 +14,13 @@ afterEach(() => void vi.useRealTimers());
 async function open(replies: Parameters<typeof fakeMac>[0]) {
   const mac = fakeMac(replies);
   const clearData = vi.fn<() => void>();
-  const session = new Session(clearData);
+  const forget = vi.fn<() => void>();
+  const session = new Session({ clear: clearData, forget });
   await session.check();
   clearData.mockClear();
+  forget.mockClear();
 
-  return { mac, clearData, session };
+  return { mac, clearData, forget, session };
 }
 
 test("the session ends by itself one second after the time left, without a network", async () => {
@@ -196,14 +199,57 @@ test.each([
   assert.equal(session.phase.value, "in");
 });
 
+test.each([296_000, 200_000, -1_000])(
+  "words wait for an unlock, whatever the clock says: %s",
+  async (ms) => {
+    const { session, forget } = await open({
+      [CHECK]: [signedIn(), signedOut(), signedOut(), signedIn()],
+    });
+    vi.setSystemTime(Date.now() + ms);
+    session.lock();
+    await vi.advanceTimersByTimeAsync(0);
+    await session.check();
+    await session.check();
+    assert.equal(session.phase.value, "in");
+    assert.equal(forget.mock.calls.length, 0);
+  },
+);
+
+test("an unlock after a sign-out or by another device forgets what waits", async () => {
+  const { session, forget } = await open({
+    [CHECK]: [signedIn(), signedOut(), signedIn(300, "t-in", "other")],
+  });
+  session.lock();
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(forget.mock.calls.length, 0);
+  await session.check();
+  assert.equal(session.phase.value, "in");
+  assert.equal(forget.mock.calls.length, 1);
+});
+
+test("a sign-out and a refused passkey forget what waits", async () => {
+  const { session, forget } = await open({
+    [CHECK]: [signedIn(), signedOut()],
+    "/signout": [json(null)],
+    "/auth": [json(null, 403)],
+  });
+  vi.setSystemTime(Date.now() + 299_000);
+  await session.signOut();
+  assert.equal(forget.mock.calls.length, 1);
+  await assert.rejects(signIn(session));
+  assert.equal(forget.mock.calls.length, 2);
+});
+
 test("another device clears the page before it opens", async () => {
-  const { session, clearData } = await open({
+  const { session, clearData, forget } = await open({
     [CHECK]: [signedIn(60), signedIn(50, "t-other", "other"), signedIn(50, "t-other", "other")],
   });
   session.leave();
 
   assert.equal(await session.arrive(), "dropped");
   assert.equal(clearData.mock.calls.length, 1);
+  const [cleared = Infinity] = clearData.mock.invocationCallOrder;
+  assert.ok((forget.mock.invocationCallOrder.at(-1) ?? 0) > cleared);
   assert.equal(session.phase.value, "checking");
   await vi.advanceTimersByTimeAsync(0);
   assert.equal(session.phase.value, "in");
