@@ -72,7 +72,7 @@ pub(crate) fn hook() -> Result<()> {
     let paths = Paths::from_env().map_err(|e| io::Error::other(e.to_string()))?;
     let path = state(&paths, &pane);
     let event = text(&input, "hook_event_name");
-    crate::external::todo::turn::record(&paths, id, event);
+    crate::external::todo::turn::record(&paths, id, event, &input);
     if event == "SessionStart" {
         match input["source"].as_str() {
             Some("clear") => {

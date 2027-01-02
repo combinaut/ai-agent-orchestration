@@ -14,12 +14,18 @@ pub(crate) struct Link {
 }
 pub(crate) fn parse(text: &str) -> Option<Link> {
     let (body, target) = text.rsplit_once(" -> ")?;
-    if !body.starts_with("Merge: ") && MARKER.as_ref().ok()?.is_match(body) {
+    let numbered = MARKER.as_ref().ok()?.is_match(body);
+    if numbered && !merge(body) {
         return None;
     }
     let target = target.to_ascii_lowercase();
     let caps = LINK.as_ref().ok()?.captures(&target)?;
     let (repo, kind, id) = (&caps[1], &caps[2], &caps[3]);
+    if (body.starts_with("Merge: ") || numbered)
+        && (kind != "pull" || title(body) != Some((repo, id)))
+    {
+        return None;
+    }
     if repo.split('/').any(|s| matches!(s, "." | "..")) {
         return None;
     }
@@ -32,4 +38,52 @@ pub(crate) fn parse(text: &str) -> Option<Link> {
 
 pub(crate) fn link(text: &str) -> Option<String> {
     Some(parse(text)?.url)
+}
+
+pub(super) fn merge(text: &str) -> bool {
+    text.starts_with("Merge: ")
+        || text
+            .get(..6)
+            .is_some_and(|s| s.eq_ignore_ascii_case("merge "))
+}
+
+fn title(body: &str) -> Option<(&str, &str)> {
+    static TITLE: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i-u)^(?:Merge: )?(?:Merge )?(?:PR )?(?:([\w.-]+(?:/[\w.-]+)?)(?: #?|#)|#?)(\d+)\??$",
+        )
+    });
+    let title = body.split(" | Why: ").next()?.split(" [").next()?;
+    let caps = TITLE.as_ref().ok()?.captures(title)?;
+    Some((
+        caps.get(1).map_or("", |s| s.as_str()),
+        caps.get(2)?.as_str(),
+    ))
+}
+
+pub(super) fn qualify(text: &str, open: &std::collections::BTreeSet<String>) -> Option<String> {
+    if !merge(text) {
+        return None;
+    }
+    let (body, target) = text.rsplit_once(" -> ")?;
+    let (short, number) = title(body)?;
+    let url = target.to_ascii_lowercase();
+    let caps = LINK.as_ref().ok()?.captures(&url)?;
+    let repo = &caps[1];
+    if &caps[2] != "pull"
+        || &caps[3] != number
+        || !open.contains(&format!("https://github.com/{repo}/pull/{number}"))
+    {
+        return None;
+    }
+    if !short.is_empty() && !repo.split_once('/')?.1.eq_ignore_ascii_case(short) {
+        return None;
+    }
+    let end = body.find(" | Why: ").or_else(|| body.find(" ["))?;
+    let prefix = if body.starts_with("Merge: ") {
+        "Merge: "
+    } else {
+        ""
+    };
+    Some(format!("{prefix}Merge {repo} {number}?{}", &text[end..]))
 }

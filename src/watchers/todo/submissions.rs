@@ -81,20 +81,23 @@ fn records(root: &Path) -> Result<Vec<PathBuf>> {
 }
 mod routing;
 pub(super) use routing::directory;
-use routing::owners;
+pub(super) fn recipients(root: &Path) -> Result<BTreeMap<String, String>> {
+    routing::live_names(&records(root)?, &values()?)
+}
+
 pub(super) fn collect(
     root: &Path,
     old: &State,
     next: &mut State,
     state: &Path,
     snapshot: &super::questions::Snapshot,
+    names: &Result<BTreeMap<String, String>>,
     now: i64,
 ) -> Result<Vec<Alert>> {
     let data = super::panel::load(state)?;
     let files = records(root)?;
     let cfg = values()?;
     let gap = cfg["ORCH_WAIT_REPEAT_S"].parse().unwrap_or(1800);
-    let names = routing::live_names(&files, &cfg);
     let mut alerts = vec![];
     for path in files {
         let mut row = Submission::read(&path)?;
@@ -113,7 +116,7 @@ pub(super) fn collect(
             row.failure(&path, Some("status item is unavailable"))?;
             continue;
         }
-        if let Some(owner) = row.resolve(&path, &names)? {
+        if let Some(owner) = row.resolve(&path, names)? {
             row.refresh(&path, live::wait_reason(snapshot.agents.as_deref(), owner))?;
             route(&row, owner, old, next, &mut alerts, now);
         } else {
@@ -140,40 +143,9 @@ fn route(
         next.since.insert(key, at.unwrap_or(now));
     }
 }
-pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Result<bool> {
-    let root = paths.claude.root().join("coordinator");
-    let cfg = values()?;
-    let directory = |key: &str, name: &str| directory(&root, &cfg, key, name);
-    let names = owners(&cfg);
-    let questions = directory("ORCH_USER_QUESTIONS_DIR", "questions");
-    let _guard = watch::lock(&questions, ".answers")?;
-    let state = paths
-        .claude
-        .runtime_file(directory("ORCH_USER_TODO_STATE", "user-todo.state.json"));
-    let data = super::panel::read_state(&state)?;
-    for path in records(&root)? {
-        let mut row = Submission::read(&path)?;
-        if !a.text.contains(&format!(" id={} ", row.id)) {
-            continue;
-        }
-        if row.delivered_at.is_some() || !row.current(&data["first_seen"][&row.item_id]) {
-            return Ok(true);
-        }
-        let Some(owner) = row.resolve(&path, &names)? else {
-            names?;
-            return Ok(false);
-        };
-        if row.event(owner) != *a {
-            return Ok(true);
-        }
-        if row.waiting(&path, paths.claude.root(), &cfg, owner)? {
-            return Ok(false);
-        }
-        row.send(&path, paths, a, message, now)?;
-        return Ok(true);
-    }
-    Ok(true)
-}
+mod delivery;
+pub(crate) use delivery::deliver;
+
 pub(super) fn prune(root: &Path, state: &State, now: i64) -> Result<()> {
     for path in records(root)? {
         let row = Submission::read(&path)?;

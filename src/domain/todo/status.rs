@@ -50,11 +50,12 @@ impl Source {
     }
 
     pub(crate) fn inspect(content: &str, mut notify: impl FnMut(&str)) -> Option<Vec<String>> {
+        let open = open_pulls(content);
         let mut fenced = false;
         let mut parking = false;
         let mut waits = false;
         let mut section_seen = false;
-        let mut items = Vec::new();
+        let mut entries = Vec::new();
         for line in lines(content) {
             if line.trim_matches(space).starts_with("```") {
                 fenced = !fenced;
@@ -64,18 +65,24 @@ impl Source {
                 continue;
             }
             parking |= parked(line);
-            let text = bullet(line, &mut waits);
-            section_seen |= waits;
-            let Some(text) = text else { continue };
-            let note = super::question::note(&text);
-            if note || super::question::malformed(&text) {
-                notify(&text);
-            }
-            if !note {
-                items.push(text);
+            if line.starts_with('#') {
+                waits = line
+                    .trim_end_matches(space)
+                    .eq_ignore_ascii_case("## Waits on the user");
+                section_seen |= waits;
+            } else if waits {
+                append(&mut entries, line);
             }
         }
-        (!parking || section_seen).then_some(items)
+        if parking && !section_seen {
+            return None;
+        }
+        Some(
+            entries
+                .into_iter()
+                .filter_map(|entry| entry.visible(&mut notify, &open))
+                .collect(),
+        )
     }
 }
 
@@ -92,43 +99,32 @@ fn parked(line: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
-fn bullet(line: &str, waits: &mut bool) -> Option<String> {
-    if line.starts_with('#') {
-        *waits = line
-            .trim_end_matches(space)
-            .eq_ignore_ascii_case("## Waits on the user");
-        return None;
-    }
-    if !*waits {
-        return None;
-    }
-    let body = line
-        .strip_prefix("- ")
-        .or_else(|| line.strip_prefix("* "))
-        .or_else(|| {
-            line.split_once(". ")
-                .filter(|(n, _)| n.parse::<u16>().is_ok())
-                .map(|(_, body)| body)
+mod entry;
+use entry::append;
+
+fn github_urls(line: &str) -> impl Iterator<Item = String> + '_ {
+    line.split_whitespace()
+        .map(|s| {
+            s.trim_matches(['<', '>', '(', ')', '`'])
+                .to_ascii_lowercase()
         })
-        .or_else(|| line.contains('?').then_some(line))?;
-    let text = body
-        .split(space)
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    (!text.is_empty() && !empty_note(&text)).then_some(text)
+        .filter(|s| s.starts_with("https://github.com/"))
 }
 
-fn empty_note(text: &str) -> bool {
-    let marker = text
-        .trim_matches(|c| " ()[]{}.,;:!…".contains(c))
-        .to_ascii_lowercase();
-    let (word, qualifier) = marker.split_once(' ').unwrap_or((&marker, ""));
-    matches!(word, "none" | "nothing" | "n/a" | "-")
-        && matches!(
-            qualifier,
-            "" | "now" | "yet" | "open" | "right now" | "at the moment" | "from the user"
-        )
+fn open_pulls(content: &str) -> std::collections::BTreeSet<String> {
+    let mut open = false;
+    let mut fenced = false;
+    let mut pulls = std::collections::BTreeSet::new();
+    for line in lines(content) {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        } else if !fenced && line.starts_with('#') {
+            open = line.trim_end().eq_ignore_ascii_case("## Open PRs");
+        } else if open && !fenced {
+            pulls.extend(github_urls(line));
+        }
+    }
+    pulls
 }
 
 pub(super) fn space(c: char) -> bool {
@@ -157,3 +153,6 @@ pub(super) fn lines(mut text: &str) -> impl Iterator<Item = &str> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod requests;

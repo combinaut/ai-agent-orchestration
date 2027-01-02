@@ -43,16 +43,15 @@ fn wait_reason(
     cfg: &Values,
     row: &Submission,
     owner: &str,
+    agents: Option<&[serde_json::Value]>,
 ) -> Result<Option<&'static str>> {
     let dir = crate::external::status_file::directory(claude, &cfg["ORCH_USER_TODO_STATUS_DIR"]);
     let text = watch::read(&dir.join(format!("{}.md", row.architect)), 256 * 1024)?;
-    let herdr = crate::external::agents::herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
     if !matches!(super::super::status::parse(&text), Status::Active(items) if items.contains(&row.text))
     {
         return Ok(Some("status item is unavailable"));
     }
-    let agents = super::live::agents(&herdr);
-    Ok(super::live::wait_reason(agents.as_deref(), owner))
+    Ok(super::live::wait_reason(agents, owner))
 }
 
 impl Submission {
@@ -73,34 +72,6 @@ impl Submission {
             )?;
         }
         Ok(owner.map(String::as_str))
-    }
-
-    pub(super) fn send(
-        &mut self,
-        path: &Path,
-        paths: &super::Paths,
-        alert: &super::Alert,
-        message: &str,
-        now: i64,
-    ) -> Result<()> {
-        if self.other.contains_key("sending") {
-            return self.failure(
-                path,
-                Some("Delivery uncertain. Check the asking session before cancelling."),
-            );
-        }
-        self.other.insert("sending".into(), now.into());
-        watch::atomic(path, &serde_json::to_vec(self)?)?;
-        if let Err(error) = watch::send(paths, alert, message) {
-            self.other.remove("sending");
-            self.failure(path, Some(&format!("delivery failed: {error}")))?;
-            return Err(error);
-        }
-        self.other.remove("sending");
-        self.other.remove("failure");
-        self.delivered_at = Some(now.into());
-        watch::atomic(path, &serde_json::to_vec(self)?)?;
-        Ok(())
     }
 
     pub(super) fn refresh(&mut self, path: &Path, reason: Option<&str>) -> Result<()> {
@@ -145,8 +116,9 @@ impl Submission {
         claude: &Path,
         cfg: &Values,
         owner: &str,
+        agents: Option<&[serde_json::Value]>,
     ) -> Result<bool> {
-        match wait_reason(claude, cfg, self, owner) {
+        match wait_reason(claude, cfg, self, owner, agents) {
             Ok(None) => Ok(false),
             Ok(Some(reason)) => {
                 self.failure(path, Some(reason))?;

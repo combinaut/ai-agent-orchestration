@@ -91,7 +91,9 @@ fn state_contention_releases_the_queue_without_a_write() {
     let (_dir, files, _, request) = fixture("Ship? [1: Yes]");
     let guard = super::super::state_lock(&files.state).unwrap();
     assert_eq!(files.submit(&request, "Blue", true, || true), Err(Busy));
-    drop(guard);
+    assert_eq!(files.records().unwrap().len(), 0);
+    let _inherited = guard.try_clone().unwrap();
+    guard.unlock().unwrap();
     files.submit(&request, "Blue", true, || true).unwrap();
 }
 

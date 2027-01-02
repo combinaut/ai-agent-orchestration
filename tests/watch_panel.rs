@@ -187,3 +187,6 @@ fn corrupt_state_discards_unverifiable_delivery() {
         .unwrap();
     assert_eq!(pending, 0);
 }
+
+#[path = "watch_panel/turns.rs"]
+mod turns;
