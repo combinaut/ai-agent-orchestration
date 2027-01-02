@@ -110,7 +110,7 @@ impl Hub {
             lease: phone.lease.clone(),
             epoch: phone.epoch,
             agent: t.selected.clone(),
-            can_send: state.can_send(t),
+            can_send: Some(state.can_send(t)),
             row,
             page,
         })

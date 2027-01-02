@@ -40,7 +40,7 @@ fn registration_and_exit_change_reach_on_an_unchanged_log() {
     let refresh = || {
         let (source, stamp) = hub.work().unwrap().logs.pop().unwrap();
         hub.refresh(Some(&paths), &source, stamp);
-        hub.event(device).unwrap().can_send
+        hub.event(device).unwrap().can_send.unwrap()
     };
     assert!(!refresh());
     assert!(hub.work().unwrap().logs[0].1.is_some());
@@ -64,10 +64,10 @@ fn only_a_current_unambiguous_codex_target_has_a_route_without_registration() {
         drop(state);
         let (source, stamp) = hub.work().unwrap().logs.pop().unwrap();
         hub.refresh(Some(&paths), &source, stamp);
-        assert_eq!(hub.event(device).unwrap().can_send, expected);
+        assert_eq!(hub.event(device).unwrap().can_send, Some(expected));
     }
     hub.lock().unwrap().ambiguous.insert(1);
-    assert!(!hub.event(device).unwrap().can_send);
+    assert_eq!(hub.event(device).unwrap().can_send, Some(false));
     hub.lock().unwrap().ambiguous.clear();
     hub.lock()
         .unwrap()
@@ -76,5 +76,5 @@ fn only_a_current_unambiguous_codex_target_has_a_route_without_registration() {
         .unwrap()
         .binding
         .generation = 2;
-    assert!(!hub.event(device).unwrap().can_send);
+    assert_eq!(hub.event(device).unwrap().can_send, Some(false));
 }

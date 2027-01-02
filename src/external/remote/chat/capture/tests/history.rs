@@ -38,7 +38,7 @@ async fn check_phone(hub: &Hub, device: DeviceId) {
         };
         let page = hub.earlier(device, id, req).await.unwrap();
         assert_eq!(page.agent, live.agent);
-        assert!(page.can_send);
+        assert_eq!(page.can_send, Some(true));
         let size = serde_json::to_vec(&page).unwrap().len();
         assert!((120 * 1024..=128 * 1024).contains(&size), "{size}");
         before = page.page.before.unwrap();

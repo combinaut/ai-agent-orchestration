@@ -28,7 +28,9 @@ pub(crate) struct ChatEvent {
     pub epoch: u32,
     pub agent: String,
     pub row: Option<String>,
-    pub can_send: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub can_send: Option<bool>,
     pub page: ChatPage,
 }
 
@@ -69,6 +71,7 @@ pub(crate) enum ChatKind {
 fn conversation_fixture_fits_one_frame() {
     let json = include_str!("../../../web/remote/src/agents/chat.fixture.json");
     let event: ChatEvent = serde_json::from_str(json).unwrap();
+    assert_eq!(event.can_send, None);
     assert_eq!(event.row.as_ref(), Some(&event.agent));
     assert!(serde_json::to_vec(&event).unwrap().len() < 32 * 1024 - 32);
     let mut ids = std::collections::HashSet::new();
