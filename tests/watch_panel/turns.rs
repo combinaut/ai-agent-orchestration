@@ -1,6 +1,8 @@
 use super::*;
 use std::{io::Write, process::Stdio};
 
+const SID: &str = "00000000-1111-2222-3333-444444444444";
+
 fn hook(root: &Path, prompt: &str) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_orch"))
         .env_clear()
@@ -11,7 +13,7 @@ fn hook(root: &Path, prompt: &str) {
         .stdin(Stdio::piped())
         .spawn()
         .unwrap();
-    let event = json!({"session_id":"sid","hook_event_name":"UserPromptSubmit","prompt":prompt});
+    let event = json!({"session_id":SID,"prompt_id":"question","transcript_path":root.join(format!(".claude/projects/test/{SID}.jsonl")),"hook_event_name":"UserPromptSubmit","prompt":prompt});
     writeln!(child.stdin.take().unwrap(), "{event}").unwrap();
     assert!(child.wait().unwrap().success());
 }
@@ -30,8 +32,38 @@ fn claude_only_records_owner_prompts() {
         hook(root, prompt);
         assert!(!markers.exists());
     }
-    hook(root, "Please deploy.");
-    assert_eq!(fs::read_dir(markers).unwrap().count(), 1);
+}
+
+#[test]
+fn only_owner_sources_hold_after_the_transcript_arrives() {
+    for source in ["system", "", "typed", "queued", "suggestion_accepted"] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        review::due(root);
+        let coord = root.join(".claude/coordinator");
+        fs::write(
+            coord.join("watchers/bindings/architect-w1.json"),
+            json!({"runtime":"claude","session_id":SID}).to_string(),
+        )
+        .unwrap();
+        fs::create_dir_all(root.join(".claude/projects/test")).unwrap();
+        hook(root, "Hourly look, say ok.");
+        run(root, "todo");
+        assert!(review::read(root)["review"]["holds"].is_null());
+        let other = json!({"type":"user","promptId":"other","promptSource":"typed"});
+        let row = json!({"type":"user","promptId":"question","promptSource":source});
+        fs::write(
+            root.join(format!(".claude/projects/test/{SID}.jsonl")),
+            format!("{row}\n{other}\n"),
+        )
+        .unwrap();
+        run(root, "todo");
+        assert_eq!(
+            review::read(root)["review"]["holds"].is_object(),
+            matches!(source, "typed" | "queued" | "suggestion_accepted"),
+            "{source}"
+        );
+    }
 }
 
 #[cfg(feature = "remote")]

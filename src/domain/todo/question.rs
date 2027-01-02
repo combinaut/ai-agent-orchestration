@@ -107,6 +107,9 @@ pub(crate) fn note(text: &str) -> bool {
 
 pub(super) fn request(text: &str) -> bool {
     let lower = text.to_lowercase();
+    if lower.starts_with("ask later:") {
+        return false;
+    }
     lower.contains('?')
         || lower.contains("[1: ")
         || lower.split(|c: char| !c.is_alphabetic()).any(|word| {

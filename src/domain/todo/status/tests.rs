@@ -56,7 +56,7 @@ fn legacy_requests_include_unnumbered_questions() {
 
 #[test]
 fn merge_question_tracks_pr_even_with_choices() {
-    let text = "Merge: Merge infra 890? | Why: This fixes the report. [1: Yes] [2: Not now] [pick: 1] -> https://github.com/combinaut/infra/pull/890";
+    let text = "Merge: Merge combinaut/infra 890? | Why: This fixes the report. [1: Yes] [2: Not now] [pick: 1] -> https://github.com/combinaut/infra/pull/890";
     assert_eq!(
         crate::domain::todo::target::link(text).as_deref(),
         Some("https://github.com/combinaut/infra/pull/890")
@@ -149,7 +149,7 @@ fn informal_bullets_get_corrections_and_keep_wrapped_text() {
 
 #[test]
 fn merge_choices_require_the_same_pull_number() {
-    let text = "Merge: Merge infra 890? | Why: Ready. [1: Yes] [2: Not now] [pick: 1] -> https://github.com/combinaut/infra/pull/890";
+    let text = "Merge: Merge combinaut/infra 890? | Why: Ready. [1: Yes] [2: Not now] [pick: 1] -> https://github.com/combinaut/infra/pull/890";
     assert!(crate::domain::todo::question::parse(text).is_some());
     let mismatch = text.replace("pull/890", "pull/891");
     assert!(crate::domain::todo::question::parse(&mismatch).is_none());

@@ -1,40 +1,12 @@
 use crate::{external::watch, paths::Paths};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
+mod claude;
+pub(crate) use claude::record;
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
-
-fn marker(base: &Path, id: &str) -> PathBuf {
-    let name = hex::encode(Sha256::digest(id));
-    base.join("watchers/todo-turns").join(name)
-}
-
-pub(crate) fn record(paths: &Paths, id: &str, event: &str, prompt: &str) {
-    let path = marker(&paths.claude.root().join("coordinator"), id);
-    let turn = match event {
-        "UserPromptSubmit" if human(prompt) => (jiff::Timestamp::now().as_second(), false),
-        "Stop" | "StopFailure" => {
-            let Some((at, false)) = read(&path) else {
-                return;
-            };
-            (at, true)
-        }
-        _ => return,
-    };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Ok(bytes) = serde_json::to_vec(&turn) {
-        let _ = watch::atomic(&path, &bytes);
-    }
-}
-
-fn read(path: &Path) -> Option<(i64, bool)> {
-    serde_json::from_str(&watch::read(path, 128).ok()?).ok()
-}
 
 pub(crate) fn latest(base: &Path, owner: &str) -> Option<(i64, bool)> {
     let binding = watch::native::architect_binding(base, owner).ok()?;
@@ -42,7 +14,7 @@ pub(crate) fn latest(base: &Path, owner: &str) -> Option<(i64, bool)> {
     let chat = if binding["runtime"] == "codex" {
         codex_turn(id)
     } else {
-        read(&marker(base, id))
+        claude::latest(base, id)
     };
     #[cfg(feature = "remote")]
     let chat = chat.max(taken(id));
@@ -100,8 +72,14 @@ fn codex(home: &Path, id: &str) -> Option<(i64, bool)> {
     let path = Path::new(&path).canonicalize().ok()?;
     if !path.starts_with(home.join("sessions").canonicalize().ok()?)
         || !path.to_str()?.ends_with(&format!("-{id}.jsonl"))
-        || !path.is_file()
     {
+        return None;
+    }
+    last_prompt(&tail(&path)?)
+}
+
+fn tail(path: &Path) -> Option<Vec<u8>> {
+    if !path.is_file() {
         return None;
     }
     let mut file = File::open(path).ok()?;
@@ -109,7 +87,7 @@ fn codex(home: &Path, id: &str) -> Option<(i64, bool)> {
     file.seek(SeekFrom::Start(start)).ok()?;
     let mut tail = Vec::new();
     file.take(256 * 1024).read_to_end(&mut tail).ok()?;
-    last_prompt(&tail)
+    Some(tail)
 }
 
 fn last_prompt(tail: &[u8]) -> Option<(i64, bool)> {
@@ -122,17 +100,37 @@ fn last_prompt(tail: &[u8]) -> Option<(i64, bool)> {
             continue;
         }
         let payload = &row["payload"];
-        match payload["type"].as_str() {
-            Some("task_complete" | "turn_aborted") => ended = true,
-            Some("user_message") if !human(payload["message"].as_str()?) => ended = false,
-            Some("user_message") => {
-                let at = row["timestamp"].as_str()?.parse::<jiff::Timestamp>().ok()?;
-                return Some((at.as_second(), ended));
-            }
-            _ => {}
+        if matches!(
+            payload["type"].as_str(),
+            Some("task_complete" | "turn_aborted")
+        ) {
+            ended = true;
         }
+        let Some(text) = user_text(payload) else {
+            continue;
+        };
+        if !human(text) {
+            ended = false;
+            continue;
+        }
+        let at = row["timestamp"].as_str()?.parse::<jiff::Timestamp>().ok()?;
+        return Some((at.as_second(), ended));
     }
     None
+}
+
+fn user_text(payload: &Value) -> Option<&str> {
+    let item = &payload["item"];
+    match payload["type"].as_str()? {
+        "user_message" => payload["message"].as_str(),
+        "item_completed" if item["type"] == "UserMessage" => {
+            let block = &item["content"][0];
+            (block["type"] == "text")
+                .then(|| block["text"].as_str())
+                .flatten()
+        }
+        _ => None,
+    }
 }
 
 fn human(text: &str) -> bool {
