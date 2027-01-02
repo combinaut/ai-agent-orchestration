@@ -32,7 +32,7 @@ async function boxOf(part: Locator) {
 
 /** Sets the insets that an iPhone reports when it is held sideways. */
 async function sideways(page: Page) {
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   await page.locator(".safe-areas").evaluateAll((parts, camera) => {
     for (const part of parts) {
       if (part instanceof HTMLElement) {
@@ -45,7 +45,7 @@ async function sideways(page: Page) {
 }
 
 async function countHalves(page: Page, size: (typeof SIZES)[number]) {
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   assert.equal(await page.locator(".kit-detail").count(), isWide(size) ? 1 : 0);
   const { width } = await boxOf(page.locator("main"));
   assert.equal(width === size.width, !isWide(size));
@@ -87,7 +87,7 @@ async function visitColumn(page: Page) {
   await checkCentred(page.locator("h1"));
   await checkTabs(page);
 
-  await page.locator(".todo-card button").tap();
+  await page.locator(".todo-card > button").tap();
   await settled(page);
   checkColumn(await boxOf(page.locator(`${SHEET} .kit-sheet-card`)));
   await page.keyboard.press("Escape");
@@ -116,7 +116,7 @@ async function countLines(page: Page) {
   const lines = await page.locator(".todo-title").evaluate((title) => {
     return title.getBoundingClientRect().height / parseFloat(getComputedStyle(title).lineHeight);
   });
-  assert.equal(Math.round(lines), 3);
+  assert.equal(Math.round(lines), 2);
 }
 
 /** The text of the first row below the bar. */
@@ -149,8 +149,8 @@ async function turnList(page: Page) {
 }
 
 async function turnEntry(page: Page) {
-  await page.getByText("snoozed on Mac").waitFor();
-  await page.locator(".todo-card button").tap();
+  await page.getByText("1 for later").waitFor();
+  await page.locator(".todo-card > button").tap();
   await settled(page);
   await page.setViewportSize({ width: 390, height: 500 });
   await page.locator(`${SHEET} .kit-sheet-body`).evaluate((body) => body.scrollBy(0, 300));
@@ -185,8 +185,8 @@ const fontOf = (part: Locator) =>
   });
 
 async function readText(page: Page, { place }: (typeof TEXTS)[number]) {
-  await page.getByText("snoozed on Mac").waitFor();
-  await page.locator(".todo-card button").tap();
+  await page.getByText("1 for later").waitFor();
+  await page.locator(".todo-card > button").tap();
   const whole = page.locator(place).getByText(LONG_TEXT, { exact: true });
   assert.deepEqual(await fontOf(whole), { fontWeight: "400", size: 1 });
   if (place === SHEET) {
@@ -213,7 +213,7 @@ const CHECKS: Check[] = [
     mode: "long",
     visit: seeTwoEntries,
   },
-  { name: "sideways a card shows three lines of a long title", mode: "long", visit: countLines },
+  { name: "sideways a card shows two lines of a long title", mode: "long", visit: countLines },
   {
     name: "a turned phone keeps the tab and the place in its list",
     size: UPRIGHT,

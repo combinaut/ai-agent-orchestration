@@ -15,7 +15,7 @@ defineProps<{ item: TodoItem; band?: number; stale?: boolean; inRow?: boolean }>
     />
     <span v-else-if="band !== undefined" class="kit-dot" :class="`band-${band}`" />
     <span class="min-w-0 wrap-anywhere">
-      {{ [fromText(item), ...noteOf(item, inRow)].join(" · ") }}
+      {{ [fromText(item), ...noteOf(item)].join(" · ") }}
     </span>
     <span v-if="item.age && !inRow" class="todo-age">{{ item.age }}</span>
   </span>

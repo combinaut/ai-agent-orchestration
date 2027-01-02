@@ -22,7 +22,7 @@ const noteMovements = () => {
 };
 
 async function answerOne(page: Page) {
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   await page.addInitScript(noteMovements);
   await page.route("**/api/stream", (route) => route.abort());
   await page.route(

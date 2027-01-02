@@ -126,7 +126,11 @@ interface ScreenCheck {
 }
 
 const SCREENS: ScreenCheck[] = [
-  { ready: "snoozed on Mac", row: /date picker/, detail: "First free day" },
+  {
+    ready: "1 for later",
+    row: /date picker/,
+    detail: "Most trips start later in the week, so the first free day saves a tap.",
+  },
   {
     tab: "Agents",
     push: true,
@@ -159,7 +163,7 @@ const SCREENS: ScreenCheck[] = [
 ];
 
 async function visitAllScreens(page: Page, setting: Setting) {
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   assert.equal(await page.locator("nav button").count(), isWide(setting) ? 5 : 4);
   assert.deepEqual(await hiddenTabs(page), []);
   const todo = page
@@ -176,14 +180,14 @@ async function visitAllScreens(page: Page, setting: Setting) {
 }
 
 async function visitLargeText(page: Page) {
-  await page.getByText("snoozed on Mac").waitFor();
+  await page.getByText("1 for later").waitFor();
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
   assert.deepEqual(await hiddenTabs(page), []);
   assert.deepEqual(await cutOff(page), []);
 
-  const last = page.getByText("snoozed on Mac");
+  const last = page.getByText("1 for later");
   await last.scrollIntoViewIfNeeded();
   const [text, tabs] = [await last.boundingBox(), await page.locator("nav").boundingBox()];
   assert.ok(text && tabs && text.y + text.height <= tabs.y);
@@ -225,7 +229,7 @@ const RETURNS: Return[] = [
     name: "a confirmed session",
     answer: (route) => route.continue(),
     stays: true,
-    shows: "snoozed on Mac",
+    shows: "1 for later",
     rows: true,
   },
   {
@@ -257,7 +261,7 @@ const RETURNS: Return[] = [
 async function returnsTo(page: Page, { answer, awayMs = 0, stays, stream = true }: Return) {
   await page.getByText(ROW).first().waitFor();
   await page.setViewportSize({ width: 390, height: 500 });
-  const last = page.getByText("snoozed on Mac");
+  const last = page.getByText("1 for later");
   const topBefore = await topOf(last);
   await last.scrollIntoViewIfNeeded();
   const top = await topOf(last);
@@ -314,7 +318,7 @@ function testReturns(look: Setting["look"], browser: () => Browser) {
 
 const ADDRESSES = [
   { address: "/pair", signedIn: false, shows: "Pairing code", opens: "/pair" },
-  { address: "/pair", signedIn: true, shows: "snoozed on Mac", opens: "/todo" },
+  { address: "/pair", signedIn: true, shows: "1 for later", opens: "/todo" },
   { address: "/agents", signedIn: true, shows: "Other agents", opens: "/agents" },
   { address: "/machine", signedIn: true, shows: "Background watchers", opens: "/machine" },
   { address: "/safety", signedIn: true, shows: "Remote app is on", opens: "/safety" },

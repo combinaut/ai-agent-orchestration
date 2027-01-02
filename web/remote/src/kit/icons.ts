@@ -12,6 +12,7 @@ export const icons = {
   go: "M8.5 4.5L16 12l-7.5 7.5",
   cloud: "M4 4l16 16M7 18a4 4 0 0 1-.5-8M10 7a5 5 0 0 1 7.5 3.5A3.7 3.7 0 0 1 19.5 17",
   out: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  tick: "M5 12.5l4.5 4.5L19 7.5",
 } as const;
 
 export type IconName = keyof typeof icons;

@@ -25,7 +25,7 @@ async function readMarked(page: Page) {
   const rows = await rowsOfFirstTry(page);
   assert.equal(await page.getByText(REST).count(), 0);
   await rows.first().locator("button").click();
-  await sheet.getByText("Answer queued on Mac").waitFor();
+  await sheet.getByRole("button", { name: /First free day/ }).waitFor();
   assert.equal(await sheet.getByText(REST).count(), 0);
   await sheet.getByRole("button", { name: "Close" }).click();
   await rows.nth(62).locator("button").click();

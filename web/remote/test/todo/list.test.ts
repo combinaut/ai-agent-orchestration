@@ -15,36 +15,31 @@ const listOf = (list: TodoSnapshot, paused = false) =>
   mountInApp(() => h(TodoList, { list, paused }));
 const detailOf = (item: TodoItem, list = full) => mountInApp(() => h(TodoDetail, { list, item }));
 
-test("the reminder that is due is the open card, the others are rows below it", () => {
+test("the first active question is the open card, the rest are rows below, and later is folded", () => {
   const list = listOf(full);
   const card = list.find(".todo-card");
   const rows = list.findAll(".k-list .kit-row").map((row) => row.text());
 
-  assert.match(card.text(), /Lantern asks · Reminder due.*5m.*date picker/s);
+  assert.match(card.text(), /Lantern asks.*5 min.*date picker.*Most trips start later/s);
   assert.deepEqual(
-    card.findAll("ol li").map((choice) => choice.text()),
-    ["First free day", "Today"],
+    card.findAll(".todo-btn").map((button) => button.text().replace(/\s+/g, " ").trim()),
+    ["First free day Lantern would pick this", "Today"],
   );
-  assert.match(card.text(), /Answer queued on Mac$/);
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3);
   assert.match(rows[0] ?? "", /Keep the theme.*Harbor wants to merge/s);
   assert.match(rows[1] ?? "", /dock-tests.*Meadow is stuck · Waiting 22m/s);
-  assert.match(list.text(), /1 snoozed on Mac/);
-  assert.doesNotMatch(list.text(), /need you|Updated/);
+  assert.match(rows[2] ?? "", /1 for later/);
+  assert.doesNotMatch(list.text(), /need you|Updated|Approve on your Mac|snoozed on Mac/);
 });
 
-test("without a reminder the card is the first merge", () => {
-  const card = listOf({ ...full, questions: [{ ...question, reminder_due: false }] }).find(
-    ".todo-card",
-  );
+test("when a merge has reminder_due it takes the first card and names its PR", () => {
+  const card = listOf({
+    ...full,
+    merges: [{ ...merge, reminder_due: true }],
+    questions: [{ ...question, reminder_due: false }],
+  }).find(".todo-card");
 
-  assert.match(card.text(), /Harbor wants to merge.*Approve on your Mac/s);
-});
-
-test("a row says that the answer is queued", () => {
-  const list = listOf({ ...full, questions: [{ ...question, reminder_due: false }] });
-
-  assert.match(list.find(".k-list").text(), /Lantern asks · Answer queued/);
+  assert.match(card.text(), /Harbor wants to merge.*example\/shop#214.*Yes/s);
 });
 
 const lost: TodoSnapshot = { ...empty, status: { kind: "Unavailable", data: { since_utc: 0 } } };
@@ -73,18 +68,17 @@ const staleRows = (list: TodoSnapshot, paused = false) =>
 
 test("rows look stale while the source is old or the stream is paused", () => {
   assert.equal(staleRows(full), 0);
-  assert.equal(staleRows(full, true), 3);
-  assert.equal(staleRows({ ...full, status: old.status }), 3);
+  assert.equal(staleRows(full, true), 4);
+  assert.equal(staleRows({ ...full, status: old.status }), 4);
 });
 
-test("the detail names every choice and opens the PR outside", () => {
-  const choices = detailOf(question).findAll("ol li");
+test("the detail shows choice buttons, own words option, and opens the PR over HTTPS", () => {
+  const detail = detailOf(question);
+  const choices = detail.findAll(".todo-btn");
   const link = detailOf(merge).find("a");
 
-  assert.deepEqual(
-    choices.map((choice) => choice.text()),
-    ["First free day", "Today"],
-  );
+  assert.equal(choices.length, 2);
+  assert.match(detail.text(), /Answer in your own words/);
   assert.equal(link.attributes("href"), "https://github.com/example/shop/pull/214");
   assert.equal(link.attributes("rel"), "noopener noreferrer");
   assert.match(detailOf(stuck).text(), /State\s*Waiting 22m/);
@@ -100,8 +94,17 @@ test("hostile text in any field stays text", () => {
   const pr = { pr_url: "https://github.com/a/b/pull/1", pr_label: HOSTILE };
   const common = { ...question, owner: HOSTILE, title: HOSTILE, age: HOSTILE };
   const items: TodoItem[] = [
-    { ...common, kind: { kind: "Question", data } },
-    { ...common, id: "w-9", kind: { kind: "Merge", data: pr } },
+    {
+      ...common,
+      kind: { kind: "Question", data },
+      answer: { version: "v1", why: HOSTILE, choices: [HOSTILE], pick: 1 },
+    },
+    {
+      ...common,
+      id: "w-9",
+      kind: { kind: "Merge", data: pr },
+      answer: { version: "v2", why: HOSTILE, choices: ["Yes", "Not now"], pick: 1 },
+    },
   ];
   const list: TodoSnapshot = { ...full, questions: items, failures: [[HOSTILE, 0]] };
 

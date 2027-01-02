@@ -56,48 +56,26 @@ export const wholeText = ({ title, text }: TodoItem) => text ?? title;
 
 export const fromText = ({ kind, owner }: TodoItem) => `${owner} ${ASKS[kind.kind]}`;
 
-/** The short facts behind the name of who asks. Only a row says here that the answer is queued. */
-export function noteOf({ kind, reminder_due }: TodoItem, inRow = false): string[] {
-  return [
-    ...(kind.kind === "Stuck" ? [stuckText(kind.data.reason, kind.data.minutes)] : []),
-    ...(inRow && kind.kind === "Question" && kind.data.queued ? ["Answer queued"] : []),
-    ...(reminder_due ? ["Reminder due"] : []),
-  ];
+/** Short stuck detail shown beside the owner name. */
+export function noteOf({ kind }: TodoItem): string[] {
+  return kind.kind === "Stuck" ? [stuckText(kind.data.reason, kind.data.minutes)] : [];
 }
 
-/** Where the item is settled. */
-export function macText({ kind }: TodoItem): string {
-  if (kind.kind === "Merge") {
-    return "Approve on your Mac";
-  }
-
-  if (kind.kind === "Stuck") {
-    return "Look at it on your Mac";
-  }
-
-  if (kind.data.queued) {
-    return "Answer queued on Mac";
-  }
-
-  return kind.data.in_pane ? "Answer in pane on Mac" : "Answer on your Mac";
-}
-
-export const itemsOf = ({ merges, questions, stuck }: TodoSnapshot) => [
-  ...merges,
-  ...questions,
-  ...stuck,
-];
-
-/** The first reminder that is due comes first, then the order of the Mac. */
-export function orderedOf(list: TodoSnapshot): TodoItem[] {
-  const items = itemsOf(list);
+/** Active decision cards come from questions and merges, with a due reminder first. */
+export function activeOf({ questions, merges }: TodoSnapshot): TodoItem[] {
+  const items = [...questions, ...merges];
   const due = items.find(({ reminder_due }) => reminder_due);
 
   return due ? [due, ...items.filter((item) => item !== due)] : items;
 }
 
-/** Snoozed items are not counted. */
-export const openCount = (list: TodoSnapshot) => itemsOf(list).length + list.omitted;
+export const laterOf = ({ later }: TodoSnapshot): TodoItem[] => later ?? [];
+
+export const orderedOf = (list: TodoSnapshot): TodoItem[] => [...activeOf(list), ...list.stuck];
+
+/** Deferred items do not count toward the open dot. */
+export const openCount = (list: TodoSnapshot) =>
+  list.merges.length + list.questions.length + list.stuck.length + list.omitted;
 
 export const isStale = ({ status, failures }: TodoSnapshot) =>
   status.kind !== "Live" || failures.length > 0;
