@@ -1,0 +1,382 @@
+/* The swipe back of the page leaves these parts to the finger. */
+.kit-push .kit-sideways {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+@layer components {
+  .chat {
+    @apply relative px-safe-4 text-[1.0625rem] leading-[1.44];
+  }
+
+  .chat-text {
+    @apply mb-3.5 wrap-anywhere whitespace-pre-wrap;
+  }
+
+  .chat-heading {
+    @apply mb-1.5 font-semibold;
+  }
+
+  .chat-list {
+    @apply mb-3.5 grid gap-1.5 pl-6 wrap-anywhere;
+  }
+
+  .chat-nested {
+    margin-left: calc(var(--depth) * min(1.5rem, 8%));
+  }
+
+  .chat-list:has(+ .chat-nested),
+  .chat-nested:has(+ .chat-list) {
+    @apply mb-1.5;
+  }
+
+  .chat-table {
+    @apply mb-3.5 overflow-x-auto;
+    overscroll-behavior-x: contain;
+
+    & table {
+      @apply min-w-full border-collapse;
+    }
+
+    & tr {
+      @apply border-b border-(--kit-line);
+    }
+
+    & tbody > tr:last-child {
+      @apply border-b-0;
+    }
+
+    & :is(th, td) {
+      @apply px-2.5 py-2 text-start align-top first:pl-0 last:pr-0;
+    }
+
+    & th {
+      @apply font-semibold;
+    }
+
+    /* The most width that the words of a cell take. */
+    & :is(th, td) > div {
+      @apply max-w-[min(18rem,75cqw)] wrap-break-word;
+    }
+
+    /* The least width of a cell with a long text. */
+    & .chat-long > div {
+      @apply min-w-[min(9rem,60cqw)];
+    }
+
+    & .chat-link {
+      @apply wrap-break-word;
+    }
+  }
+
+  .chat-quote {
+    @apply mb-3.5 min-h-lh border-l-[0.19rem] border-(--kit-line) pl-[min(0.75rem,4%)];
+
+    & > :last-child {
+      @apply mb-0;
+    }
+
+    /* Quotes that are nested deeper stand at one indent. */
+    & & & & {
+      @apply border-l-0 pl-0;
+    }
+  }
+
+  .chat-rule {
+    @apply my-4 border-(--kit-line);
+  }
+
+  .chat-mine {
+    @apply mt-5 ml-auto w-fit max-w-[91%] rounded-[1.45rem] px-4 py-3;
+    background: var(--chat-mine);
+  }
+
+  .chat-question,
+  .chat-unknown {
+    @apply mb-3.5 border-l-[0.19rem] border-(--kit-line) pl-3;
+  }
+
+  .chat-question {
+    @apply border-(--kit-warn-mark);
+  }
+
+  .chat-label {
+    @apply text-[0.86rem] font-semibold text-(--kit-soft);
+  }
+
+  .chat-between {
+    @apply my-4 text-[0.89rem] wrap-anywhere text-(--kit-soft);
+
+    & strong {
+      @apply mr-1.5 font-semibold;
+    }
+  }
+
+  .chat-link {
+    @apply wrap-anywhere text-(--kit-tint) underline underline-offset-2;
+    unicode-bidi: isolate;
+  }
+
+  .chat-code {
+    @apply rounded-[0.35rem] bg-(--kit-fill) px-1 font-mono text-[0.88em];
+  }
+
+  .chat-fold,
+  .chat-earlier {
+    @apply flex min-h-11 min-w-11 cursor-pointer items-center gap-2 text-start text-[0.89rem] text-(--kit-soft);
+  }
+
+  .chat-top {
+    @apply flex min-h-11 items-center text-[0.89rem] wrap-anywhere text-(--kit-soft);
+  }
+
+  .chat-steps {
+    @apply mb-2;
+  }
+
+  .chat-fold::after {
+    content: "";
+    @apply ml-0.5 size-[0.44rem] flex-none -rotate-45 border-r-[1.6px] border-b-[1.6px];
+  }
+
+  .chat-fold[aria-expanded="true"]::after {
+    @apply rotate-45;
+  }
+
+  .chat-fold {
+    @apply max-w-full;
+  }
+
+  .chat-fold-text {
+    @apply min-w-0 truncate;
+  }
+
+  .chat-event {
+    @apply mb-3.5 text-[0.89rem] wrap-anywhere whitespace-pre-wrap text-(--kit-soft);
+  }
+
+  .chat-event-title {
+    @apply font-semibold;
+  }
+
+  .chat-pre {
+    @apply mb-2.5 overflow-x-auto rounded-[0.95rem] bg-(--kit-card) px-3.5 py-3 font-mono text-[0.8rem] leading-[1.6] whitespace-pre;
+    overscroll-behavior-x: contain;
+  }
+
+  .chat-command::before {
+    content: "$ ";
+    color: var(--kit-soft);
+  }
+
+  .chat-line {
+    @apply block min-h-lh w-max min-w-full;
+  }
+
+  .chat-head {
+    color: var(--kit-soft);
+  }
+
+  .chat-add {
+    color: var(--chat-add);
+  }
+
+  .chat-cut {
+    color: var(--chat-cut);
+  }
+
+  .chat-now {
+    @apply flex flex-wrap items-center gap-x-3;
+  }
+
+  /* The first spinner stands in the middle of the free page. */
+  .k-page:has(.chat-now-first) {
+    @apply flex flex-col;
+
+    & > .kit-detail-head {
+      @apply flow-root;
+    }
+  }
+
+  .chat:has(> .chat-now-first) {
+    @apply flex flex-auto flex-col;
+  }
+
+  .chat-now-first {
+    @apply m-auto;
+  }
+
+  .chat-now-line {
+    @apply flex min-h-11 min-w-0 items-center gap-2 text-[0.89rem] wrap-anywhere text-(--kit-soft);
+  }
+
+  /* It has the size of the mark of a state. */
+  .chat-wait {
+    @apply size-[1.05rem]! flex-none text-(--kit-soft)!;
+
+    @media (prefers-reduced-motion: reduce) {
+      & * {
+        animation: none !important;
+      }
+    }
+  }
+
+  .chat-now-text {
+    @apply min-w-0 font-medium text-(--kit-ink);
+  }
+
+  .chat-jump {
+    @apply pointer-events-none sticky z-10 h-0;
+    bottom: calc(var(--foot, 0rem) + 1.5rem);
+
+    & button {
+      @apply pointer-events-auto absolute bottom-0 left-1/2 grid size-11 min-h-[44px] min-w-[44px] -translate-x-1/2 cursor-pointer place-items-center rounded-full text-(--kit-ink);
+    }
+
+    & .chat-old {
+      @apply absolute bottom-0 left-1/2 ml-8 flex h-11 items-center rounded-full px-3 text-[0.89rem] whitespace-nowrap text-(--kit-soft);
+      background: var(--kit-card);
+    }
+
+    .k-material & button {
+      background: var(--kit-card);
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+    }
+  }
+
+  .chat-ai {
+    @apply truncate;
+  }
+
+  .chat-more {
+    @apply pointer-events-auto grid size-[44px] flex-none cursor-pointer place-items-center rounded-full text-(--kit-ink) low:col-start-3 low:justify-self-end;
+  }
+
+  /* Large text leaves the name its room between two smaller buttons. */
+  .kit-bar-in:has(> .chat-more) {
+    @container kit-pane (width < 18rem) {
+      @apply gap-2;
+
+      & .kit-push-back {
+        @apply size-[44px] min-h-[44px] min-w-[44px];
+      }
+
+      /* The AI has a line of its own, or two. */
+      @variant tall {
+        @apply h-auto flex-wrap gap-y-0;
+
+        & .kit-bar-names {
+          @apply contents;
+        }
+
+        & .kit-bar-title {
+          @apply min-w-0 flex-1;
+        }
+
+        & .kit-bar-sub {
+          @apply order-1 basis-full;
+        }
+
+        & .chat-ai {
+          @apply line-clamp-2 wrap-anywhere whitespace-normal;
+        }
+
+        & .kit-bar-state {
+          @apply static order-2 mr-0 h-auto basis-full justify-end;
+        }
+      }
+    }
+
+    /* A low bar has room for one line: the AI stands whole beside the name. */
+    @container kit-pane (width < 25rem) {
+      @variant low {
+        @apply grid-cols-[auto_minmax(0,1fr)_auto] gap-2;
+
+        & .kit-push-back {
+          @apply size-[44px] min-h-[44px] min-w-[44px];
+        }
+
+        & .kit-bar-names {
+          @apply flex items-baseline justify-center gap-2;
+        }
+
+        & .kit-bar-title {
+          @apply min-w-0;
+        }
+
+        & .kit-bar-sub {
+          @apply mt-0 flex-none;
+        }
+
+        & .kit-bar-state {
+          @apply absolute top-full right-0 mr-0 h-[1.4rem];
+        }
+      }
+    }
+  }
+
+  .kit-bar-state:has(+ .chat-more) {
+    @apply low:mr-14;
+  }
+
+  /* The bar above the page shows it. */
+  .chat > .chat-state {
+    @apply hidden;
+  }
+
+  /* Text too large for floating parts: the page stands between the bar and the tabs. */
+  @container kit-pane ((width < 18rem) or (height < 18rem)) {
+    .kit-page:has(.chat) {
+      --head: var(--bar);
+      max-height: calc(100% - var(--head) - var(--foot));
+      margin-top: var(--head);
+      padding-block: 0.5rem;
+      scroll-padding-block: 0;
+      mask-image: none;
+
+      /* The two lines of a low bar reach below it. */
+      @variant low {
+        --head: calc(var(--bar) + 12px);
+      }
+    }
+
+    .kit-push:has(.chat) .kit-bar .kit-bar-state {
+      @apply hidden;
+    }
+
+    .chat > .chat-state:not(:empty) {
+      @apply my-2 flex flex-wrap wrap-anywhere;
+    }
+
+    .chat-state .kit-bar-word {
+      @apply min-w-0;
+    }
+
+    .chat > .kit-banner {
+      @apply mx-0;
+    }
+
+    .chat > .kit-note {
+      @apply px-0;
+    }
+
+    .chat-jump {
+      @apply contents;
+
+      & button {
+        @apply sticky -mt-[44px] size-[44px] translate-x-0;
+        bottom: 0.5rem;
+        margin-left: calc(50% - 22px);
+      }
+
+      & .chat-old {
+        @apply static ml-0 h-auto w-fit whitespace-normal;
+      }
+    }
+  }
+}
+
+:root {
+  --chat-mine: light-dark(#e0ebfb, #1b3657);
+  --chat-add: light-dark(#11734f, #7ce3b6);
+  --chat-cut: light-dark(#b0403f, #ff9e9e);
+}

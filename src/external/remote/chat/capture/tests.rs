@@ -1,6 +1,7 @@
 mod history;
 use history::seed_logs;
 mod pairing;
+mod seat;
 use super::super::{BUSY, Id, Instant, Runtime};
 use super::*;
 use crate::domain::remote::{agents::AgentState, chat::Binding};
@@ -95,10 +96,13 @@ fn four_busy_logs_keep_eight_phones_isolated() {
     seed_logs(&hub, &dir);
     let logs = hub.work().unwrap().logs;
     assert_eq!(logs.len(), 4);
+    let generation = || hub.event(phones[0]).unwrap().page.generation;
+    assert_eq!(generation(), "");
     for (source, stamp) in logs {
         let capture = source.read(None, stamp);
         hub.store(&source, capture).unwrap();
     }
+    assert_ne!(generation(), "");
     for phone in phones {
         let event = hub.event(phone).unwrap();
         assert!(event.page.before.is_some());
@@ -175,13 +179,13 @@ fn same_session_reconnects_to_the_moved_pane_only() {
     hub.disconnect(device);
     let state = hub.lock().unwrap();
     let current = state
-        .selection(device, Id(1), event["row"].as_str().unwrap())
+        .selection(device, Id(1), event["row"].as_str().unwrap(), None)
         .unwrap();
     assert_eq!(current.selected, "q");
     assert_eq!(current.agent, "q");
-    let resumed = state.selection(device, Id(1), "a1").unwrap();
+    let resumed = state.selection(device, Id(1), "a1", None).unwrap();
     assert_eq!(resumed.agent, "q");
     assert!(resumed.changed);
-    assert!(state.selection(device, Id(2), "a1").is_err());
+    assert!(state.selection(device, Id(2), "a1", None).is_err());
     assert!(state.source("a1").is_err());
 }

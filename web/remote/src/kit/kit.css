@@ -394,6 +394,13 @@
       background: var(--kit-card);
     }
 
+    @variant wide {
+      &,
+      .k-material & {
+        inset-inline: max(0.45rem, 50% - 17rem);
+      }
+    }
+
     @variant low {
       &,
       .k-material & {
@@ -518,10 +525,6 @@
     @apply min-w-0 leading-[1.2] low:col-start-2 low:text-center;
   }
 
-  .kit-bar-banded {
-    @apply border-l-[0.19rem] border-(--band) pl-[0.6rem];
-  }
-
   .kit-bar-title {
     @apply truncate text-[1.06rem] font-bold tracking-[-0.015em];
 
@@ -616,6 +619,15 @@
     @apply border-l border-(--kit-line);
   }
 
+  .kit-detail-head {
+    @apply contents;
+  }
+
+  /* It stays in reach over a long page. */
+  .kit-detail-end {
+    @apply pointer-events-none sticky top-0 z-10 float-right pt-safe-4 pr-safe-4;
+  }
+
   .kit-alert-dot {
     @apply absolute rounded-full bg-(--kit-bad-key);
     top: 0.62em;
@@ -689,6 +701,11 @@
   outline: none;
 }
 
+/* The page fills its pane edge to edge. */
+.kit-page:focus-visible {
+  outline-offset: -3px;
+}
+
 /* A row fills its card edge to edge and centres its trailing chevron. */
 .kit-row > button {
   width: 100%;
@@ -737,6 +754,7 @@
 }
 
 .kit-split-left {
+  container-type: size;
   --tabs-bottom: max(calc(var(--k-safe-area-bottom) + 0.1rem), 0.5rem);
 }
 

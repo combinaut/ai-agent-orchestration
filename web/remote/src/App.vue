@@ -14,7 +14,11 @@ import { kApp } from "konsta/vue";
 import { watch } from "vue";
 
 const look = lookOf(navigator.userAgent);
-const live: Live = new Live({ check: () => session.check(), lock: () => session.lock() });
+const live: Live = new Live({
+  check: () => session.check(),
+  lock: () => session.lock(),
+  post: (path, body) => session.post(path, body),
+});
 const session: Session = new Session(() => live.clear());
 const { phase } = session;
 const { todo: pause } = live.shown;

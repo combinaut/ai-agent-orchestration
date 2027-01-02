@@ -1,5 +1,8 @@
 use super::{App, Session, Sessions, StatusCode, login, visitor};
-use crate::external::remote::{clock, http::checked_csrf, safety::Safety};
+use crate::{
+    domain::remote::chat::opaque,
+    external::remote::{clock, http::checked_csrf, safety::Safety},
+};
 use axum::{Json, extract::State, http::HeaderMap};
 use std::time::Duration;
 
@@ -9,6 +12,8 @@ pub(in crate::external::remote::http) struct SessionInfo {
     signed_in: bool,
     csrf: String,
     seconds_left: u64,
+    /// The same for each session of one paired device.
+    device: Option<String>,
 }
 
 pub(in crate::external::remote::http) async fn session(
@@ -21,11 +26,13 @@ pub(in crate::external::remote::http) async fn session(
             signed_in: true,
             csrf: v.csrf,
             seconds_left: v.left.as_secs(),
+            device: Some(format!("{:016x}", opaque(&v.device.uuid().to_string()))),
         },
         None => SessionInfo {
             signed_in: false,
             csrf: login::open(&session).await?,
             seconds_left: 0,
+            device: None,
         },
     };
     Ok(Json(info))

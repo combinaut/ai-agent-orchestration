@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import KitAction from "#app/kit/KitAction.vue";
-import { signOut } from "#app/session/passkey.ts";
 import type { Session } from "#app/session/Session.ts";
 import { useAction } from "#app/session/useAction.ts";
 
 const { session } = defineProps<{ session: Session }>();
 const { busy, error, run } = useAction(
-  () => signOut(session),
+  () => session.signOut(),
   "Could not sign out. Try again, or run orch remote off on the Mac.",
 );
 </script>

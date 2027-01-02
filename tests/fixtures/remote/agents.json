@@ -12,6 +12,7 @@
     "role": {
       "kind": "Coordinator"
     },
+    "seat": "3853eaf4103ec575",
     "state": {
       "kind": "Working"
     }
@@ -30,6 +31,7 @@
         "role": {
           "kind": "Architect"
         },
+        "seat": "2a41fd1140c9aede",
         "state": {
           "kind": "Waiting"
         }
@@ -48,6 +50,7 @@
           "role": {
             "kind": "Worker"
           },
+          "seat": "e6a5307a2a55a399",
           "state": {
             "kind": "Working"
           },
@@ -71,6 +74,7 @@
       "role": {
         "kind": "Architect"
       },
+      "seat": "4f2dc83f4015f77f",
       "state": {
         "kind": "Unknown"
       }
