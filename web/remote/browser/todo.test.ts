@@ -247,6 +247,7 @@ async function doubleTapAndArrive(page: Page) {
   await btn.click();
   await btn.click({ force: true });
   await page.locator(".todo-tick").waitFor();
+  assert.doesNotMatch(await btn.innerText(), /Sent/i);
   assert.equal(bodies.length, 1);
   assert.equal(bodies[0]?.id, QUESTION.id);
   assert.equal(bodies[0]?.version, "v1");
@@ -373,14 +374,17 @@ async function checkRowAgeCentred(page: Page, label: string) {
         btn: box("button"),
         end: box(".todo-row-end"),
         age: box(".todo-row-age"),
-        go: box(".todo-row-go"),
+        go: box("svg"),
       };
     }),
   );
+  const arrow = await page.locator(".todo-later-fold svg").boundingBox();
+  assert.ok(arrow);
   assert.ok(boxes.length > 0, `${label}: no rows`);
 
   for (const { btn, end, age, go } of boxes) {
     assert.ok(btn && end && age && go, `${label}: missing part`);
+    assert.deepEqual([go.width, go.height], [arrow.width, arrow.height]);
     assert.ok(Math.abs(mid(age) - mid(go)) <= 2, `${label}: age not aligned with arrow`);
     assert.ok(age.right <= go.left + 1, `${label}: age overlaps arrow`);
     assert.ok(Math.abs(mid(end) - mid(btn)) <= 2, `${label}: age+arrow not centred in row`);
@@ -443,6 +447,7 @@ const MANY_SNAP: TodoSnapshot = { ...emptyTodo, rev: 20, questions: MANY_QUESTIO
 const MIXED_AGE_SNAP: TodoSnapshot = {
   ...emptyTodo,
   rev: 30,
+  later: [LATER_WAKE],
   questions: [
     QUESTION,
     {
@@ -466,14 +471,168 @@ const MIXED_AGE_SNAP: TodoSnapshot = {
   ],
 };
 
+const secondMerge: TodoItem = {
+  ...MERGE,
+  id: "w-0011223344556682",
+  title: "Merge infra 891?",
+  kind: {
+    kind: "Merge",
+    data: {
+      pr_url: "https://github.com/combinaut/infra/pull/891",
+      pr_label: "combinaut/infra#891",
+    },
+  },
+  answer: {
+    ...MERGE.answer,
+    choices: ["Yes", "Not now"],
+    version: "v5",
+    link: "https://github.com/combinaut/infra/pull/891",
+  },
+};
+
+async function repeatedTap(page: Page, reduced: boolean) {
+  await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+  const ids: string[] = [];
+  await page.route("**/api/todo/answer", async (route) => {
+    ids.push(route.request().postDataJSON().id);
+    await route.fulfill({ json: { status: "queued" } });
+  });
+  const button = page.locator(".todo-card:not([inert]) .todo-btn-pick");
+  const box = await button.boundingBox();
+  assert.ok(box);
+  const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await tap();
+  await page.getByText("combinaut/infra#891", { exact: true }).waitFor();
+  await page.waitForTimeout(reduced ? 165 : 290);
+  await tap();
+  await page.locator(".todo-card:not([inert]) .todo-btn-pick:enabled").waitFor();
+  assert.deepEqual(ids, [MERGE.id]);
+  await button.click();
+  await page.getByText("All answered").waitFor();
+  assert.deepEqual(ids, [MERGE.id, secondMerge.id]);
+}
+
+async function spanningPress(page: Page, mac: LiveFixture) {
+  const ids: string[] = [];
+  await page.route("**/api/todo/answer", async (route) => {
+    ids.push(route.request().postDataJSON().id);
+    await route.fulfill({ json: { status: "queued" } });
+  });
+  const button = page.locator(".todo-card:not([inert]) .todo-btn-pick");
+  await button.focus();
+  await page.keyboard.down("Space");
+  mac.push({
+    ...emptyTodo,
+    rev: 11,
+    merges: [{ ...MERGE, answer: secondMerge.answer, title: "Changed question" }],
+  });
+  await page.getByText("Changed question").waitFor();
+  await page.keyboard.up("Space");
+  const box = await button.boundingBox();
+  assert.ok(box);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.locator(".todo-card:not([inert]) .todo-btn-pick:enabled").waitFor();
+  await page.mouse.up();
+  await settled(page);
+  assert.deepEqual(ids, []);
+  await button.press("Enter");
+  await page.getByText("All answered").waitFor();
+  assert.deepEqual(ids, [MERGE.id]);
+}
+
+async function goneDuringRetry(page: Page, mac: LiveFixture) {
+  await page.route("**/api/todo/answer", async (route) => {
+    await route.abort();
+    mac.push({ ...emptyTodo, rev: 11 });
+  });
+  await page.locator(".todo-card .todo-btn-pick").click();
+  await page.getByText("All answered").waitFor();
+  await page.waitForTimeout(550);
+  assert.equal(await page.getByText("Sent to Travel").count(), 0);
+}
+
+async function draftUpdates(page: Page, mac: LiveFixture) {
+  await page.locator(".todo-card-head").click();
+  await page.getByText("Answer in your own words").click();
+  const editor = page.getByLabel("Your answer");
+  await editor.fill("Next week");
+  mac.push({ ...CONTRACT_SNAP, rev: 11, questions: [{ ...QUESTION, age: "6 min" }] });
+  await page.getByText("6 min", { exact: true }).first().waitFor();
+  assert.equal(await editor.count(), 1);
+  assert.equal(await editor.inputValue(), "Next week");
+  mac.push({
+    ...CONTRACT_SNAP,
+    rev: 12,
+    questions: [{ ...QUESTION, answer: { ...QUESTION_ANSWER, version: "v5" } }],
+  });
+  await page
+    .getByText(/draft cleared/i)
+    .first()
+    .waitFor();
+  assert.equal(await editor.count(), 0);
+}
+
+async function editRetry(page: Page) {
+  const sent: { text: string; request_id: string }[] = [];
+  await page.route("**/api/todo/answer", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill(
+      sent.length < 3 ? { status: 503, body: "" } : { json: { status: "queued" } },
+    );
+  });
+  await page.getByText("Write back").click();
+  const editor = page.getByLabel("Your answer");
+  await editor.fill("Yes");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const retry = page.getByRole("button", { name: "Try again" });
+  await retry.click();
+  await retry.waitFor();
+  await editor.fill("No");
+  await retry.click();
+  await page.getByText("Sent to Secrets").waitFor();
+  assert.deepEqual(sent[0], sent[1]);
+  assert.equal(sent[2]?.text, "No");
+  assert.notEqual(sent[1]?.request_id, sent[2]?.request_id);
+}
+
 const CASES = [
+  {
+    name: "keyboard and mouse presses spanning replacement stay inert",
+    initial: { ...emptyTodo, rev: 10, merges: [MERGE] },
+    run: spanningPress,
+  },
+  ...[true, false].map((reduced) => ({
+    name: `same spot on consecutive merges, reduced motion ${reduced}`,
+    initial: { ...emptyTodo, merges: [MERGE, secondMerge] },
+    run: (page: Page) => repeatedTap(page, reduced),
+    allow: undefined,
+  })),
+  {
+    name: "removal during backoff does not confirm delivery",
+    initial: CONTRACT_SNAP,
+    run: goneDuringRetry,
+    allow: /Failed to load resource|api\/todo/,
+  },
+  {
+    name: "draft survives age updates and clears on version change",
+    initial: CONTRACT_SNAP,
+    run: draftUpdates,
+  },
+  {
+    name: "retry uses the visible answer and keeps the ID only for unchanged text",
+    initial: MERGE_AND_WRITE,
+    run: editRetry,
+    allow: /Failed to load resource|503/,
+  },
+
   {
     name: "age stands beside arrow, on one line and centred in row at 320/430 px and 200%",
     initial: MIXED_AGE_SNAP,
     run: ageBesideArrowCentred,
   },
   {
-    name: "double tap sends once, shows sent immediately, and confirms arrival",
+    name: "double tap sends once, shows progress, and confirms arrival",
     initial: CONTRACT_SNAP,
     run: doubleTapAndArrive,
   },

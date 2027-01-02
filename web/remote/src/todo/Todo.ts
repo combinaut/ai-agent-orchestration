@@ -3,14 +3,21 @@ import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 import { computed, reactive, shallowRef, type Ref, type ShallowRef } from "vue";
 
-const MAX_ITEMS = 64;
+const DRAFT_CLEARED = "Question changed or closed. Draft cleared.";
 const MAX_FLIGHT = 4;
 const MAX_TEXT = 512;
 
-export interface PendingAction {
-  kind: "answer" | "wake";
+type Phase =
+  | { state: "idle" }
+  | { state: "pending"; spec: Spec }
+  | { state: "failed"; spec: Spec; error: FailureInfo }
+  | { state: "accepted" };
+
+interface Entry {
   version: string;
-  choice?: number;
+  draft: string;
+  writing: boolean;
+  phase: Phase;
 }
 
 export interface FailureInfo {
@@ -39,12 +46,14 @@ interface TodoHooks {
 interface Store {
   notice: string;
   laterOpen: boolean;
-  pending: Record<string, PendingAction>;
-  failed: Record<string, FailureInfo & { spec: Spec }>;
-  done: Record<string, string>;
+  entries: Map<string, Entry>;
+  replacing: boolean;
 }
 
 interface Ctx {
+  flights: Set<string>;
+  replaceT?: ReturnType<typeof setTimeout>;
+
   h: TodoHooks;
   s: Store;
   held: ShallowRef<TodoSnapshot | undefined>;
@@ -63,21 +72,29 @@ export const makeRequestId = (): string =>
     b.toString(16).padStart(2, "0"),
   ).join("");
 
-function put<V>(map: Record<string, V>, key: string, val: V) {
-  map[key] = val;
-  const keys = Object.keys(map);
-
-  if (keys.length > MAX_ITEMS && keys[0] !== undefined) {
-    delete map[keys[0]];
-  }
+function entryFor(c: Ctx, item: TodoItem) {
+  const version = item.answer?.version;
+  const entry = c.s.entries.get(item.id);
+  return entry?.version === version ? entry : undefined;
 }
 
-function prune<V>(map: Record<string, V>, ok: (k: string, v: V) => boolean) {
-  for (const [k, v] of Object.entries(map)) {
-    if (!ok(k, v)) {
-      delete map[k];
-    }
+function edit(c: Ctx, item: TodoItem) {
+  const version = item.answer?.version;
+  if (!version || !current(c, item.id, version)) {
+    return;
   }
+  if (!entryFor(c, item)) {
+    c.s.entries.set(item.id, { version, draft: "", writing: false, phase: { state: "idle" } });
+  }
+  return c.s.entries.get(item.id);
+}
+
+function protectReplacement(c: Ctx) {
+  c.s.replacing = true;
+  clearTimeout(c.replaceT);
+  c.replaceT = setTimeout(() => {
+    c.s.replacing = false;
+  }, 600);
 }
 
 async function readMsg(res: Response): Promise<string> {
@@ -111,8 +128,15 @@ const allItems = (snap: TodoSnapshot) => [
   ...laterOf(snap),
 ];
 
-const openOnly = (done: Record<string, string>) => (i: TodoItem) =>
-  !i.answer || done[i.id] !== i.answer.version;
+function current(c: Ctx, id: string, version: string) {
+  const snap = c.h.data.value;
+  return snap && allItems(snap).some((i) => i.id === id && i.answer?.version === version);
+}
+
+function online(c: Ctx) {
+  const snap = c.h.data.value;
+  return snap && !c.h.paused() && !isStale(snap);
+}
 
 function specFor(item: TodoItem, v: string, extra: Record<string, unknown>): Spec {
   return {
@@ -140,81 +164,81 @@ function endHold(c: Ctx) {
   c.held.value = undefined;
 }
 
-function canWrite(c: Ctx, id: string, v: string): boolean {
-  const snap = c.h.data.value;
-
+function canWrite(c: Ctx, item: TodoItem) {
   return (
-    Boolean(snap) &&
-    !c.h.paused() &&
-    !isStale(snap as TodoSnapshot) &&
-    !c.s.pending[id] &&
-    Object.keys(c.s.pending).length < MAX_FLIGHT &&
-    c.s.done[id] !== v
+    online(c) &&
+    !c.s.replacing &&
+    !c.flights.has(item.id) &&
+    c.flights.size < MAX_FLIGHT &&
+    entryFor(c, item)?.phase.state !== "accepted"
   );
 }
 
-async function retryLost(c: Ctx, spec: Spec, g: number): Promise<Response | "gone" | undefined> {
+async function retryLost(c: Ctx, spec: Spec, g: number): Promise<Response | undefined> {
   const ms = c.h.retryDelayMs?.() ?? 200 + Math.floor(Math.random() * 250);
   if (ms > 0) {
     await new Promise((r) => setTimeout(r, ms));
   }
 
-  const snap = c.h.data.value;
-  if (g !== c.gen || !snap) {
-    return undefined;
-  }
-
-  const present = allItems(snap).some((i) => i.id === spec.id && i.answer?.version === spec.v);
-  return present ? c.h.post(spec.path, spec.body).catch(() => undefined) : "gone";
-}
-
-async function failHttp(c: Ctx, spec: Spec, res: Response) {
-  const g = c.gen;
-  const msg = await readMsg(res);
-
-  if (g !== c.gen) {
+  if (g !== c.gen || !online(c) || !current(c, spec.id, spec.v)) {
     return;
   }
+  return c.h.post(spec.path, spec.body).catch(() => undefined);
+}
 
-  if (res.status === 409) {
+function finish(
+  c: Ctx,
+  entry: Entry,
+  { spec, res, message }: { spec: Spec; res?: Response; message: string },
+) {
+  if (res?.ok) {
+    entry.phase = { state: "accepted" };
+    entry.draft = "";
+    say(c, spec.kind === "wake" ? "Brought back" : `Sent to ${spec.owner}`);
+    return;
+  }
+  entry.phase = { state: "failed", spec, error: res ? httpErr(res.status, message) : LOST };
+  if (res?.status === 409) {
     c.h.refresh();
   }
-  put(c.s.failed, spec.id, { spec, ...httpErr(res.status, msg) });
 }
 
-async function finish(c: Ctx, spec: Spec, res: Response | "gone" | undefined) {
-  if (res === "gone" || res?.ok) {
-    if (res !== "gone") {
-      put(c.s.done, spec.id, spec.v);
-    }
-    say(c, spec.kind === "wake" ? "Brought back" : `Sent to ${spec.owner}`);
-  } else if (!res) {
-    put(c.s.failed, spec.id, { spec, ...LOST });
-  } else {
-    await failHttp(c, spec, res);
+async function runSend(c: Ctx, item: TodoItem, spec: Spec) {
+  const entry = edit(c, item);
+  if (!entry) {
+    return;
   }
-}
-
-async function runSend(c: Ctx, spec: Spec) {
   const g = c.gen;
-  c.s.pending[spec.id] = { kind: spec.kind, version: spec.v, choice: spec.choice };
-  delete c.s.failed[spec.id];
-
+  c.flights.add(item.id);
+  entry.phase = { state: "pending", spec };
   try {
-    let res: Response | "gone" | undefined;
-    try {
-      res = await c.h.post(spec.path, spec.body);
-    } catch {
-      res = await retryLost(c, spec, g);
+    const res = await c.h.post(spec.path, spec.body).catch(() => retryLost(c, spec, g));
+    const message = res && !res.ok ? await readMsg(res) : "";
+    if (g !== c.gen) {
+      return;
     }
-    if (g === c.gen) {
-      await finish(c, spec, res);
-    }
+    finish(c, entry, { spec, res, message });
   } finally {
     if (g === c.gen) {
-      delete c.s.pending[spec.id];
+      c.flights.delete(item.id);
     }
   }
+}
+
+function answer(c: Ctx, item: TodoItem, value: string | number) {
+  if (!item.answer) {
+    return;
+  }
+  const phase = entryFor(c, item)?.phase;
+  const field = typeof value === "string" ? "text" : "choice";
+  if (phase?.state === "failed" && phase.error.canRetry && phase.spec.body[field] === value) {
+    return runSend(c, item, phase.spec);
+  }
+  return runSend(
+    c,
+    item,
+    specFor(item, item.answer.version, { request_id: makeRequestId(), [field]: value }),
+  );
 }
 
 async function submitChoice(c: Ctx, item: TodoItem, choice: number) {
@@ -225,35 +249,46 @@ async function submitChoice(c: Ctx, item: TodoItem, choice: number) {
     Number.isInteger(choice) &&
     choice >= 1 &&
     choice <= a.choices.length &&
-    canWrite(c, item.id, a.version)
+    canWrite(c, item)
   ) {
-    await runSend(c, specFor(item, a.version, { request_id: makeRequestId(), choice }));
+    await answer(c, item, choice);
   }
 }
 
+const validText = (text: string) => text && [...text].length <= MAX_TEXT && !text.includes("\0");
+
 async function submitText(c: Ctx, item: TodoItem, raw: string) {
   const v = item.answer?.version;
-  if (!v || !canWrite(c, item.id, v)) {
+  if (!v || !canWrite(c, item)) {
     return;
   }
 
+  const entry = edit(c, item);
+  if (!entry) {
+    return;
+  }
+  entry.draft = raw;
   const text = raw.trim();
-  if (!text || [...text].length > MAX_TEXT || text.includes("\0")) {
+  if (!validText(text)) {
     const message = text
       ? "Keep your answer within 512 characters."
       : "Write an answer before sending.";
-    put(c.s.failed, item.id, { spec: specFor(item, v, {}), message, canRetry: false });
+    entry.phase = {
+      state: "failed",
+      spec: specFor(item, v, {}),
+      error: { message, canRetry: false },
+    };
     return;
   }
 
-  await runSend(c, specFor(item, v, { request_id: makeRequestId(), text }));
+  await answer(c, item, text);
 }
 
 async function submitWake(c: Ctx, item: TodoItem) {
   const v = item.answer?.version;
 
-  if (v && canWrite(c, item.id, v)) {
-    await runSend(c, {
+  if (v && canWrite(c, item)) {
+    await runSend(c, item, {
       id: item.id,
       owner: item.owner,
       v,
@@ -268,8 +303,15 @@ function reconcileCtx(c: Ctx, snap: TodoSnapshot) {
   const vers = new Map(
     allItems(snap).flatMap((i) => (i.answer ? [[i.id, i.answer.version] as const] : [])),
   );
-  prune(c.s.done, (id, v) => vers.get(id) === v);
-  prune(c.s.failed, (id, e) => vers.get(id) === e.spec.v);
+  for (const [id, entry] of c.s.entries) {
+    if (vers.get(id) === entry.version) {
+      continue;
+    }
+    if (entry.draft && entry.phase.state !== "accepted") {
+      say(c, DRAFT_CLEARED);
+    }
+    c.s.entries.delete(id);
+  }
 }
 
 function clearCtx(c: Ctx) {
@@ -278,15 +320,16 @@ function clearCtx(c: Ctx) {
   clearTimeout(c.noteT);
   c.s.notice = "";
   c.s.laterOpen = false;
-  c.s.pending = {};
-  c.s.failed = {};
-  c.s.done = {};
+  c.s.entries.clear();
+  c.flights.clear();
+  clearTimeout(c.replaceT);
+  c.s.replacing = false;
 }
 
 function buildView(c: Ctx) {
   return computed<TodoSnapshot | undefined>(() => {
     const base = c.held.value ?? c.h.data.value;
-    const keep = openOnly(c.s.done);
+    const keep = (item: TodoItem) => entryFor(c, item)?.phase.state !== "accepted";
 
     return (
       base && {
@@ -300,11 +343,48 @@ function buildView(c: Ctx) {
 }
 
 async function retryFailed(c: Ctx, item: TodoItem) {
-  const e = c.s.failed[item.id];
-
-  if (e?.canRetry && item.answer?.version === e.spec.v && canWrite(c, item.id, e.spec.v)) {
-    await runSend(c, e.spec);
+  const entry = entryFor(c, item);
+  const phase = entry?.phase;
+  if (!entry || phase?.state !== "failed" || !phase.error.canRetry || !canWrite(c, item)) {
+    return;
   }
+  if (typeof phase.spec.body.text === "string") {
+    await submitText(c, item, entry.draft);
+  } else {
+    await runSend(c, item, phase.spec);
+  }
+}
+
+function editor(c: Ctx, item: TodoItem) {
+  const entry = entryFor(c, item);
+  return {
+    draft: entry?.draft ?? "",
+    writing: entry?.writing ?? false,
+    toggle() {
+      const e = edit(c, item);
+      if (e) {
+        e.writing = !e.writing;
+      }
+    },
+    input(value: string) {
+      const e = edit(c, item);
+      if (e) {
+        e.draft = value;
+      }
+    },
+  };
+}
+
+function pending(c: Ctx, id: string) {
+  const phase = c.s.entries.get(id)?.phase;
+  return phase?.state === "pending" ? phase.spec : undefined;
+}
+
+function failure(c: Ctx, id: string) {
+  const phase = c.s.entries.get(id)?.phase;
+  return phase?.state === "failed"
+    ? { ...phase.error, text: typeof phase.spec.body.text === "string" }
+    : undefined;
 }
 
 function startHold(c: Ctx) {
@@ -315,20 +395,33 @@ function startHold(c: Ctx) {
 }
 
 /** Single state owner for To do submissions, wake actions, and optimistic reconciliation. */
-export function createTodo(hooks: TodoHooks) {
-  const c: Ctx = {
+function context(hooks: TodoHooks): Ctx {
+  return {
     h: hooks,
-    s: reactive({ notice: "", laterOpen: false, pending: {}, failed: {}, done: {} }),
+    s: reactive({
+      notice: "",
+      laterOpen: false,
+      entries: new Map<string, Entry>(),
+      replacing: false,
+    }),
     held: shallowRef<TodoSnapshot | undefined>(),
     gen: 0,
+    flights: new Set(),
   };
-
+}
+export function createTodo(hooks: TodoHooks) {
+  const c = context(hooks);
   return {
     notice: computed(() => c.s.notice),
+    draftCleared: computed(() => c.s.notice === DRAFT_CLEARED),
     laterOpen: computed(() => c.s.laterOpen),
     view: buildView(c),
-    pendingOf: (id: string) => c.s.pending[id],
-    errorOf: (id: string): FailureInfo | undefined => c.s.failed[id],
+    replacing: computed(() => c.s.replacing),
+    protectReplacement: () => protectReplacement(c),
+    editor: (item: TodoItem) => editor(c, item),
+    pendingOf: (id: string) => pending(c, id),
+    errorOf: (id: string) => failure(c, id),
+
     toggleLater: () => {
       c.s.laterOpen = !c.s.laterOpen;
     },

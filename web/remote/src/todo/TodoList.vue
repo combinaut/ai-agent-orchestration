@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import KitEmpty from "#app/kit/KitEmpty.vue";
-import KitIcon from "#app/kit/KitIcon.vue";
 import KitMark from "#app/kit/KitMark.vue";
 import KitRow from "#app/kit/KitRow.vue";
 import KitSource from "#app/kit/KitSource.vue";
@@ -17,7 +16,7 @@ import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 import { kList, kListItem } from "konsta/vue";
-import { computed, ref } from "vue";
+import { computed } from "vue";
 
 const { list, todo, paused } = defineProps<{
   list: TodoSnapshot;
@@ -29,10 +28,7 @@ const { list, todo, paused } = defineProps<{
 }>();
 const emit = defineEmits<{ pick: [id: string]; agent: [id: string] }>();
 
-const localLater = ref(false);
-const laterOpen = computed(() => todo?.laterOpen.value ?? localLater.value);
-const toggleLater = () => (todo ? todo.toggleLater() : (localLater.value = !localLater.value));
-
+const laterOpen = computed(() => todo?.laterOpen.value ?? false);
 const stale = computed(() => paused || isStale(list));
 const empty = computed(() => emptyTitle(list, paused));
 const next = computed(() => heroOf(list));
@@ -95,10 +91,11 @@ useMoves();
         link-component="button"
         :link-props="{ type: 'button', 'aria-current': item.id === selected ? 'true' : undefined }"
         class="kit-row todo-item"
+        title-wrap-class="todo-row-wrap"
         :class="{ 'kit-stale': stale }"
         @click="emit('pick', item.id)"
       >
-        <template #inner>
+        <template #title>
           <span class="todo-row">
             <span class="todo-row-main">
               <span class="todo-row-title">{{ item.title }}</span>
@@ -106,7 +103,6 @@ useMoves();
             </span>
             <span class="todo-row-end">
               <span v-if="item.age" class="todo-row-age">{{ item.age }}</span>
-              <kit-icon name="go" class="todo-row-go" />
             </span>
           </span>
         </template>
@@ -125,7 +121,7 @@ useMoves();
         :link-props="{ type: 'button', 'aria-expanded': laterOpen ? 'true' : 'false' }"
         class="kit-row todo-later-fold"
         :class="{ 'kit-stale': stale, 'todo-later-open': laterOpen }"
-        @click="toggleLater"
+        @click="todo?.toggleLater()"
       >
         <template #title>
           <span class="todo-later-label">{{ later.length }} for later</span>
@@ -167,7 +163,7 @@ useMoves();
     </k-list>
     <p v-if="list.omitted > 0" class="kit-footnote">+{{ list.omitted }} more items not shown</p>
     <div v-if="todo?.notice.value" class="todo-toast" role="status">
-      <kit-mark sign="okay" />
+      <kit-mark v-if="!todo.draftCleared.value" sign="okay" />
       {{ todo.notice.value }}
     </div>
   </div>

@@ -27,6 +27,11 @@ const emit = defineEmits<{ pick: [] }>();
       <span class="todo-title">{{ item.title }}</span>
       <span v-if="item.answer?.why" class="todo-why">{{ item.answer.why }}</span>
     </button>
-    <todo-actions :item="item" :todo="todo" :stale="stale" />
+    <todo-actions
+      :key="JSON.stringify([item.id, item.answer?.version])"
+      :item="item"
+      :todo="todo"
+      :stale="stale"
+    />
   </div>
 </template>

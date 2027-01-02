@@ -144,7 +144,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("choice tap marks sent at once, posts 1-based choice, prevents double tap, and removes on 200", async () => {
+test("choice tap shows progress, posts 1-based choice, prevents double tap, and removes on 200", async () => {
   const { promise: pendingPost, resolve: resolvePost } = Promise.withResolvers<Response>();
   const { todo, calls } = makeController(contractSnap, [pendingPost]);
 
@@ -421,4 +421,116 @@ test("stuck row shows owner coloured square and '<name> is stuck' without red ma
   assert.equal(row.find(".kit-mark").exists(), false);
   assert.match(row.text(), /Harbor is stuck/);
   assert.doesNotMatch(row.text(), /Blocked|Waiting/);
+});
+
+test("four answers can be in flight and capacity returns after completion", async () => {
+  const questions = Array.from({ length: 8 }, (_, i) => ({ ...asked, id: String(i) }));
+  const post = Promise.withResolvers<Response>();
+  const { todo, calls } = makeController({ ...empty, questions }, Array(8).fill(post.promise));
+  const sends = questions.map((item) => todo.answerChoice(item, 1));
+  assert.equal(calls.length, 4);
+  post.resolve(okJson({ status: "queued" }));
+  await Promise.all(sends);
+  const fifth = questions[4];
+  assert.ok(fifth);
+  await todo.answerChoice(fifth, 1);
+  assert.equal(calls.length, 5);
+});
+
+test("clear discards a late acceptance", async () => {
+  const post = Promise.withResolvers<Response>();
+  const { todo } = makeController(contractSnap, [post.promise]);
+  const sending = todo.answerChoice(asked, 1);
+  todo.clear();
+  post.resolve(okJson({ status: "queued" }));
+  await sending;
+  assert.equal(todo.notice.value, "");
+  assert.equal(viewOf(todo).questions.length, 1);
+});
+
+test("disconnect blocks writes during the notice delay", async () => {
+  const newest = fakeStreams();
+  const post = vi.fn<() => Promise<Response>>(async () => okJson({ status: "queued" }));
+  const live = new Live({ check: async () => true, lock: vi.fn<() => void>(), post });
+  live.start();
+  newest().send("todo", contractSnap);
+  newest().fail();
+  await live.todo.answerChoice(asked, 1);
+  live.clear();
+  assert.equal(post.mock.calls.length, 0);
+});
+
+test("a paused connection stops a lost reply retry", async () => {
+  const { todo, calls, pause } = makeController(contractSnap, [new Error(), okJson({})]);
+  const sending = todo.answerChoice(asked, 1);
+  pause.value = { text: "Offline", reload: false };
+  await sending;
+  assert.equal(calls.length, 1);
+});
+
+test("an old version cannot send or retry", async () => {
+  const { todo, calls, data } = makeController(contractSnap, [new Error(), okJson({})]);
+  const sending = todo.answerChoice(asked, 1);
+  data.value = {
+    ...contractSnap,
+    questions: [{ ...asked, answer: { version: "v5", choices: ["Yes"] } }],
+  };
+  await sending;
+  assert.equal(todo.notice.value, "");
+  await todo.answerChoice(asked, 1);
+  assert.equal(calls.length, 1);
+});
+
+test("a removed question clears its draft and tells the owner", () => {
+  const { todo, data } = makeController(contractSnap, []);
+  todo.editor(asked).input("Next week");
+  data.value = empty;
+  todo.reconcile(empty);
+  assert.equal(todo.editor(asked).draft, "");
+  assert.match(todo.notice.value, /draft cleared/i);
+});
+
+test("a replacement blocks all answers until the new controls are ready", async () => {
+  const { todo, calls } = makeController(contractSnap, [okJson({})]);
+  todo.protectReplacement();
+  await todo.answerChoice(mergeItem, 1);
+  await todo.answerText(asked, "Yes");
+  assert.equal(calls.length, 0);
+  todo.clear();
+});
+
+test("a lost answer removed during backoff has no receipt", async () => {
+  const { todo, calls, data } = makeController(contractSnap, [new Error()]);
+  const sending = todo.answerChoice(asked, 1);
+  data.value = empty;
+  todo.reconcile(empty);
+  await sending;
+  assert.equal(calls.length, 1);
+  assert.equal(todo.notice.value, "");
+});
+
+test("unchanged text retries keep the request ID and edited text gets a new one", async () => {
+  const { todo, calls } = makeController(contractSnap, [
+    okJson({}, 503),
+    okJson({}, 503),
+    okJson({}),
+  ]);
+  await todo.answerText(asked, "Yes");
+  await todo.retry(asked);
+  todo.editor(asked).input("No");
+  await todo.retry(asked);
+  assert.deepEqual(calls[0]?.body, calls[1]?.body);
+  assert.equal(calls[2]?.body.text, "No");
+  assert.notEqual(calls[2]?.body.request_id, calls[1]?.body.request_id);
+});
+
+test("a failed choice cannot be retried over a visible own-words answer", async () => {
+  const { todo } = makeController(contractSnap, [okJson({}, 503)]);
+  const detail = mountInApp(() => h(TodoDetail, { list: viewOf(todo), item: asked, todo }));
+  await detail.find(".todo-btn-pick").trigger("click");
+  await flushPromises();
+  assert.equal(detail.find(".todo-retry").exists(), true);
+  await detail.find(".todo-own").trigger("click");
+  await detail.find("textarea").setValue("No");
+  assert.equal(detail.find(".todo-retry").exists(), false);
 });

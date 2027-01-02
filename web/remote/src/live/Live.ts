@@ -71,7 +71,8 @@ export class Live {
     this.chat = new Chat(hooks);
     this.todo = createTodo({
       data: this.data.todo,
-      paused: () => this.shown.todo.value !== undefined,
+      paused: () =>
+        !this.source || this.missing.has("todo") || this.pauses.todo.value !== undefined,
       post: hooks.post,
       refresh: () => this.refresh(),
     });

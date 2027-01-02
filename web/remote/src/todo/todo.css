@@ -134,11 +134,6 @@
   color: #fff;
 }
 
-.todo-tick svg {
-  width: 1.2rem;
-  height: 1.2rem;
-}
-
 .todo-own {
   margin-top: 0.75rem;
   display: flex;
@@ -220,8 +215,9 @@
   color: var(--kit-soft);
 }
 
-.todo-item > button > div.relative {
-  padding-inline-end: 1rem;
+.todo-row-wrap > div:first-child {
+  width: 100%;
+  white-space: normal;
 }
 
 .todo-row {
@@ -254,17 +250,9 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 0.35rem;
   font-size: 0.89rem;
   color: var(--kit-soft);
   white-space: nowrap;
-}
-
-.todo-row-go {
-  width: 0.6rem;
-  height: 0.9rem;
-  stroke-width: 2.6;
-  opacity: 0.55;
 }
 
 .todo-later-fold svg.opacity-20 {

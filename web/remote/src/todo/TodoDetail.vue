@@ -42,6 +42,9 @@ const safeLink = computed(
     <p v-if="paused && item.answer" class="kit-note mt-0 mb-2 px-0!" role="status">
       Offline — answers are off until your Mac reconnects.
     </p>
+    <p v-if="todo?.draftCleared.value" class="kit-note" role="status">
+      {{ todo.notice.value }}
+    </p>
     <p v-if="item.answer?.why" class="todo-why">{{ item.answer.why }}</p>
     <p v-if="item.text_on_mac" class="todo-mac">The rest of this text is on your Mac.</p>
     <ul v-if="pr && gatesOf(pr).length" class="todo-gates">
@@ -58,7 +61,14 @@ const safeLink = computed(
     >
       Open {{ item.owner }}
     </button>
-    <todo-actions v-else :item="item" :todo="todo" :stale="stale" in-sheet />
+    <todo-actions
+      :key="JSON.stringify([item.id, item.answer?.version])"
+      v-else
+      :item="item"
+      :todo="todo"
+      :stale="stale"
+      in-sheet
+    />
     <dl class="kit-facts @container">
       <kit-fact v-if="safeLink" :label="item.kind.kind === 'Merge' ? 'GitHub' : 'Link'">
         <a

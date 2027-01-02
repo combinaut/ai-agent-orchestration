@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import KitIcon from "#app/kit/KitIcon.vue";
 import type { Todo } from "#app/todo/Todo.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount } from "vue";
 
 const props = defineProps<{
   item: TodoItem;
@@ -11,24 +10,22 @@ const props = defineProps<{
   inSheet?: boolean;
 }>();
 
-const draft = ref("");
-const writing = ref(false);
-
-watch(
-  () => [props.item.id, props.inSheet, props.item.answer?.choices.length],
-  () => {
-    draft.value = "";
-    writing.value = Boolean(props.inSheet && props.item.answer?.choices.length === 0);
-  },
-  { immediate: true },
+const editor = computed(() => props.todo?.editor(props.item));
+const draft = computed(() => editor.value?.draft ?? "");
+const writing = computed(() =>
+  choices.value.length
+    ? props.inSheet && editor.value?.writing
+    : props.inSheet || editor.value?.writing,
 );
+const replacing = computed(() => props.todo?.replacing.value);
+onBeforeUnmount(() => props.todo?.protectReplacement());
 
 const pending = computed(() => props.todo?.pendingOf(props.item.id));
 const fail = computed(() => props.todo?.errorOf(props.item.id));
-const off = computed(() => Boolean(props.stale || pending.value));
+const off = computed(() => Boolean(props.stale || pending.value || replacing.value));
 const choices = computed(() => props.item.answer?.choices ?? []);
 const onInput = (e: Event) => {
-  draft.value = (e.target as HTMLTextAreaElement).value;
+  editor.value?.input((e.target as HTMLTextAreaElement).value);
 };
 
 function fallback({ kind, text_on_mac }: TodoItem): string {
@@ -50,7 +47,7 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
     <div v-if="choices.length" class="todo-btns">
       <button
         v-for="(choice, i) in choices"
-        :key="i"
+        :key="`${i}-${replacing}`"
         type="button"
         class="todo-btn"
         :class="{ 'todo-btn-pick': i + 1 === item.answer.pick }"
@@ -62,10 +59,7 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
         <span v-if="i + 1 === item.answer.pick" class="todo-pick-note">
           {{ item.owner }} would pick this
         </span>
-        <span v-if="pending?.choice === i + 1" class="todo-tick">
-          <kit-icon name="tick" />
-          Sent
-        </span>
+        <span v-if="pending?.choice === i + 1" class="todo-tick">Sending…</span>
       </button>
     </div>
     <button
@@ -73,7 +67,7 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
       type="button"
       class="todo-btn todo-btn-pick mt-4"
       :disabled="off"
-      @click="writing = true"
+      @click="editor?.toggle()"
     >
       Write back
     </button>
@@ -83,7 +77,7 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
       class="todo-own"
       :disabled="off"
       :aria-expanded="writing"
-      @click="writing = !writing"
+      @click="editor?.toggle()"
     >
       Answer in your own words
     </button>
@@ -98,21 +92,24 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
         :disabled="off"
         @input="onInput"
       />
-      <button type="submit" class="todo-btn todo-btn-pick" :disabled="off || !draft.trim()">
-        <span v-if="pending && !pending.choice" class="todo-tick">
-          <kit-icon name="tick" />
-          Sent
-        </span>
+      <button
+        :key="String(replacing)"
+        type="submit"
+        class="todo-btn todo-btn-pick"
+        :disabled="off || !draft.trim()"
+      >
+        <span v-if="pending && !pending.choice" class="todo-tick">Sending…</span>
         Send
       </button>
     </form>
     <div v-if="fail" class="todo-fail" role="alert">
       <p>{{ fail.message }}</p>
       <button
-        v-if="fail.canRetry"
+        v-if="fail.canRetry && (fail.text ? writing : !writing)"
         type="button"
+        :key="String(replacing)"
         class="todo-retry"
-        :disabled="off"
+        :disabled="off || (fail.text && !draft.trim())"
         @click="todo?.retry(item)"
       >
         Try again
