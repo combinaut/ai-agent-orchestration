@@ -34,16 +34,21 @@ pub(super) fn migrate(db: &Transaction<'_>) -> Result<()> {
 }
 
 pub(super) fn save(db: &Transaction<'_>, key: &Key, bytes: &[u8]) -> Result<()> {
+    let len = i64::try_from(bytes.len()).map_err(|_| rusqlite::Error::InvalidQuery)?;
+    if len > SMALL.cast_signed() {
+        return Ok(());
+    }
     db.execute(
-        "UPDATE cards SET thumb=?4 WHERE device=?1 AND draft=?2 AND item=?3
-         AND length(?4)<=?5 AND (SELECT coalesce(sum(length(thumb)),0) FROM cards)+length(?4)<=4194304",
-        params![
-            key.device.uuid().to_string(),
-            key.draft,
-            key.item,
-            bytes,
-            SMALL.cast_signed()
-        ],
+        "WITH newest AS (
+            SELECT rowid AS id, sum(length(thumb)) OVER (ORDER BY rowid DESC) AS used
+            FROM cards WHERE thumb IS NOT NULL
+         )
+         UPDATE cards SET thumb=NULL WHERE rowid IN (SELECT id FROM newest WHERE used>?1)",
+        [4 * MIB.cast_signed() - len],
+    )?;
+    db.execute(
+        "UPDATE cards SET thumb=?4 WHERE device=?1 AND draft=?2 AND item=?3",
+        params![key.device.uuid().to_string(), key.draft, key.item, bytes],
     )?;
     Ok(())
 }

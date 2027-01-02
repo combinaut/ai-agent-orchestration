@@ -54,10 +54,16 @@ pub(in crate::external::remote::log) fn append(
         }
         let path: String = row.get(0)?;
         words.push('\n');
-        words.push_str(&row.get::<_, String>(2)?);
+        let name: String = row.get(2)?;
+        words.push_str(&name);
         words.push('\n');
         words.push_str(&path);
-        if row.get::<_, bool>(1)? {
+        if row.get::<_, bool>(1)?
+            && matches!(
+                crate::domain::remote::message::suffix(&name).as_str(),
+                "heic" | "heif"
+            )
+        {
             words.push_str("\nJPEG: ");
             words.push_str(&path);
             words.push_str(".jpg");

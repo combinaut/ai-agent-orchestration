@@ -182,6 +182,10 @@ fn preview_survives_pickup_until_device_removal() {
         log.take(ID, None, now).unwrap().unwrap();
         log.sweep(now + 86400, false).unwrap();
         assert!(!path.exists());
+        let response = json_body(&a.post_to(FILES, &json!({"ids":[ID]})));
+        let card = &response[0]["files"][0];
+        assert_eq!(card["gone"], true);
+        assert_eq!(card["preview"], true);
         jpeg(&a, false, 1);
         let mut large = request();
         large["large"] = json!(true);

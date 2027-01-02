@@ -42,6 +42,7 @@ fn upload_heic_has_a_private_jpeg_and_skips_a_busy_converter() {
     let busy = CONVERTER.lock().unwrap();
     assert!(make(&file, || true).is_none());
     drop(busy);
+    cancel_converter(&file);
     assert!(make(&file, || true).unwrap().starts_with(&[255, 216, 255]));
     let jpeg = file.jpeg();
     let info = std::process::Command::new("/usr/bin/sips")
@@ -52,6 +53,19 @@ fn upload_heic_has_a_private_jpeg_and_skips_a_busy_converter() {
     assert!(String::from_utf8_lossy(&info.stdout).contains("pixelWidth: 180"));
     assert_eq!(jpeg.metadata().unwrap().permissions().mode() & 0o777, 0o600);
     assert!(fs::read(jpeg).unwrap().starts_with(&[0xff, 0xd8]));
+}
+
+fn cancel_converter(file: &Transfer) {
+    let checks = std::cell::Cell::new(0);
+    assert!(
+        make(file, || {
+            checks.set(checks.get() + 1);
+            checks.get() == 1
+        })
+        .is_none()
+    );
+    assert!(!file.jpeg().exists());
+    assert_eq!(checks.get(), 2);
 }
 
 #[test]
@@ -71,8 +85,29 @@ fn upload_preview_deadline_and_size() {
 }
 
 #[test]
+fn phone_photo_sizes() {
+    for format in ["jpeg", "heic", "heif"] {
+        check_sizes(format);
+    }
+}
+
+fn check_sizes(format: &str) {
+    for (w, h, ok) in [
+        (5712, 4284, true),
+        (8064, 6048, true),
+        (8192, 6144, false),
+        (10000, 5000, true),
+        (10000, 5001, false),
+    ] {
+        let info = format!("format: {format}\npixelWidth: {w}\npixelHeight: {h}");
+        assert_eq!(resize_to_fit(&info), ok.then_some(true), "{info}");
+    }
+}
+
+#[test]
 fn upload_skips_large_pixel_counts() {
-    let (_home, file) = fixture();
+    let (_home, mut file) = fixture();
+    file.path.set_extension("png");
     let result = std::process::Command::new("/usr/bin/sips")
         .args(["-Z", "4100", "web/remote/public/h180.png", "--out"])
         .arg(&file.path)
@@ -95,4 +130,10 @@ fn upload_pdf_first_page() {
     assert!(result.status.success());
     assert!(convert(&file, Instant::now(), &|| true).unwrap());
     assert!(fs::read(file.jpeg()).unwrap().starts_with(&[255, 216, 255]));
+    let info = std::process::Command::new("/usr/bin/sips")
+        .args(["-g", "pixelWidth"])
+        .arg(file.jpeg())
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&info.stdout).contains("pixelWidth: 1600"));
 }

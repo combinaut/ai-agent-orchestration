@@ -37,11 +37,11 @@ fn convert(file: &Transfer, start: Instant, live: &impl Fn() -> bool) -> io::Res
     info.rewind()?;
     let mut output = String::new();
     info.take(8192).read_to_string(&mut output)?;
-    let Some(edge) = edge(&output) else {
+    let Some(resize) = resize_to_fit(&output) else {
         return Ok(false);
     };
     let mut job = Exec::cmd("/usr/bin/sips").args(["-s", "format", "jpeg"]);
-    if edge > 1600.0 {
+    if resize {
         job = job.args(["-Z", "1600"]);
     }
     run(
@@ -54,7 +54,7 @@ fn convert(file: &Transfer, start: Instant, live: &impl Fn() -> bool) -> io::Res
     )
 }
 
-fn edge(output: &str) -> Option<f64> {
+fn resize_to_fit(output: &str) -> Option<bool> {
     let format = output
         .lines()
         .find_map(|l| l.trim().strip_prefix("format:"))?
@@ -62,6 +62,10 @@ fn edge(output: &str) -> Option<f64> {
     if !crate::domain::remote::message::previewable(format) {
         return None;
     }
+    let limit = match format {
+        "jpeg" | "heic" | "heif" => 50_000_000.0,
+        _ => 16_000_000.0,
+    };
     let value = |field: &str| {
         let number = output
             .lines()
@@ -69,16 +73,16 @@ fn edge(output: &str) -> Option<f64> {
             .trim()
             .parse::<f64>()
             .ok()?;
-        if !(0.0..=16_000_000.0).contains(&number) {
+        if !(0.0..=limit).contains(&number) {
             return None;
         }
         Some(number.ceil())
     };
     let width = value("pixelWidth:")?;
     let height = value("pixelHeight:")?;
-    (1.0..=16_000_000.0)
+    (1.0..=limit)
         .contains(&(width * height))
-        .then_some(width.max(height))
+        .then_some(format == "pdf" || width.max(height) > 1600.0)
 }
 
 fn run(job: Exec, start: Instant, live: &impl Fn() -> bool) -> io::Result<bool> {

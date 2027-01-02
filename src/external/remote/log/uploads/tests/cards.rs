@@ -2,7 +2,7 @@ use super::*;
 use crate::external::remote::log::cards::{SMALL, save};
 
 #[test]
-fn preview_budget_accepts_the_last_byte_and_rejects_overflow() {
+fn preview_budget_accepts_the_last_byte_and_rejects_oversized_images() {
     let (_home, log) = home();
     let item = key(1);
     ready(&log, item.clone());
@@ -23,13 +23,6 @@ fn preview_budget_accepts_the_last_byte_and_rejects_overflow() {
         )?;
         save(db, &item, &bytes)?;
         assert_eq!(size()?, SMALL.cast_signed());
-        db.execute("UPDATE cards SET thumb=NULL WHERE device!='test'", [])?;
-        db.execute(
-            "UPDATE cards SET thumb=zeroblob(4194304) WHERE device='test'",
-            [],
-        )?;
-        save(db, &item, &[1])?;
-        assert_eq!(size()?, 0);
         Ok(())
     })
     .unwrap();
@@ -60,4 +53,56 @@ fn preview_expiry_precedes_cleanup_and_pruning_removes_the_thumbnail() {
         .mailbox(|db| db.query_row("SELECT count(*) FROM cards", [], |r| r.get::<_, i64>(0)))
         .unwrap();
     assert_eq!(count, 0);
+}
+
+#[test]
+fn preview_budget_evicts_oldest_first_and_preserves_cards() {
+    let (_home, log) = home();
+    log.mailbox(|db| {
+        db.execute_batch(
+            "INSERT INTO cards VALUES('one','a','a','first',1,0,zeroblob(12));
+  INSERT INTO cards VALUES('two','b','b','second',2,0,zeroblob(18));
+  INSERT INTO cards VALUES('three','c','c','third',3,0,zeroblob(4194274));",
+        )
+    })
+    .unwrap();
+    let item = key(1);
+    ready(&log, item.clone());
+    log.mailbox(|db| {
+        save(db, &item, &[1; 13])?;
+        let mut q = db.prepare("SELECT length(thumb) FROM cards ORDER BY rowid")?;
+        let sizes = q
+            .query_map([], |row| row.get::<_, Option<i64>>(0))?
+            .collect::<Result<Vec<_>>>()?;
+        assert_eq!(sizes, [None, None, Some(4_194_274), Some(13)]);
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn preview_agent_gets_an_extra_jpeg_only_for_heif_photos() {
+    for ext in ["jpg", "jpeg", "png", "pdf", "gif", "webp", "HEIC", "heif"] {
+        let (_home, log) = home();
+        let item = key(1);
+        let Start::Write(mut file) = log
+            .start(item.clone(), Operation::Upload(format!("photo.{ext}"), 3))
+            .unwrap()
+        else {
+            panic!()
+        };
+        file.create().unwrap().write_all(b"abc").unwrap();
+        file.close().unwrap();
+        fs::write(file.jpeg(), b"preview").unwrap();
+        file.preview = true;
+        file.publish().unwrap();
+        let now = clock::seconds();
+        log.send(item.device, &message(), now, || Ok(7)).unwrap();
+        let text = log.take(&item.draft, None, now).unwrap().unwrap();
+        assert_eq!(
+            text.contains("\nJPEG: "),
+            matches!(ext, "HEIC" | "heif"),
+            "{ext}"
+        );
+    }
 }

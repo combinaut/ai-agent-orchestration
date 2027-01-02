@@ -11,7 +11,7 @@ const FILES: [(&str, &str); 7] = [
     ("licenses.txt", "text/plain; charset=utf-8"),
 ];
 
-const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; manifest-src 'self'; img-src 'self' blob:";
+const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; manifest-src 'self'; img-src 'self'";
 
 fn asset(addr: SocketAddr, path: &str, extra: &str) -> (String, Vec<u8>) {
     let mut stream = connect(addr);
