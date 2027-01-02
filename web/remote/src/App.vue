@@ -18,7 +18,7 @@ const live: Live = new Live({
   authorize: (xhr) => session.authorize(xhr),
   check: () => session.check(),
   lock: () => session.lock(),
-  post: (path, body) => session.post(path, body),
+  post: (...args) => session.post(...args),
 });
 const session: Session = new Session(() => live.clear());
 const { phase } = session;

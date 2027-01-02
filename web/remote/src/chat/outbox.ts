@@ -94,6 +94,7 @@ function markMissing(files: NonNullable<Draft["files"]>, missing: string[]) {
 const sizeOf = (text: string) => new TextEncoder().encode(text).length;
 /** Only the Mac can say where this message is. */
 const isOpen = ({ state, at }: Message) => state === "sent" || (state === "sending" && at !== 0);
+const archived = (m: Message) => m.state === "read" && m.files?.length;
 const isKnown = (at: number) => Math.abs(Date.now() - at) < KNOWN_MS;
 
 /**
@@ -500,20 +501,27 @@ export class Outbox {
   }
 
   private learn({ id, state, waits, why }: ChatSent) {
-    this.edit(id, (message) => Object.assign(message, { state, waits, why, again: false }));
+    this.shelf.change(({ messages }) => {
+      const message = messages.find((m) => m.id === id);
+      if (message) {
+        Object.assign(message, { state, waits, why, again: false });
+      }
+      trimHistory(messages);
+    });
   }
 
   /** A message that was read leaves first, and one that waits never. */
   private makeRoom() {
     this.shelf.change(({ messages }) => {
-      const read = messages.findIndex(({ state }) => state === "read");
+      trimHistory(messages);
+      const read = messages.findIndex((m) => m.state === "read" && !archived(m));
 
-      if (messages.length >= LIMITS.messages && read !== -1) {
+      if (messages.filter((m) => !archived(m)).length >= LIMITS.messages && read !== -1) {
         messages.splice(read, 1);
       }
     });
 
-    return this.kept.value.messages.length < LIMITS.messages;
+    return this.kept.value.messages.filter((m) => !archived(m)).length < LIMITS.messages;
   }
 
   private edit(id: string, work: (message: Message) => void) {
@@ -554,4 +562,10 @@ function waitOf(response?: Response) {
   const seconds = Number(response?.headers.get("retry-after") ?? 0);
 
   return seconds > 0 ? Math.min(seconds * 1_000, LONGEST_WAIT_MS) : undefined;
+}
+
+function trimHistory(messages: Message[]) {
+  for (const row of messages.filter(archived).slice(0, -64)) {
+    messages.splice(messages.indexOf(row), 1);
+  }
 }

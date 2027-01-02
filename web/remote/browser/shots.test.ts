@@ -139,7 +139,222 @@ async function retryStopped(page: Page) {
   await page.locator(".chat-say-send:enabled").waitFor();
 }
 
+async function picture(page: Page) {
+  return Buffer.from(
+    await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 420;
+      canvas.height = 300;
+      const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+      ctx.fillStyle = "#5194ab";
+      ctx.fillRect(0, 0, 420, 300);
+      return canvas.toDataURL("image/jpeg").split(",")[1] ?? "";
+    }),
+    "base64",
+  );
+}
+
+async function historyOf(page: Page, mac: Mac, total: number) {
+  await page.evaluate(
+    ({ seat, count }) => {
+      const messages = Array.from({ length: count }, (_, i) => ({
+        id: crypto.randomUUID(),
+        seat,
+        text: "View " + i,
+        state: "read",
+        at: 1,
+        next: 0,
+        tries: 0,
+        again: false,
+        waits: null,
+        why: null,
+        files: [
+          { id: crypto.randomUUID(), name: "Pier.jpg", size: 1234, ready: true, video: false },
+        ],
+      }));
+      localStorage.setItem("orch-messages", JSON.stringify({ messages }));
+      dispatchEvent(new StorageEvent("storage", { key: "orch-messages" }));
+    },
+    { seat: mac.chat.seat, count: total },
+  );
+}
+
+function filesOf(page: Page, requested: string[]) {
+  return page.evaluate((ids: string[]) => {
+    const rows = JSON.parse(localStorage.getItem("orch-messages") ?? "{}").messages;
+    return ids.map((id) => ({
+      id,
+      files: rows
+        .find((r: { id: string }) => r.id === id)
+        .files.map((f: { id: string; name: string; size: number }) => ({
+          id: f.id,
+          name: f.name,
+          size: f.size,
+          kind: f.name.split(".").pop(),
+          preview: true,
+          gone: false,
+        })),
+    }));
+  }, requested);
+}
+async function previews(page: Page, gate: Promise<void>, jpeg: Buffer) {
+  const calls: { large?: boolean }[] = [];
+  await page.route(/\/api\/chat\/(files|preview)$/, async (route) => {
+    const req = route.request();
+    assert.equal(req.method(), "POST");
+    assert.ok(req.headers()["x-csrf"]);
+    const body = req.postDataJSON();
+    calls.push(body);
+    await gate;
+    if (body.ids) {
+      const json = await filesOf(page, body.ids);
+      await route.fulfill({ json });
+    } else {
+      assert.ok(body.id && body.file && typeof body.large === "boolean");
+      await route.fulfill({ body: jpeg, contentType: "image/jpeg" });
+    }
+  });
+  return calls;
+}
+async function zoomPhoto(page: Page) {
+  const tile = button(page, "Pier.jpg");
+  await tile.tap();
+  await page.locator("dialog canvas").waitFor();
+  await page.waitForFunction(
+    () => document.querySelector("dialog canvas")?.getAttribute("width") === "420",
+  );
+
+  await page.keyboard.press("Escape");
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  assert.ok(await tile.evaluate((el) => document.activeElement === el));
+}
+async function readAgain(page: Page, mac: Mac) {
+  const id = mac.chat.inbox.sends[0]?.id;
+  assert.ok(id);
+  const tile = button(page, "Pier.jpg");
+  mac.chat.inbox.set(id, { state: "read", waits: null });
+  await page.getByText("Read", { exact: true }).waitFor();
+  mac.chat.send({
+    generation: "changed",
+    items: [{ id: "wake", kind: "Owner", text: "orch inbox " + id, call: null }],
+  });
+  await page.locator(".kit-push-open .kit-push-back").tap();
+  await page.locator(".kit-row button").nth(1).tap();
+  await page.locator(".kit-push-open .kit-push-back").tap();
+  await page.locator(".kit-row button").first().tap();
+  await tile.locator("canvas").waitFor();
+  await page.reload();
+  await page.getByRole("button", { name: "Agents", exact: true }).tap();
+  await page.locator(".kit-row button").first().tap();
+  await tile.locator("canvas").waitFor({ timeout: 4000 });
+  assert.equal(await page.locator(".chat-mine").count(), 1);
+  assert.equal(await page.getByText("Coast", { exact: true }).count(), 1);
+}
 const cases: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
+  "expired preview refreshes once and drops its picture": async (page, mac) => {
+    const jpeg = await picture(page);
+    const calls = await previews(page, Promise.resolve(), jpeg);
+    await historyOf(page, mac, 1);
+    const tile = button(page, "Pier.jpg");
+    await tile.locator("canvas").waitFor({ timeout: 2000 });
+    await page.route("**/api/chat/preview", (route) => route.fulfill({ status: 404 }), {
+      times: 1,
+    });
+    await page.route(
+      "**/api/chat/files",
+      async (route) => {
+        const [row] = await page.evaluate(
+          () => JSON.parse(localStorage.getItem("orch-messages") ?? "{}").messages,
+        );
+        await route.fulfill({
+          json: [
+            { id: row.id, files: [{ ...row.files[0], kind: "jpg", gone: true, preview: false }] },
+          ],
+        });
+      },
+      { times: 1 },
+    );
+    await tile.tap();
+    await page.getByText("File gone").waitFor();
+    assert.equal(await page.locator(".chat-files canvas").count(), 0);
+    assert.equal(calls.length, 2);
+  },
+  "late preview is aborted on sign-out": async (page, mac) => {
+    const other = await page.context().newPage();
+    await other.goto(mac.url + "/safety");
+    const jpeg = await picture(page);
+    await previews(page, Promise.resolve(), jpeg);
+    const started = page.waitForRequest("**/api/chat/preview", { timeout: 3000 });
+    await page.route("**/api/chat/preview", () => {});
+    await historyOf(page, mac, 1);
+    const req = await started;
+    const stopped = page.waitForEvent("requestfailed", {
+      predicate: (r) => r === req,
+      timeout: 4000,
+    });
+    mac.now.signedIn = false;
+    await button(other, "Sign out").tap();
+    await button(other, "Sign in").waitFor();
+    await page.evaluate(() => {
+      dispatchEvent(new PageTransitionEvent("pagehide"));
+      dispatchEvent(new PageTransitionEvent("pageshow"));
+    });
+    await stopped;
+    assert.equal(await page.locator(".chat-sent").count(), 0);
+  },
+  "sent previews keep their place and open large": async (page, mac) => {
+    const jpeg = await picture(page);
+    const gate = Promise.withResolvers<void>();
+    const calls = await previews(page, gate.promise, jpeg);
+    await add(page).waitFor();
+    await box(page).fill("Coast");
+    await page
+      .locator("input[type=file]")
+      .last()
+      .setInputFiles([{ name: "Pier.jpg", mimeType: "image/jpeg", buffer: jpeg }, file]);
+    await page.locator(".chat-say canvas").waitFor();
+    await send(page).tap();
+    await page.getByText("Sent", { exact: true }).waitFor();
+    const tile = button(page, "Pier.jpg");
+    await tile.waitFor({ timeout: 2000 });
+    await tile.locator("canvas").waitFor();
+    await settled(page);
+    const rect = await tile.boundingBox();
+    gate.resolve();
+    await button(page, file.name).locator("canvas").waitFor({ timeout: 3000 });
+    assert.deepEqual(await tile.boundingBox(), rect);
+    await zoomPhoto(page);
+    assert.ok(calls.some((c) => c.large));
+    await readAgain(page, mac);
+  },
+  "fifty photos load only in view with two slots": async (page, mac) => {
+    const jpeg = await picture(page);
+    const gate = Promise.withResolvers<void>();
+    const calls = await previews(page, gate.promise, jpeg);
+    await historyOf(page, mac, 50);
+    await page.locator(".chat-sent").last().scrollIntoViewIfNeeded();
+    await settled(page);
+    assert.equal(calls.length, 2);
+    await box(page).fill("still typing");
+    gate.resolve();
+    await page
+      .locator(".chat-sent")
+      .last()
+      .locator(".chat-files canvas")
+      .waitFor({ timeout: 4000 });
+    await settled(page);
+    assert.ok(calls.length < 30);
+    const count = calls.length;
+    await settled(page);
+    assert.equal(calls.length, count);
+    await page.locator(".chat-sent").first().scrollIntoViewIfNeeded();
+    await page
+      .locator(".chat-sent")
+      .first()
+      .locator(".chat-files canvas")
+      .waitFor({ timeout: 4000 });
+    assert.equal(await page.locator(".chat-sent").last().locator(".chat-files canvas").count(), 0);
+  },
   "a gone agent stops a held upload": async (page, mac) => {
     const request = await holdUpload(page);
     const stopped = page.waitForEvent("requestfailed", {

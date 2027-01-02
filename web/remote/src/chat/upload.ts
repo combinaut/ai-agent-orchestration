@@ -103,3 +103,12 @@ export function transfer(access: Access, signal: AbortSignal, request: Request) 
     xhr.send(file ?? null);
   });
 }
+
+export function fileSize(bytes: number) {
+  if (bytes < 1024) {
+    return bytes + " B";
+  }
+  return bytes < 1048576
+    ? Math.ceil(bytes / 1024) + " KB"
+    : Number((bytes / 1048576).toFixed(1)) + " MB";
+}

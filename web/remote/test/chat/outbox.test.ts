@@ -1015,3 +1015,25 @@ test.each([undefined, "More"])(
     assert.equal(two.box.notices.value["b"], "Too many messages wait");
   },
 );
+
+test("read attachments keep 64 rows outside the waiting limit", async () => {
+  const { box } = open();
+  const messages = Array.from({ length: 65 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    seat: "b",
+    text: String(i),
+    state: "read",
+    at: 1,
+    next: 0,
+    tries: 0,
+    again: false,
+    waits: null,
+    why: null,
+    files: [{ id: crypto.randomUUID(), name: "Pier.jpg", size: 1234, ready: true, video: false }],
+  }));
+  localStorage.setItem(KEY, JSON.stringify({ messages }));
+  tell();
+  await say(box);
+  assert.equal(readKept().messages.length, 65);
+  assert.equal(readKept().messages[0]?.text, "1");
+});

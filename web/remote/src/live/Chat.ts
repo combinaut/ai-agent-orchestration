@@ -20,7 +20,7 @@ const UNAVAILABLE = "The Mac cannot show this conversation.";
 
 interface Hooks {
   authorize?: (xhr: XMLHttpRequest) => void;
-  post: (path: string, body: unknown) => Promise<Response>;
+  post: (path: string, body: unknown, control?: AbortController) => Promise<Response>;
   lock: () => void;
 }
 
@@ -425,10 +425,10 @@ export class Chat {
     }
   }
 
-  private async post(path: string, body: unknown) {
-    const response = await this.hooks.post(path, body).catch(() => undefined);
+  async post(path: string, body: unknown, control?: AbortController) {
+    const response = await this.hooks.post(path, body, control).catch(() => undefined);
 
-    if (response?.status === 401) {
+    if (!control?.signal.aborted && response?.status === 401) {
       this.hooks.lock();
     }
 

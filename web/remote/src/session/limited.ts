@@ -7,9 +7,12 @@ export async function limited(
 
   try {
     const response = await fetch(path, { ...init, cache: "no-store", signal: control.signal });
-    const body = await response.text();
+    const body = await response.blob();
 
-    return new Response(body || null, { status: response.status, headers: response.headers });
+    return new Response(body.size ? body : null, {
+      status: response.status,
+      headers: response.headers,
+    });
   } finally {
     clearTimeout(timer);
   }

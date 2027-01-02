@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Item } from "#app/chat/upload.ts";
+import { fileSize, type Item } from "#app/chat/upload.ts";
 import type { Uploads } from "#app/chat/Uploads.ts";
 import { ref, watchEffect } from "vue";
 import KitIcon from "#app/kit/KitIcon.vue";
@@ -17,14 +17,6 @@ watchEffect((cleanup) => {
     cleanup(() => clearTimeout(timer));
   }
 });
-function size(bytes: number) {
-  if (bytes < 1024) {
-    return bytes + " B";
-  }
-  return bytes < 1048576
-    ? Math.ceil(bytes / 1024) + " KB"
-    : Number((bytes / 1048576).toFixed(1)) + " MB";
-}
 </script>
 <template>
   <span class="chat-strip">
@@ -40,7 +32,7 @@ function size(bytes: number) {
       <span v-if="!item.ready || !photos.has(item.id)" class="min-w-0 flex-1">
         <strong class="line-clamp-2" dir="auto">{{ item.name }}</strong>
         <span class="text-(--kit-soft)">
-          {{ size(item.size) }}{{ item.video ? " · Video" : "" }}
+          {{ fileSize(item.size) }}{{ item.video ? " · Video" : "" }}
         </span>
         <template v-if="uploads && !item.ready">
           <span class="block" role="status">

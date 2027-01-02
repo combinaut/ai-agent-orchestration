@@ -16,7 +16,7 @@ import LiveState from "#app/live/LiveState.vue";
 import { needsNotice, type Pause } from "#app/live/pause.ts";
 import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { ChatKind } from "#app/types/ChatKind.ts";
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
+import { computed, provide, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 
 /** The conversation of one agent. */
 const { chat, row, opened, gone, pause } = defineProps<{
@@ -103,20 +103,30 @@ function follow() {
   }
 }
 
+provide("chat", chat);
 const { outbox } = chat;
 const said = computed(() => outbox.kept.value.messages.filter(({ seat }) => seat === row.seat));
 const last = computed(() => talk.value?.items.at(-1)?.id);
-/** The block that each message stands below. A message without a place stands at the end until it is read. */
+const wakes = computed(
+  () => new Map(said.value.filter((m) => m.files?.length).map((m) => ["orch inbox " + m.id, m])),
+);
+const isWake = (block: Block) =>
+  block.item.kind === "Owner" && wakes.value.has(block.item.text.trim());
+function anchor(message: Message) {
+  const { after, state } = message;
+  const block = blocks.value.find(
+    ({ id, steps }) => id === after || steps?.some((step) => step.id === after),
+  );
+  const wake = blocks.value.find(
+    (b) => isWake(b) && wakes.value.get(b.item.text.trim()) === message,
+  );
+  return (wake || block)?.id ?? (state === "read" && !message.files?.length ? undefined : "");
+}
 const saidBelow = computed(() => {
   const below = new Map<string, Message[]>();
 
   for (const message of said.value) {
-    const { after, state } = message;
-    const block = blocks.value.find(
-      ({ id, steps }) => id === after || steps?.some((step) => step.id === after),
-    );
-    const key = block?.id ?? (state === "read" ? undefined : "");
-
+    const key = anchor(message);
     if (key !== undefined) {
       below.set(key, [...(below.get(key) ?? []), message]);
     }
@@ -154,8 +164,9 @@ onBeforeUnmount(() => chat.rest());
     </button>
     <p v-else-if="top !== undefined" class="chat-top">{{ top }}</p>
     <template v-for="block in blocks" :key="block.id">
+      <template v-if="isWake(block)" />
       <chat-events
-        v-if="block.steps && block.run === 'events'"
+        v-else-if="block.steps && block.run === 'events'"
         :events="block.steps"
         :open="isOpen(block)"
         @fold="fold(block)"
