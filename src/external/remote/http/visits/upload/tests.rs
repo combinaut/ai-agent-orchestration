@@ -7,7 +7,12 @@ const ID: &str = "aa887766-1111-4000-8000-111111111111";
 #[test]
 fn upload_header_sizes_and_names() {
     let mut h = HeaderMap::new();
-    h.insert("x-file-name", "%0D%2F%5Cfoo.HEIC".parse().unwrap());
+    h.insert(
+        "x-file-name",
+        "%0D%2F%5C%E2%80%AE%E2%80%A8%E2%81%A6foo.HEIC"
+            .parse()
+            .unwrap(),
+    );
     for (size, expected) in [
         (0, 422),
         (1, 200),

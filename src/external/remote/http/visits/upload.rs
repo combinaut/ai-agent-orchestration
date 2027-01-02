@@ -66,6 +66,12 @@ fn parse(headers: &HeaderMap, device: DeviceId) -> Result<(Key, Operation), Code
     ))
 }
 
+fn safe_name_char(c: &char) -> bool {
+    !c.is_control()
+        && !matches!(c, '/' | '\\' | '\u{061c}' | '\u{200e}'..='\u{200f}' |
+        '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 fn metadata(headers: &HeaderMap) -> Result<Operation, Code> {
     let size = field(headers, "x-file-size")?;
     if !size.bytes().all(|c| c.is_ascii_digit()) {
@@ -89,10 +95,7 @@ fn metadata(headers: &HeaderMap) -> Result<Operation, Code> {
     let name = percent_encoding::percent_decode_str(raw)
         .decode_utf8()
         .map_err(|_| BAD)?;
-    let mut name: String = name
-        .chars()
-        .filter(|c| !c.is_control() && !matches!(c, '/' | '\\'))
-        .collect();
+    let mut name: String = name.chars().filter(safe_name_char).collect();
     if name.len() > 128 {
         let end = crate::domain::remote::message::extension(&name).map_or(0, |s| s.len() + 1);
         name.replace_range(name.floor_char_boundary(128 - end)..name.len() - end, "");
@@ -114,21 +117,20 @@ pub(in crate::external::remote::http) async fn handle(
     let (device, id) = current(&app, &session).await.map_err(refuse)?;
     let (key, op) = parse(&headers, device).map_err(refuse)?;
     let upload = matches!(op, Operation::Upload(..));
-    super::message::admit_upload(&app, device, upload).map_err(refuse)?;
+    super::message::admit_upload(&app, device, upload).map_err(super::message::rate_refusal)?;
     if !upload {
         receive::empty_body_size(&body).map_err(refuse)?;
     }
     let item = key.item.clone();
-    let log = app.auth.log.clone();
-    let work = move || log.start(key, op);
-    let start = app
-        .jobs
-        .run(work)
-        .await
-        .map_err(|_| refuse(BUSY))?
-        .map_err(refuse)?;
+    let start = admit(&app, key, op).await?;
     let size = match start {
         Start::Ready(size) => size,
+        Start::Cancelling(signal) => {
+            tokio::time::timeout(Duration::from_secs(1), signal.closed())
+                .await
+                .map_err(|_| refuse(Code::TOO_MANY_REQUESTS))?;
+            return Ok(Code::NO_CONTENT.into_response());
+        }
         Start::Cancelled => return Ok(Code::NO_CONTENT.into_response()),
         Start::Write(file) => {
             if let Some(Extension(flag)) = flag {
@@ -141,4 +143,13 @@ pub(in crate::external::remote::http) async fn handle(
     };
     current(&app, &session).await.map_err(refuse)?;
     Ok(Json(serde_json::json!({"id":item,"size":size})).into_response())
+}
+
+async fn admit(app: &App, key: Key, op: Operation) -> Result<Start, Response> {
+    let log = app.auth.log.clone();
+    app.jobs
+        .run_soon(move || log.start(key, op))
+        .await
+        .map_err(|_| refuse(BUSY))?
+        .map_err(refuse)
 }

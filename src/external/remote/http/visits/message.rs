@@ -64,16 +64,23 @@ fn mailbox_limits_are_per_route() {
         assert_eq!(rates.check(device, send, Duration::from_secs(60)), Ok(()));
     }
     assert_eq!(
-        refuse(Code::TOO_MANY_REQUESTS).headers()["retry-after"],
+        rate_refusal(Code::TOO_MANY_REQUESTS).headers()["retry-after"],
         "60"
     );
 }
 
 pub(super) fn refuse(code: Code) -> Response {
+    if matches!(code, Code::TOO_MANY_REQUESTS | Code::SERVICE_UNAVAILABLE) {
+        return (code, [("retry-after", "1")]).into_response();
+    }
+    code.into_response()
+}
+
+pub(super) fn rate_refusal(code: Code) -> Response {
     if code == Code::TOO_MANY_REQUESTS {
         return (code, [("retry-after", "60")]).into_response();
     }
-    code.into_response()
+    refuse(code)
 }
 
 pub(in crate::external::remote::http) async fn send(
@@ -84,7 +91,7 @@ pub(in crate::external::remote::http) async fn send(
 ) -> Result<Json<ChatSent>, Response> {
     checked_csrf(&session, &headers).await.map_err(refuse)?;
     let (device, id) = current(&app, &session).await.map_err(refuse)?;
-    admit(&app, device, true).map_err(refuse)?;
+    admit(&app, device, true).map_err(rate_refusal)?;
     if body.files.len() > 4 {
         return Err(refuse(Code::PAYLOAD_TOO_LARGE));
     }
@@ -99,7 +106,7 @@ pub(in crate::external::remote::http) async fn send(
     };
     let sent = app
         .jobs
-        .run(work)
+        .run_soon(work)
         .await
         .map_err(refuse)?
         .map_err(|e| match e {
@@ -118,7 +125,7 @@ pub(in crate::external::remote::http) async fn sent(
 ) -> Result<Json<Vec<ChatSent>>, Response> {
     checked_csrf(&session, &headers).await.map_err(refuse)?;
     let (device, _) = current(&app, &session).await.map_err(refuse)?;
-    admit(&app, device, false).map_err(refuse)?;
+    admit(&app, device, false).map_err(rate_refusal)?;
     if !(1..=16).contains(&body.ids.len()) || !body.ids.iter().all(|s| valid_id(s)) {
         return Err(refuse(Code::UNPROCESSABLE_ENTITY));
     }
@@ -126,7 +133,7 @@ pub(in crate::external::remote::http) async fn sent(
     let work = move || log.status(device, &body.ids, clock::seconds());
     let sent = app
         .jobs
-        .run(work)
+        .run_soon(work)
         .await
         .map_err(refuse)?
         .map_err(|_| refuse(Code::SERVICE_UNAVAILABLE))?;

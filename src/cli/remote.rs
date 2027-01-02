@@ -143,9 +143,13 @@ fn lock_out(state: PathBuf, name: &DeviceName) -> io::Result<()> {
 }
 
 fn off(state: PathBuf) -> io::Result<()> {
+    let (off, retained) = remote::off(state)?;
+    if retained {
+        println!("Files taken by agents stay for up to 24 hours after pickup.");
+    }
     println!(
         "{}",
-        match remote::off(state)? {
+        match off {
             remote::Off::Already => "The server is off already.",
             remote::Off::Stopped => "The server is off. All sessions ended.",
             remote::Off::Killed => "The server did not answer and was killed. All sessions ended.",

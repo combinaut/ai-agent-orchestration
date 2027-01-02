@@ -1,7 +1,4 @@
-use super::{
-    Active, Arc, AtomicBool, BUSY, Code, FULL, Key, LARGE, Log, Ordering, PathBuf, Transaction,
-    clock, params,
-};
+use super::{Active, Arc, BUSY, Code, FULL, Key, LARGE, Log, PathBuf, Transaction, clock, params};
 use crate::domain::remote::message::{MIB, allowance, suffix};
 use std::{
     fs::{self, File, OpenOptions},
@@ -16,7 +13,7 @@ pub(in crate::external::remote) struct Transfer {
     pub size: u64,
     pub path: PathBuf,
     pub preview: bool,
-    cancel: Arc<AtomicBool>,
+    cancel: tokio::sync::watch::Receiver<bool>,
     saved: bool,
 }
 
@@ -41,12 +38,12 @@ pub(super) fn begin(
     let random = crate::external::remote::random().map_err(|_| BUSY)?;
     let id = uuid::Builder::from_random_bytes(random).into_uuid();
     let path = folder.join(format!("{id}.{ext}"));
-    let cancel = Arc::new(AtomicBool::new(false));
+    let (signal, cancel) = tokio::sync::watch::channel(false);
     slots.push(Active {
         key: key.clone(),
         size,
         preview,
-        cancel: cancel.clone(),
+        cancel: signal,
         part: path.with_extension("part"),
     });
     Ok(Transfer {
@@ -129,7 +126,7 @@ impl Transfer {
         Ok(())
     }
     pub(in crate::external::remote) fn cancelled(&self) -> bool {
-        self.cancel.load(Ordering::Acquire)
+        *self.cancel.borrow()
     }
     pub(in crate::external::remote) fn close(&self) -> std::result::Result<(), Code> {
         fs::rename(self.part(), &self.path).map_err(|_| FULL)

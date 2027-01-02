@@ -22,7 +22,7 @@ pub(super) fn setup() -> Home {
 pub(super) struct Guide {
     child: Popup,
     view: Screen,
-    master: fs::File,
+    pub(super) master: fs::File,
     pub(super) slave: fs::File,
     pub(super) before: rustix::termios::Termios,
 }

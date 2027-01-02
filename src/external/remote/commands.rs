@@ -83,7 +83,7 @@ pub(super) fn recover_lock_out(folder: &Folder) -> io::Result<()> {
     Ok(())
 }
 
-pub(crate) fn off(state: PathBuf) -> io::Result<Off> {
+pub(crate) fn off(state: PathBuf) -> io::Result<(Off, bool)> {
     SwitchOff::begin(Folder::open(state)?)?.finish()
 }
 
@@ -102,12 +102,12 @@ impl SwitchOff {
         })
     }
 
-    pub(super) fn finish(self) -> io::Result<Off> {
+    pub(super) fn finish(self) -> io::Result<(Off, bool)> {
         finish_off(&self.folder)
     }
 }
 
-pub(super) fn finish_off(folder: &Folder) -> io::Result<Off> {
+pub(super) fn finish_off(folder: &Folder) -> io::Result<(Off, bool)> {
     let off = instance::end(folder)?;
     kept::forget(folder)?;
     let disabled = background::unregister(folder);
@@ -118,20 +118,12 @@ pub(super) fn finish_off(folder: &Folder) -> io::Result<Off> {
         return Err(io::Error::other("Remote restarted during shutdown."));
     };
     let recovered = super::route::recover(folder, &super::tailscale::control::Serve);
-    if folder.identity("log.db")?.is_some() || folder.path("uploads").exists() {
-        match Log::new(folder.clone(), MAX_PAGES).cancel_all() {
-            Ok(true) => println!("Files taken by agents stay for up to 24 hours after pickup."),
-            Ok(false) => (),
-            Err(error) => {
-                eprintln!("orch: could not clear pending phone messages and files: {error}");
-            }
-        }
-    }
+    let retained = Log::clear_pending(folder)?;
     recovered?;
     if disabled? && off == Off::Already {
-        return Ok(Off::Stopped);
+        return Ok((Off::Stopped, retained));
     }
-    Ok(off)
+    Ok((off, retained))
 }
 
 pub(crate) fn take(state: PathBuf, id: &str) -> io::Result<Option<String>> {

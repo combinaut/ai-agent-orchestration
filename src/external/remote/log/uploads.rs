@@ -44,7 +44,7 @@ pub(in crate::external::remote) struct Key {
 
 struct Active {
     key: Key,
-    cancel: Arc<AtomicBool>,
+    cancel: tokio::sync::watch::Sender<bool>,
     size: u64,
     preview: bool,
     part: PathBuf,
@@ -60,6 +60,7 @@ pub(in crate::external::remote) enum Start {
     Ready(u64),
     Write(Transfer),
     Cancelled,
+    Cancelling(tokio::sync::watch::Sender<bool>),
 }
 
 const BUSY: Code = Code::SERVICE_UNAVAILABLE;
@@ -116,7 +117,8 @@ impl Log {
         let active = slots.iter().find(|a| a.key == key);
         if matches!(op, Operation::Cancel) {
             if let Some(a) = active {
-                a.cancel.store(true, Ordering::Release);
+                a.cancel.send_replace(true);
+                return Ok(Start::Cancelling(a.cancel.clone()));
             }
             return Ok(Start::Cancelled);
         }

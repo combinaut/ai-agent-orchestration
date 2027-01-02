@@ -1,10 +1,22 @@
-use super::{Error, Event, Log, WRITER_WAIT, clock, mailbox};
+use super::{Error, Event, Folder, Log, MAX_PAGES, WRITER_WAIT, clock, mailbox};
 use std::{
     sync::{Arc, mpsc},
     thread,
 };
 
 impl Log {
+    pub(in crate::external::remote) fn clear_pending(folder: &Folder) -> std::io::Result<bool> {
+        if folder.identity("log.db")?.is_none() && !folder.path("uploads").exists() {
+            return Ok(false);
+        }
+        Ok(Self::new(folder.clone(), MAX_PAGES)
+            .cancel_all()
+            .unwrap_or_else(|error| {
+                eprintln!("orch: could not clear pending phone messages and files: {error}");
+                false
+            }))
+    }
+
     pub(in crate::external::remote) fn cancel_all(&self) -> std::result::Result<bool, Error> {
         self.mailbox(|db| {
             mailbox::cancel(db, None)?;

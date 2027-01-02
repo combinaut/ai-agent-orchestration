@@ -22,7 +22,7 @@ impl Log {
             slots
                 .iter()
                 .map(|slot| {
-                    slot.cancel.store(true, super::Ordering::Release);
+                    slot.cancel.send_replace(true);
                     slot.part.clone()
                 })
                 .collect::<Vec<_>>()

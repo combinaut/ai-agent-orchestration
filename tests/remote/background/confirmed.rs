@@ -131,3 +131,31 @@ fn foreground_start_discards_sessions_from_interrupted_switch_off() {
     guide.key(b'q');
     assert_eq!(guide.end(), Some(0));
 }
+
+#[test]
+fn only_cli_off_prints_the_retention_notice() {
+    let home = setup();
+    managers(&home);
+    saved_phone(&home);
+    keep(&home);
+    let _service = Popup(home.orch(&["background"]).start().unwrap());
+    wait(&home, "Remote is on");
+    let db = rusqlite::Connection::open(home.state("log.db")).unwrap();
+    db.execute(
+        "INSERT INTO uploads(device,draft,item,name,size,path,preview,ready,position,expires)
+        VALUES('d','m','i','a.pdf',1,?1,0,unixepoch(),0,unixepoch()+86400)",
+        [home.state("a.pdf").to_str().unwrap()],
+    )
+    .unwrap();
+    let mut panel = Guide::launch(fixture(&home).arg("--popup"));
+    panel.wait("signed in");
+    panel.key(b' ');
+    panel.wait("sign in again");
+    panel.key(b'y');
+    let output = crate::terminal::picture(&mut panel.master, b"space switch on");
+    panel.key(b'q');
+    assert_eq!(panel.end(), Some(0));
+    let notice = "Files taken by agents";
+    assert!(!output.contains(notice));
+    assert!(home.run(&["off"]).text.contains(notice));
+}

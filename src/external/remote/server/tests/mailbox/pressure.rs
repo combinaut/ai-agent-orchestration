@@ -1,3 +1,4 @@
+mod admission;
 use super::*;
 use std::time::Instant;
 
@@ -49,7 +50,7 @@ fn upload_pressure_leaves_chat_available() {
             for _ in 0..2 {
                 let refusal = upload(&c, "upload", "abc");
                 assert_eq!(status(&refusal), "429");
-                assert!(refusal.contains("retry-after: 60"));
+                assert!(refusal.contains("retry-after: 1\r\n"));
                 assert_eq!(status(&c.post_to(SENT, &json!({"ids":[ID]}))), "200");
             }
             assert_eq!(finish(first), "200");
