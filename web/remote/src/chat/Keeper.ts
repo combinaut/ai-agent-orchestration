@@ -66,6 +66,8 @@ export class Keeper {
   private parts?: readonly HTMLElement[];
   /** Where `settle` left the page for a reader. Only another place is a scroll by the reader. */
   private heldAt?: number;
+  /** The place that this page was last put at, or that it noted. */
+  private known?: Place;
 
   constructor(options: Options) {
     this.options = options;
@@ -112,7 +114,6 @@ export class Keeper {
 
   goToNow() {
     this.options.chat.goToNow();
-    this.isFollowing.value = true;
     this.settle();
   }
 
@@ -134,6 +135,8 @@ export class Keeper {
     }
 
     this.heldAt = undefined;
+    this.known = chat.place;
+    this.isFollowing.value = chat.place.isFollowing;
     this.end = endOf(page);
 
     if (chat.place.isFollowing) {
@@ -160,7 +163,10 @@ export class Keeper {
   }
 
   private noteMove() {
-    if (this.options.page.scrollTop !== this.heldAt) {
+    const { page, chat } = this.options;
+
+    // A place that the conversation has changed waits for `settle`.
+    if (page.scrollTop !== this.heldAt && chat.place === this.known) {
       this.note();
     }
   }
@@ -202,6 +208,7 @@ export class Keeper {
 
   private save(place: Place) {
     this.options.chat.place = place;
+    this.known = place;
     this.isFollowing.value = place.isFollowing;
   }
 

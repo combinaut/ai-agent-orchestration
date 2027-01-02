@@ -94,6 +94,7 @@ impl Hub {
             epoch: phone.epoch,
             agent: t.selected.clone(),
             row,
+            can_send: None,
             page,
         })
     }
@@ -118,7 +119,7 @@ impl State {
             (Some(t.agent.clone()), "Waiting for verified history")
         };
         let page = ChatPage {
-            generation: format!("{:x}", t.generation),
+            generation: String::new(),
             items: vec![],
             before: None,
             status: status.into(),

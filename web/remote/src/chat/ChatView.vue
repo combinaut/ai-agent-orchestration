@@ -230,6 +230,7 @@ onBeforeUnmount(() => chat.rest());
         :name="row.name"
         :after="last"
         :gone="gone !== undefined"
+        :unreachable="chat.canSend.value === false"
         @sent="goToNow"
       />
     </div>

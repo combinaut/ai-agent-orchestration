@@ -51,11 +51,13 @@ interface Leaving extends Draft {
   isForgotten: boolean;
 }
 
+export const CANNOT_SEND = "This agent can't get messages from this app yet.";
+
 /** These answers give the words back to the field. */
 const REFUSED: Record<number, string> = {
   413: "Too long",
   422: "Not sent",
-  424: "Answer on the Mac",
+  424: CANNOT_SEND,
 };
 
 function copyDraft(draft: Draft) {
@@ -158,6 +160,13 @@ export class Outbox {
         delete drafts[oldest];
       }
     });
+  }
+
+  /** The agent of this seat gets messages now. */
+  reach(seat: string) {
+    if (this.notices.value[seat] === CANNOT_SEND) {
+      delete this.notices.value[seat];
+    }
   }
 
   /** Turns the draft on the page into a message. Returns false when it stays a draft. */

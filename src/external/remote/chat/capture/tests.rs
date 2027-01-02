@@ -96,10 +96,13 @@ fn four_busy_logs_keep_eight_phones_isolated() {
     seed_logs(&hub, &dir);
     let logs = hub.work().unwrap().logs;
     assert_eq!(logs.len(), 4);
+    let generation = || hub.event(phones[0]).unwrap().page.generation;
+    assert_eq!(generation(), "");
     for (source, stamp) in logs {
         let capture = source.read(None, stamp);
         hub.store(&source, capture).unwrap();
     }
+    assert_ne!(generation(), "");
     for phone in phones {
         let event = hub.event(phone).unwrap();
         assert!(event.page.before.is_some());

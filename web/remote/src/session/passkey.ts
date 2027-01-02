@@ -1,4 +1,3 @@
-import { forgetKept } from "#app/chat/draft.ts";
 import type { Session } from "#app/session/Session.ts";
 
 /** An error with a text for the person. */
@@ -35,17 +34,6 @@ export async function pair(session: Session, code: string, started: () => void) 
   } catch {
     throw new Told("Could not pair. This code is used up. The Mac shows how to get a new one.");
   }
-}
-
-export async function signOut(session: Session) {
-  const response = await session.post("/signout", null);
-
-  if (!response.ok) {
-    throw new Error("refused");
-  }
-
-  forgetKept();
-  session.lock();
 }
 
 async function answered(prompt: Promise<Credential | null>) {

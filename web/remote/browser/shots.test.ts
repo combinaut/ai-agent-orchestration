@@ -422,6 +422,30 @@ async function left(page: Page, mac: Mac) {
 }
 
 const cases: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
+  "a ready attachment waits while the agent is unreachable": async (page, mac) => {
+    await add(page).waitFor();
+    await pick(page);
+    await page.locator(".chat-say-send:enabled").waitFor();
+    mac.chat.canSend = false;
+    mac.chat.send();
+    await box(page).waitFor({ state: "detached" });
+    assert.equal(await page.locator(".chat-say input[type=file]").count(), 0);
+    assert.equal(await page.locator(".chat-say .chat-item").count(), 0);
+    await page.locator(".chat-say").evaluate((form) => {
+      const data = new DataTransfer();
+      data.items.add(new File(["extra"], "extra.txt", { type: "text/plain" }));
+      form.dispatchEvent(new DragEvent("drop", { dataTransfer: data }));
+    });
+    await submit(page);
+    mac.chat.canSend = true;
+    mac.chat.send();
+    await page.locator(".chat-say-send:enabled").waitFor();
+    assert.equal(await page.locator(".chat-say .chat-item").count(), 1);
+    assert.equal(mac.chat.inbox.sends.length, 0);
+    await send(page).tap();
+    await page.locator(".chat-sent").getByText("Sent", { exact: true }).waitFor();
+    assert.equal(mac.chat.inbox.sends.length, 1);
+  },
   "Claude wake between events appears with Earlier": earlier,
   "Codex wakes place plain words once after reload": codex,
   "local picture survives absent preview": localPhoto,

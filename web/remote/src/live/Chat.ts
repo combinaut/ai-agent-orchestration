@@ -1,5 +1,12 @@
 import { type Address, Outbox } from "#app/chat/outbox.ts";
-import { hasRoom, isNext, type Talk, withEarlier, withLatest } from "#app/chat/talk.ts";
+import {
+  hasRoom,
+  isNext,
+  type Talk,
+  type Window,
+  withEarlier,
+  withLatest,
+} from "#app/chat/talk.ts";
 import { Gap } from "#app/live/Gap.ts";
 import { Late } from "#app/live/Late.ts";
 import { UNREADABLE } from "#app/live/pause.ts";
@@ -15,13 +22,15 @@ const RETRY_AFTER_MS = [1_500, 3_000, 6_000];
 const PACE_MS = 1_050;
 const PAGE_LIMIT_MS = 8_000;
 const EARLIER_RETRIES = 2;
+/** The generation of a page while the Mac has not read the log. */
+const UNREAD = "";
 const BUSY = "The Mac is busy.";
 const UNAVAILABLE = "The Mac cannot show this conversation.";
 
 interface Hooks {
   authorize?: (xhr: XMLHttpRequest) => void;
   post: (path: string, body: unknown, control?: AbortController) => Promise<Response>;
-  lock: () => void;
+  lock?: () => void;
 }
 
 /** `isOver` says that the page has stopped trying. */
@@ -50,6 +59,8 @@ export class Chat {
   readonly status = ref("");
   /** The row of the agent that is shown now. Null when the agent is gone. */
   readonly row = ref<string | null>();
+  /** Whether the Mac can bring messages to the agent. An older Mac does not say it. */
+  readonly canSend = ref<boolean>();
   /** The newest page belongs to the open stream and to this agent. */
   readonly isLive = ref(false);
   readonly trouble = ref<Trouble>();
@@ -65,7 +76,7 @@ export class Chat {
       !this.isProven.value &&
       (this.late.isOn.value || this.trouble.value !== undefined),
   );
-  /** The first words are still to come, and no stream was lost since the agent was opened. */
+  /** The first words are still to come. A lost stream or a long wait ends it until the next try. */
   readonly isLoading = computed(
     () => !this.talk.value?.items.length && this.row.value !== null && !this.firstLate.isOn.value,
   );
@@ -86,10 +97,10 @@ export class Chat {
   private readonly gap = new Gap({
     kept: () => this.talk.value,
     load: (before) => this.loadGap(before),
-    put: (page) => {
-      this.talk.value = withLatest(this.talk.value, page, !this.place.isFollowing);
-    },
+    put: (page) => this.put(page),
   });
+  /** The reader was away, and the Mac has sent no words since. */
+  private isBack = false;
   /** The Mac reads one earlier page at a time. */
   private reading: Promise<unknown> = Promise.resolve();
   /** The last known row of the kept conversation. */
@@ -113,7 +124,7 @@ export class Chat {
     this.hooks = hooks;
     this.outbox = new Outbox({
       authorize: hooks.authorize,
-      lock: hooks.lock,
+      ...(hooks.lock && { lock: hooks.lock }),
       post: (path, body) => this.post(path, body),
       address: (seat) => this.addressOf(seat),
     });
@@ -151,6 +162,7 @@ export class Chat {
   rest() {
     if (this.isWatching) {
       this.isWatching = false;
+      this.isBack = true;
       this.stop();
       this.endNow();
       void this.ask();
@@ -184,6 +196,7 @@ export class Chat {
   /** The page is out of view. */
   leave() {
     this.unlease();
+    this.isBack = true;
     this.quiet.end();
     this.endNow();
   }
@@ -230,6 +243,7 @@ export class Chat {
     this.isAsking = false;
     this.retries = 0;
     this.trouble.value = undefined;
+    this.noteReach(event.can_send);
     this.newest = event.page.items.length === 0 ? this.newest : event.page;
     this.row.value = event.row;
     this.agent = event.row ?? this.agent;
@@ -238,6 +252,36 @@ export class Chat {
     this.isLive.value = true;
     this.wasLive.value = true;
     this.proveWords(event.page);
+  }
+
+  private noteReach(canSend?: boolean) {
+    if (canSend && !this.canSend.value && this.seat) {
+      this.outbox.reach(this.seat);
+    }
+
+    this.canSend.value = canSend;
+  }
+
+  private put(page: Window) {
+    if (this.isOver(page)) {
+      this.talk.value = undefined;
+      this.place = { isFollowing: true };
+    }
+
+    if (page.items.length > 0) {
+      this.isBack = false;
+    }
+
+    this.talk.value = withLatest(this.talk.value, page, !this.place.isFollowing);
+  }
+
+  /** The words belong to another conversation, and the reader was away or follows the end. */
+  private isOver({ generation }: Window) {
+    return (
+      generation !== UNREAD &&
+      generation !== this.talk.value?.generation &&
+      (this.isBack || this.place.isFollowing)
+    );
   }
 
   /** An empty page proves no kept words. */
@@ -425,14 +469,8 @@ export class Chat {
     }
   }
 
-  async post(path: string, body: unknown, control?: AbortController) {
-    const response = await this.hooks.post(path, body, control).catch(() => undefined);
-
-    if (!control?.signal.aborted && response?.status === 401) {
-      this.hooks.lock();
-    }
-
-    return response;
+  post(path: string, body: unknown, control?: AbortController) {
+    return this.hooks.post(path, body, control).catch(() => undefined);
   }
 
   private stop() {
@@ -458,12 +496,14 @@ export class Chat {
     this.firstLate.end();
     this.quiet.end();
     this.isClosed = false;
+    this.isBack = false;
     this.agent = undefined;
     this.chosen = null;
     this.newest = undefined;
     this.talk.value = undefined;
     this.status.value = "";
     this.row.value = undefined;
+    this.canSend.value = undefined;
     this.trouble.value = undefined;
     this.place = { isFollowing: true };
   }

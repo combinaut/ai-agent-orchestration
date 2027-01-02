@@ -218,7 +218,12 @@ interface Options {
 }
 
 const sessionOf = ({ signedIn }: Now) =>
-  JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300 });
+  JSON.stringify({
+    signed_in: signedIn,
+    csrf: "t",
+    seconds_left: 300,
+    device: signedIn ? "phone" : null,
+  });
 
 function route(url: string, response: ServerResponse, options: Options) {
   if (url === "/api/stream") {
@@ -252,8 +257,7 @@ function minutesFromNow() {
 
 /** Serves the committed build with sample data on 127.0.0.1. */
 export async function serve(signedIn: boolean, mode: DataMode = "full") {
-  const csp = await policy();
-  const files = await loadFiles();
+  const [csp, files] = await Promise.all([policy(), loadFiles()]);
   const now: Now = { signedIn };
   const nextUtc = minutesFromNow();
   const chat = new ChatSide();

@@ -29,6 +29,7 @@ export class Gap {
 
   take(page: Window) {
     if (page.items.length === 0) {
+      this.forget();
       this.hooks.put(page);
     } else if (this.open) {
       this.open.talk = withLatest(this.open.talk, page, false);

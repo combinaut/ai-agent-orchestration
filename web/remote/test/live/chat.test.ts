@@ -1,3 +1,4 @@
+import { CANNOT_SEND } from "#app/chat/outbox.ts";
 import { Chat } from "#app/live/Chat.ts";
 import type { ChatEvent } from "#app/types/ChatEvent.ts";
 import { eventOf, item, pageOf } from "#test/chat/sample.ts";
@@ -12,9 +13,7 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 function open(answers: (number | ChatEvent)[] = []) {
   const sent: [string, unknown][] = [];
-  const lock = vi.fn<() => void>();
   const chat = new Chat({
-    lock,
     post(path, body) {
       sent.push([path, body]);
       const answer = answers.shift() ?? 204;
@@ -27,7 +26,7 @@ function open(answers: (number | ChatEvent)[] = []) {
     },
   });
 
-  return { chat, sent, lock, send: (event: ChatEvent) => chat.receive(JSON.stringify(event)) };
+  return { chat, sent, send: (event: ChatEvent) => chat.receive(JSON.stringify(event)) };
 }
 
 const page = (...names: string[]) =>
@@ -61,8 +60,55 @@ test("only an event of this lease, epoch and agent counts", () => {
   }
 
   chat.receive("{");
+  chat.receive(JSON.stringify(eventOf(page("a"), { can_send: "no" } as never)));
   chat.receive(JSON.stringify(eventOf({ ...page("a"), items: [{ id: 1 }] } as never)));
   assert.equal(chat.talk.value, undefined);
+});
+
+test("the newest event says whether the agent gets messages", async () => {
+  const { chat, send } = open();
+  chat.lease("lease-1");
+  chat.watch("work-1", "seat");
+  const told = [undefined, false, true, undefined].map((can_send) => {
+    send(eventOf(page("a"), can_send === undefined ? {} : { can_send }));
+
+    return chat.canSend.value;
+  });
+  assert.deepEqual(told, [undefined, false, true, undefined]);
+
+  send(eventOf(page("a"), { can_send: false }));
+  chat.unlease();
+  assert.equal(chat.canSend.value, false);
+  chat.watch("work-2");
+  assert.equal(chat.canSend.value, undefined);
+});
+
+test("only a yes of the Mac takes the refusal away", async () => {
+  const { chat, send } = open([204, 424]);
+  const notice = () => chat.outbox.notices.value["seat"];
+  chat.lease("lease-1");
+  chat.watch("work-1", "seat");
+  send(eventOf(page("a"), { can_send: false }));
+  chat.outbox.resume("seat");
+  await wait(0);
+  chat.outbox.write("seat", "Hello");
+  await chat.outbox.send("seat");
+  await wait(0);
+  assert.equal(notice(), CANNOT_SEND);
+  assert.equal(chat.outbox.draftOf("seat"), "Hello");
+  send(eventOf(page("a")));
+  assert.equal(notice(), CANNOT_SEND);
+  send(eventOf(page("a"), { can_send: true }));
+  assert.equal(notice(), undefined);
+  assert.equal(chat.outbox.draftOf("seat"), "Hello");
+  chat.outbox.notices.value["seat"] = CANNOT_SEND;
+  send(eventOf(page("a"), { can_send: true }));
+  assert.equal(notice(), CANNOT_SEND);
+  chat.outbox.notices.value["seat"] = "Too long";
+  send(eventOf(page("a")));
+  send(eventOf(page("a"), { can_send: true }));
+  assert.equal(notice(), "Too long");
+  chat.outbox.pause();
 });
 
 test("another agent starts empty, a return to the same one keeps its words", async () => {
@@ -95,14 +141,6 @@ test("a refused agent is asked for again and then offers a try", async () => {
   chat.again();
   assert.equal(sent.length, 5);
   assert.equal(chat.trouble.value, undefined);
-});
-
-test("a session that is over locks the page", async () => {
-  const { chat, lock } = open([401]);
-  chat.lease("lease-1");
-  chat.watch("work-1");
-  await wait(0);
-  assert.equal(lock.mock.calls.length, 1);
 });
 
 test("earlier steps come once per call and a refusal waits for a tap", async () => {
@@ -369,7 +407,8 @@ test("an event without a row is damaged", () => {
   assert.notEqual(chat.trouble.value, undefined);
 });
 
-const unread = pageOf([], { generation: "binding", status: "Waiting" });
+const unread = pageOf([], { generation: "", status: "Waiting" });
+const cleared = pageOf([], { generation: "g2", status: "Cleared" });
 
 test.for([true, false])(
   "an empty page before the first read keeps the words, following: %s",
@@ -392,6 +431,52 @@ test.for([true, false])(
     assert.equal(ids(chat), "a b c");
   },
 );
+
+const ABSENCES: Record<string, (chat: Chat) => void> = {
+  "another tab"(chat) {
+    chat.rest();
+    chat.watch("work-1");
+  },
+  "another app": (chat) => chat.leave(),
+};
+
+test.for(Object.entries(ABSENCES))(
+  "a reader who returns from %s finds no words of a cleared agent",
+  ([, leave]) => {
+    const { chat, send } = watching();
+    send(eventOf(page("a")));
+    chat.place = { isFollowing: false };
+    leave(chat);
+    chat.lease("lease-2");
+    send(eventOf(unread, { lease: "lease-2" }));
+    assert.equal(ids(chat), "a");
+    send(eventOf(cleared, { lease: "lease-2" }));
+    assert.equal(ids(chat), "");
+    assert.equal(chat.place.isFollowing, true);
+  },
+);
+
+test("a reader who returns to another conversation finds its words", () => {
+  const { chat, send } = watching();
+  send(eventOf(page("a")));
+  chat.place = { isFollowing: false };
+  chat.leave();
+  chat.lease("lease-2");
+  send(eventOf({ ...page("b"), generation: "g2" }, { lease: "lease-2" }));
+  assert.equal(ids(chat), "b");
+  assert.equal(chat.talk.value?.behind, undefined);
+});
+
+test("a reader who stays keeps the words through a new stream", () => {
+  const { chat, send } = watching();
+  send(eventOf(page("a")));
+  chat.place = { isFollowing: false };
+  chat.unlease();
+  chat.lease("lease-2");
+  send(eventOf({ ...page("b"), generation: "g2" }, { lease: "lease-2" }));
+  assert.equal(ids(chat), "a");
+  assert.equal(chat.talk.value?.behind, "session");
+});
 
 test("a closed conversation is forgotten, and the pace stays", async () => {
   const { chat, sent, send } = watching();
@@ -519,7 +604,7 @@ test("nothing earlier is asked for without a proven page, for a gone agent or af
   await chat.loadEarlier(reader);
   send(eventOf(page("a")));
   chat.lease("lease-2");
-  send(eventOf({ ...page(), generation: "unread" }, { lease: "lease-2" }));
+  send(eventOf(unread, { lease: "lease-2" }));
   await chat.loadEarlier(reader);
   send(eventOf(page("a"), { lease: "lease-2" }));
   send(eventOf(page("a"), { lease: "lease-2", row: null }));
@@ -576,6 +661,16 @@ test("a gap of more than three pages starts anew with what was read", async () =
   assert.equal(ids(chat), "p q r z");
   assert.equal(chat.talk.value?.before, "p7");
   assert.equal(sent.length, 4);
+});
+
+test("a cleared conversation takes its open gap with it", async () => {
+  const { chat, send } = watching([204, 409]);
+  send(eventOf(page("a")));
+  send(olderPage("p7", "z"));
+  assert.equal(ids(chat), "a");
+  send(eventOf(cleared));
+  await wait(0);
+  assert.equal(ids(chat), "");
 });
 
 test("a window without news changes nothing", () => {

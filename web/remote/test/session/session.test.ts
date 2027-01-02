@@ -1,3 +1,4 @@
+import { KEY } from "#app/chat/draft.ts";
 import { Session } from "#app/session/Session.ts";
 import { fakeMac, json, signedIn, signedOut } from "#test/fakeMac.ts";
 import assert from "node:assert/strict";
@@ -194,4 +195,94 @@ test.each([
   await vi.advanceTimersByTimeAsync(400_000);
   assert.deepEqual([mac.sent(CHECK).length, mac.sent(ACTIVITY).length], [1, 1]);
   assert.equal(session.phase.value, "in");
+});
+
+test("another device clears the page before it opens", async () => {
+  const { session, clearData } = await open({
+    [CHECK]: [signedIn(60), signedIn(50, "t-other", "other"), signedIn(50, "t-other", "other")],
+  });
+  session.leave();
+
+  assert.equal(await session.arrive(), "dropped");
+  assert.equal(clearData.mock.calls.length, 1);
+  assert.equal(session.phase.value, "checking");
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(session.phase.value, "in");
+  assert.equal(clearData.mock.calls.length, 1);
+});
+
+test("a message is not sent again as another device", async () => {
+  const { mac, session } = await open({
+    [CHECK]: [signedIn(60), signedIn(50, "t-other", "other"), signedIn(50, "t-other", "other")],
+    "/api/chat": [gone(), json(null)],
+  });
+
+  assert.equal((await session.post("/api/chat", {})).status, 410);
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(mac.sent("/api/chat").length, 1);
+});
+
+test.each([
+  ["refused with an old token", 410],
+  ["taken", 200],
+])("a sign-out that is %s after a switch leaves the new session alone", async (_, status) => {
+  const late = Promise.withResolvers<Response>();
+  const { mac, session, clearData } = await open({
+    [CHECK]: [signedIn(60), ...Array.from({ length: 4 }, () => signedIn(50, "t-other", "other"))],
+    "/signout": [late.promise, json(null)],
+  });
+  localStorage.setItem(KEY, "kept");
+  const ending = session.signOut();
+  await session.check();
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(session.phase.value, "in");
+  late.resolve(json(null, status));
+  await ending;
+  assert.deepEqual(
+    mac.sent("/signout").map((call) => call.csrf),
+    ["t-in"],
+  );
+  assert.equal(mac.sent(CHECK).length, 3);
+  assert.equal(clearData.mock.calls.length, 1);
+  assert.equal(localStorage.getItem(KEY), "kept");
+});
+
+test("a sign-out clears the kept words", async () => {
+  const { session } = await open({
+    [CHECK]: [signedIn(), signedOut()],
+    "/signout": [json(null)],
+  });
+  localStorage.setItem(KEY, "kept");
+  await session.signOut();
+  assert.equal(localStorage.getItem(KEY), null);
+});
+
+test.each([
+  ["another device", "t-other", "other"],
+  ["a new sign-in of the same device", "t-new", "phone"],
+])("a late 401 leaves the session of %s alone", async (_, csrf, device) => {
+  const late = Promise.withResolvers<Response>();
+  const { session, clearData } = await open({
+    [CHECK]: [signedIn(60), ...Array.from({ length: 4 }, () => signedIn(50, csrf, device))],
+    "/api/chat/send": [late.promise],
+  });
+  const asked = session.post("/api/chat/send", {});
+  await session.check();
+  await vi.advanceTimersByTimeAsync(0);
+  clearData.mockClear();
+  late.resolve(json(null, 401));
+  assert.equal((await asked).status, 401);
+  assert.equal(session.phase.value, "in");
+  assert.equal(clearData.mock.calls.length, 0);
+});
+
+test("a 401 to any message locks the page", async () => {
+  const { session, clearData } = await open({
+    [CHECK]: [signedIn(), signedOut()],
+    "/api/chat": [json(null, 401)],
+  });
+
+  await session.post("/api/chat", {});
+  assert.equal(session.phase.value, "out");
+  assert.equal(clearData.mock.calls.length, 1);
 });

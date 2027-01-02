@@ -1,3 +1,4 @@
+import { CANNOT_SEND } from "#app/chat/outbox.ts";
 import { LOOKS, onPhone, settled, type Setting } from "#browser/phone.ts";
 import type { Mac } from "#browser/server.ts";
 import { full } from "#test/agents/sample.ts";
@@ -101,6 +102,9 @@ const LOUD = new Set([
   "two open tabs lose no message and double none",
   "a lost reply and a busy Mac never end in Not sent",
   "a busy answer for one agent holds up no other agent",
+  "a refused message comes back with the calm line",
+  "a reader keeps the place when a line stands for a high box",
+  "a late 401 to a message leaves the next session alone",
   "two open tabs that send one draft make one message",
   "a Mac that takes no messages gives the words back and ends no agent",
   "a full storage says so, and the draft stays over the lock screen",
@@ -474,6 +478,103 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     assert.equal(await field(page).inputValue(), "More");
   },
 
+  "a line stands for the box while the agent gets no messages, and the chat stays": async (
+    page,
+    mac,
+  ) => {
+    await field(page).fill("Half a tho");
+    await atEnd(page);
+    await swap(page, mac, false);
+    await page.getByRole("status").getByText(CANNOT_SEND).waitFor();
+    await atEnd(page);
+    await swap(page, mac, true);
+    assert.equal(await field(page).inputValue(), "Half a tho");
+  },
+
+  "a reader keeps the place when a line stands for a high box": async (page, mac) => {
+    await field(page).fill("One\nTwo\nThree");
+    await atEnd(page);
+    await scrollBack(page);
+    await swap(page, mac, false);
+    await assertGap(page, ".chat-say-notice");
+    const line = await boxOf(page, ".chat-say-notice");
+    await assertSolid(page, line);
+    await swap(page, mac, true);
+    await assertGap(page, ".chat-say-box");
+    assert.equal(await field(page).inputValue(), "One\nTwo\nThree");
+  },
+
+  "the line ends the typing, and the tabs come back": async (page, mac) => {
+    await field(page).focus();
+    await openKeyboard(page);
+    await page.locator(".kit-tabs").waitFor({ state: "hidden" });
+    mac.chat.canSend = false;
+    mac.chat.send();
+    await page.locator(".kit-tabs").waitFor();
+  },
+
+  "a refused message comes back with the calm line": async (page, mac) => {
+    mac.chat.inbox.next.push(424);
+    await say(page, "Hello");
+    const line = page.getByRole("status").getByText(CANNOT_SEND);
+    await line.waitFor();
+    assert.equal(await field(page).inputValue(), "Hello");
+    const colorOf = (selector: string) =>
+      page.locator(selector).evaluate((one) => getComputedStyle(one).color);
+    assert.equal(await colorOf(".chat-say-notice"), await colorOf(".chat-now-line"));
+    mac.chat.canSend = false;
+    mac.chat.send();
+    await field(page).waitFor({ state: "detached" });
+    assert.equal(await line.count(), 1);
+    mac.chat.canSend = true;
+    mac.chat.send();
+    await field(page).waitFor();
+    assert.equal(await field(page).inputValue(), "Hello");
+    assert.equal(await line.count(), 0);
+  },
+
+  "very big text leaves the line whole above the tabs": async (page, mac) => {
+    await page.evaluate(() => (document.documentElement.style.fontSize = "310%"));
+    await settled(page);
+    mac.chat.canSend = false;
+    mac.chat.send();
+    await field(page).waitFor({ state: "detached" });
+    await atEnd(page);
+    const line = await boxOf(page, ".chat-say-notice");
+    assert.ok(line.x >= 0 && line.right <= PHONE.width);
+    assert.ok(line.bottom <= (await boxOf(page, ".kit-tabs")).y + 1);
+    await scrollBack(page);
+    await assertGap(page, ".kit-tabs");
+  },
+
+  "a late 401 to a message leaves the next session alone": async (page, mac) => {
+    const held = Promise.withResolvers<void>();
+    const asked = Promise.withResolvers<void>();
+    await page.route(
+      "**/api/chat/send",
+      async (route) => {
+        asked.resolve();
+        await held.promise;
+        await route.fulfill({ status: 401 });
+      },
+      { times: 1 },
+    );
+    await say(page, "Hello");
+    await asked.promise;
+    await page.route("**/api/session", (route) =>
+      route.fulfill({ json: { signed_in: true, csrf: "t2", seconds_left: 300, device: "other" } }),
+    );
+    const switched = page.waitForRequest("**/api/stream");
+    await visitAgain(page);
+    await switched;
+    await enterChat(page);
+    const answered = page.waitForResponse("**/api/chat/send");
+    held.resolve();
+    await answered;
+    await mine(page, "Hello").getByText("Sent", { exact: true }).waitFor({ timeout: 15_000 });
+    await sendsOnlyOnce(mac);
+  },
+
   "the keyboard hides the tabs, and the box stands on it": async (page) => {
     await field(page).focus();
     await openKeyboard(page);
@@ -551,6 +652,23 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await page.getByText("Sent", { exact: true }).waitFor();
   },
 };
+
+/** Puts the line or the box in the place of the other. No item of the chat moves. */
+async function swap(page: Page, mac: Mac, canSend: boolean) {
+  const places = () =>
+    page
+      .locator("[data-item]")
+      .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().top));
+  const start = await places();
+  mac.chat.canSend = canSend;
+  mac.chat.send();
+  await field(page).waitFor({ state: canSend ? "visible" : "detached" });
+  const end = await places();
+  assert.ok(
+    start.every((top, at) => Math.abs(top - (end[at] ?? NaN)) <= 1),
+    `${start.join()} ${end.join()}`,
+  );
+}
 
 async function scrollBack(page: Page) {
   await page.locator(PAGE).evaluate((box) => box.scrollTo(0, 120));

@@ -1,3 +1,4 @@
+import { forgetKept } from "#app/chat/draft.ts";
 import { limited } from "#app/session/limited.ts";
 import type { SessionInfo } from "#app/types/SessionInfo.ts";
 import { ref } from "vue";
@@ -25,6 +26,8 @@ export class Session {
   private readonly clearData: () => void;
   private asking = false;
   private csrf = "";
+  /** The device that was signed in last. */
+  private device: string | null = null;
   private running?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
   private endsAt = Infinity;
@@ -116,14 +119,15 @@ export class Session {
     }
   }
 
-  /** Gets a new token once when the Mac calls the token old. */
+  /** Gets a new token once when the Mac calls the token old, for the session that asked. */
   async post(path: string, body: unknown, control?: AbortController): Promise<Response> {
-    const { visit } = this;
+    const { generation, visit } = this;
     const response = await this.send(path, body, control);
 
     if (
       control?.signal.aborted ||
       response.status !== TOKEN_IS_OLD ||
+      generation !== this.generation ||
       (visit !== this.visit && !this.asking)
     ) {
       return response;
@@ -132,6 +136,23 @@ export class Session {
     const before = this.phase.value;
 
     return (await this.check()) === before ? this.send(path, body, control) : response;
+  }
+
+  /** Ends only the session that it began in. */
+  async signOut() {
+    const { generation } = this;
+    const response = await this.post("/signout", null);
+
+    if (generation !== this.generation) {
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error("refused");
+    }
+
+    forgetKept();
+    this.lock();
   }
 
   /** A person uses the page. The Mac hears of it now, or when the pause since the last report is over. */
@@ -163,15 +184,11 @@ export class Session {
     const ago = Math.max(0, Math.floor((this.reportedAt - this.usedAt) / 1_000));
     const response = await this.post("/api/activity", ago).catch(() => undefined);
 
-    if (generation !== this.generation) {
+    if (generation !== this.generation || visit !== this.visit) {
       return;
     }
 
-    if (response?.status === 401) {
-      this.lock();
-    } else if (visit !== this.visit) {
-      return;
-    } else if (response?.status === 200) {
+    if (response?.status === 200) {
       this.keepFor(Number(await response.text()));
     } else {
       this.planReport();
@@ -187,17 +204,38 @@ export class Session {
     xhr.setRequestHeader("X-CSRF", this.csrf);
   }
 
-  private send(path: string, body: unknown, control?: AbortController) {
-    return limited(path, {
+  /** A 401 locks the page only while the session that asked is still the present one. */
+  private async send(path: string, body: unknown, control?: AbortController) {
+    const { generation, csrf } = this;
+    const response = await limited(path, {
       limit: POST_LIMIT_MS,
       ...(control && { control }),
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF": this.csrf },
+      headers: { "Content-Type": "application/json", "X-CSRF": csrf },
       body: JSON.stringify(body),
     });
+
+    if (response.status === 401 && generation === this.generation && csrf === this.csrf) {
+      this.lock();
+    }
+
+    return response;
   }
 
   private follow(info: SessionInfo): Answer {
+    const isOther = info.signed_in && info.device !== this.device;
+
+    if (isOther) {
+      this.device = info.device;
+    }
+
+    if (isOther && this.phase.value === "in") {
+      this.lock();
+      this.phase.value = "checking";
+
+      return "dropped";
+    }
+
     if (!info.signed_in) {
       this.clear();
     }

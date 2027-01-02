@@ -29,6 +29,8 @@ export class ChatSide {
   private isAnswering = false;
   /** The row that is shown for the chosen agent, if it is another one. */
   row?: string | null;
+  /** Whether the shown agent can get messages. An older Mac does not say it. */
+  canSend?: boolean;
   /** Each choice of an agent that the Mac took. */
   readonly choices: string[] = [];
   /** The seat that came with the last choice. */
@@ -151,7 +153,7 @@ export class ChatSide {
 
   /** The Mac takes a choice before it has read the log. */
   private sendUnread() {
-    const unread = { generation: "unread", items: [], before: null, status: "Waiting" };
+    const unread = { generation: "", items: [], before: null, status: "Waiting" };
 
     if (this.chosen?.agent) {
       this.tell("chat", JSON.stringify(this.eventOf(unread)));
@@ -176,6 +178,7 @@ export class ChatSide {
       epoch,
       agent: agent ?? "",
       row: this.row === undefined ? (agent ?? null) : this.row,
+      ...(this.canSend !== undefined && { can_send: this.canSend }),
       page,
     };
   }

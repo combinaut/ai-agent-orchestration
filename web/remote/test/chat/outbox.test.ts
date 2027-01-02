@@ -139,7 +139,7 @@ test.each([
   [404, "This agent has ended"],
   [413, "Too long"],
   [422, "Not sent"],
-  [424, "Answer on the Mac"],
+  [424, "This agent can't get messages from this app yet."],
 ])("%s gives the words back with %s", async (status, notice) => {
   const { box, sends, first } = open([status]);
   await say(box);

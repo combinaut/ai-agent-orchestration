@@ -3,13 +3,13 @@ import ChatAdd from "#app/chat/ChatAdd.vue";
 import ChatStrip from "#app/chat/ChatStrip.vue";
 import type { Item } from "#app/chat/upload.ts";
 import ChatField from "#app/chat/ChatField.vue";
-import type { Outbox } from "#app/chat/outbox.ts";
+import { CANNOT_SEND, type Outbox } from "#app/chat/outbox.ts";
 import { useKeyboard } from "#app/chat/useKeyboard.ts";
 import KitIcon from "#app/kit/KitIcon.vue";
-import { computed, useId, useTemplateRef } from "vue";
+import { computed, useId, useTemplateRef, watch } from "vue";
 
 /** The message box of one agent. */
-const { outbox, seat, name, after, gone } = defineProps<{
+const { outbox, seat, name, after, gone, unreachable } = defineProps<{
   outbox: Outbox;
   seat: string;
   name: string;
@@ -17,6 +17,8 @@ const { outbox, seat, name, after, gone } = defineProps<{
   after?: string;
   /** Words can wait in the field, but nobody can get them. */
   gone?: boolean;
+  /** The Mac cannot bring messages to this agent. */
+  unreachable?: boolean;
 }>();
 const emit = defineEmits<{ sent: [] }>();
 
@@ -25,12 +27,16 @@ const items = computed(() => outbox.kept.value.drafts[seat]?.files ?? []);
 const canSend = computed(
   () =>
     !gone &&
+    !unreachable &&
     (text.value.trim() !== "" || items.value.length > 0) &&
     items.value.every((item) => item.ready),
 );
 const again = useTemplateRef("again");
 let replacing: Item | undefined;
 function pick(files: FileList, replace?: Item) {
+  if (unreachable) {
+    return;
+  }
   const issue = uploads.pick(seat, files, replace);
   if (issue) {
     outbox.notices.value[seat] = issue;
@@ -75,12 +81,19 @@ const text = computed({
   get: () => outbox.draftOf(seat),
   set: (words) => outbox.write(seat, words),
 });
-const notice = computed(
-  () =>
+const notice = computed(() => {
+  if (unreachable) {
+    return CANNOT_SEND;
+  }
+
+  return (
     outbox.notices.value[seat] ??
-    (outbox.isFull.value ? "This device cannot store your words · A reload loses them" : undefined),
-);
+    (outbox.isFull.value ? "This device cannot store your words · A reload loses them" : undefined)
+  );
+});
 const { fit } = useKeyboard();
+// WebKit reports no blur for a field that leaves the page.
+watch(() => unreachable, fit, { flush: "post" });
 
 async function send() {
   if (canSend.value && (await outbox.send(seat, after))) {
@@ -90,35 +103,50 @@ async function send() {
 </script>
 
 <template>
-  <form class="chat-say" @submit.prevent="send" @dragover.prevent @drop="drop">
-    <p :id="noticeId" class="chat-say-notice" role="status">{{ notice }}</p>
-    <input ref="again" type="file" hidden @change="picked" />
-    <chat-strip
-      v-if="items.length"
-      :items="items"
-      :uploads="uploads"
-      @remove="uploads.remove($event)"
-      @retry="retry"
-    />
-    <div class="chat-say-box kit-glass">
-      <chat-add v-if="uploads.available.value" :class="{ invisible: gone }" @pick="pick" />
-      <chat-field
-        @pick="pick"
-        v-model="text"
-        :label="`Message to ${name}`"
-        :described-by="noticeId"
-        @send="send"
-        @left="fit"
+  <form
+    class="chat-say"
+    :class="{ 'chat-say-off': unreachable, 'chat-with-files': uploads.available.value }"
+    @submit.prevent="send"
+    @dragover.prevent
+    @drop="drop"
+  >
+    <p
+      :id="noticeId"
+      class="chat-say-notice"
+      :class="{ 'chat-say-calm': notice === CANNOT_SEND }"
+      role="status"
+    >
+      {{ notice }}
+    </p>
+    <template v-if="!unreachable">
+      <input ref="again" type="file" hidden @change="picked" />
+      <chat-strip
+        v-if="items.length"
+        :items="items"
+        :uploads="uploads"
+        @remove="uploads.remove($event)"
+        @retry="retry"
       />
-      <button
-        type="submit"
-        class="chat-say-send"
-        aria-label="Send"
-        :disabled="!canSend"
-        @pointerdown.prevent
-      >
-        <kit-icon name="up" />
-      </button>
-    </div>
+      <div class="chat-say-box kit-glass">
+        <chat-add v-if="uploads.available.value" :class="{ invisible: gone }" @pick="pick" />
+        <chat-field
+          @pick="pick"
+          v-model="text"
+          :label="`Message to ${name}`"
+          :described-by="noticeId"
+          @send="send"
+          @left="fit"
+        />
+        <button
+          type="submit"
+          class="chat-say-send"
+          aria-label="Send"
+          :disabled="!canSend"
+          @pointerdown.prevent
+        >
+          <kit-icon name="up" />
+        </button>
+      </div>
+    </template>
   </form>
 </template>

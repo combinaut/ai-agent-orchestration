@@ -10,9 +10,10 @@ interface Call {
 afterEach(() => vi.unstubAllGlobals());
 
 export const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-export const signedOut = (csrf = "t-out") => json({ signed_in: false, csrf, seconds_left: 0 });
-export const signedIn = (seconds_left = 300, csrf = "t-in") =>
-  json({ signed_in: true, csrf, seconds_left });
+export const signedOut = (csrf = "t-out") =>
+  json({ signed_in: false, csrf, seconds_left: 0, device: null });
+export const signedIn = (seconds_left = 300, csrf = "t-in", device = "phone") =>
+  json({ signed_in: true, csrf, seconds_left, device });
 
 /** Answers each path from its own list, in order. "silent" answers only an abort. */
 export function fakeMac(replies: Record<string, Reply[]>) {
