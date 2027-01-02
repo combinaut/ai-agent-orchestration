@@ -40,26 +40,34 @@ pub(crate) fn link(text: &str) -> Option<String> {
     Some(parse(text)?.url)
 }
 
+fn request(text: &str) -> Option<regex::Captures<'_>> {
+    static REQUEST: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)^(?:(?:Ask: |Merge: )?(?:(?:Can|May|Shall|Should) (?:I|we) (not )?)?Merge |Merge: )",
+        )
+    });
+    REQUEST.as_ref().ok()?.captures(text)
+}
+
 pub(super) fn merge(text: &str) -> bool {
-    text.split(" -> ")
-        .next()
-        .unwrap_or_default()
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|word| word.eq_ignore_ascii_case("merge"))
+    request(text).is_some_and(|caps| caps.get(1).is_none())
+}
+
+pub(super) fn negated(text: &str) -> bool {
+    request(text).is_some_and(|caps| caps.get(1).is_some())
 }
 
 fn title(body: &str) -> Option<(&str, &str, &str)> {
     static TITLE: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
-        Regex::new(
-            r"(?i)^(.*\bMerge |Merge: )(?:PR )?(?-u:(?:([\w.-]+(?:/[\w.-]+)?)(?: #?|#)|#?)(\d+))\??$",
-        )
+        Regex::new(r"(?i)^(?:PR )?(?-u:(?:([\w.-]+(?:/[\w.-]+)?)(?: #?|#)|#?)(\d+))\??$")
     });
     let title = body.split(" | Why: ").next()?.split(" [").next()?;
-    let caps = TITLE.as_ref().ok()?.captures(title)?;
+    let prefix = request(title)?.get(0)?.as_str();
+    let caps = TITLE.as_ref().ok()?.captures(&title[prefix.len()..])?;
     Some((
-        caps.get(1)?.as_str(),
-        caps.get(2).map_or("", |s| s.as_str()),
-        caps.get(3)?.as_str(),
+        prefix,
+        caps.get(1).map_or("", |s| s.as_str()),
+        caps.get(2)?.as_str(),
     ))
 }
 

@@ -47,8 +47,8 @@ fn only_owner_sources_hold_after_the_transcript_arrives() {
         hook(root, "Hourly look, say ok.");
         run(root, "todo");
         assert!(review::read(root)["review"]["holds"].is_null());
-        let other = json!({"type":"user","promptId":"other","promptSource":"typed"});
-        let row = json!({"type":"user","promptId":"question","promptSource":source});
+        let other = json!({"type":"user","promptId":"other","timestamp":"2027-01-01T00:00:02Z"});
+        let row = json!({"type":"user","promptId":"question","promptSource":source,"timestamp":"2027-01-01T00:00:01Z"});
         fs::write(
             root.join(format!(".claude/projects/test/{SID}.jsonl")),
             format!("{row}\n{other}\n"),

@@ -112,7 +112,15 @@ fn conversational_merges_require_the_same_pull() {
     let url = "https://github.com/combinaut/infra/pull/890";
     check_open_pull("", "Can I merge infra 890?", url);
     check_open_pull("Ask: ", "May we MERGE infra 890?", url);
+    check_open_pull("", "Should we merge infra 890?", url);
+    check_open_pull("", "Shall I merge infra 890?", url);
     check_repository("Can I ");
+    let custom = format!("Can I merge combinaut/infra 891? [1: Merge it] [2: Wait] -> {url}");
+    assert_eq!(crate::domain::todo::choices(&custom), Vec::<&str>::new());
+    assert_eq!(
+        crate::domain::todo::choices(&custom.replace("891", "890")),
+        ["Merge it", "Wait"]
+    );
 }
 
 #[test]
@@ -142,6 +150,39 @@ fn separate_questions_under_a_heading_are_independent() {
     let input = "## Waits on the user\n- Prior?\n- Topic:\n  - Ship A?\n  - Ship B?\n    - Today\n    - Later";
     assert_eq!(
         Source::waits(input).unwrap(),
-        ["Prior?", "Ship A?", "Ship B? Today Later"]
+        ["Prior?", "Topic: Ship A?", "Topic: Ship B? Today Later"]
     );
+}
+
+#[test]
+fn plain_details_under_a_heading_stay_with_the_request() {
+    let input = "## Waits on the user\n- Topic:\n  - Ready today\n  - Ship A?\n  - Ship B?";
+    assert_eq!(
+        Source::waits(input).unwrap(),
+        ["Topic: Ready today Ship A? Ship B?"]
+    );
+}
+
+#[test]
+fn mentions_of_merge_keep_the_askers_choices() {
+    for (title, why, label) in [
+        ("Which color?", "We merge after this.", "Red"),
+        ("Which color?", "Ready.", "Merge it"),
+        ("Which merge tool?", "Ready.", "Red"),
+        ("Should we not merge infra 12?", "Ready.", "Red"),
+    ] {
+        let ask = format!("Ask: {title} | Why: {why} [1: {label}] [2: Blue] [pick: 1]");
+        assert_eq!(crate::domain::todo::choices(&ask), [label, "Blue"]);
+        assert!(!crate::domain::todo::question::malformed(&ask));
+    }
+}
+
+#[test]
+fn negated_merges_have_no_merge_buttons() {
+    let url = "https://github.com/org/infra/pull/12";
+    let input = format!(
+        "## Open PRs\n- {url}\n## Waits on the user\n- Should we not merge infra 12? [1: Yes] [2: Not now] -> {url}"
+    );
+    let rows = Source::waits(&input).unwrap();
+    assert_eq!(crate::domain::todo::choices(&rows[0]), Vec::<&str>::new());
 }

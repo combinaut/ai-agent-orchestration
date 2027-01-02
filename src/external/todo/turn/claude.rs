@@ -30,7 +30,7 @@ fn read(path: &Path) -> Option<Prompt> {
 
 fn submitted(input: &Value) -> Option<Prompt> {
     let prompt_id = input["prompt_id"].as_str()?;
-    if prompt_id.is_empty() || !human(input["prompt"].as_str()?) {
+    if prompt_id.is_empty() || !owner_text(input["prompt"].as_str()?) {
         return None;
     }
     session(input, prompt_id)
@@ -81,16 +81,16 @@ pub(super) fn latest(base: &Path, id: &str) -> Option<(i64, bool)> {
     let mut file = File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
     let end = len.saturating_sub(WINDOW);
-    let mut at = scan(&mut file, end, id, &prompt).ok()?;
+    let mut at = scan(&mut file, end, id).ok()?;
     if prompt.offset < end {
-        at = at.max(scan(&mut file, prompt.offset, id, &prompt).ok()?);
+        at = at.max(scan(&mut file, prompt.offset, id).ok()?);
     }
     Some((at?, prompt.finished))
 }
 
 const WINDOW: u64 = 1024 * 1024;
 
-fn scan(file: &mut File, start: u64, id: &str, prompt: &Prompt) -> std::io::Result<Option<i64>> {
+fn scan(file: &mut File, start: u64, id: &str) -> std::io::Result<Option<i64>> {
     file.seek(SeekFrom::Start(start))?;
     let mut bytes = Vec::new();
     file.take(WINDOW).read_to_end(&mut bytes)?;
@@ -98,36 +98,40 @@ fn scan(file: &mut File, start: u64, id: &str, prompt: &Prompt) -> std::io::Resu
         .split(|b| *b == b'\n')
         .filter(|line| !line.is_empty())
         .filter_map(|line| serde_json::from_slice::<Value>(line).ok());
-    Ok(rows.filter_map(|row| owner_time(&row, id, prompt)).max())
+    Ok(rows.filter_map(|row| owner_time(&row, id)).max())
 }
 
-fn owner_time(row: &Value, id: &str, prompt: &Prompt) -> Option<i64> {
+fn owner_time(row: &Value, id: &str) -> Option<i64> {
     if row["isSidechain"] == true || (row.get("sessionId").is_some() && row["sessionId"] != id) {
         return None;
     }
-    if row["type"] == "attachment" {
-        return queued(row);
-    }
-    if row["type"] != "user" || prompt.id.is_empty() || row["promptId"] != prompt.id {
-        return None;
-    }
-    matches!(
-        row["promptSource"].as_str()?,
-        "typed" | "queued" | "suggestion_accepted"
-    )
-    .then_some(prompt.at)
-}
-
-fn queued(row: &Value) -> Option<i64> {
-    let a = &row["attachment"];
-    if a["type"] != "queued_command" || a["origin"]["kind"] != "human" {
-        return None;
-    }
-    let content = &a["prompt"];
-    let text = content.as_str().or_else(|| content[0]["text"].as_str())?;
-    if !human(text) {
+    let owner = match row["type"].as_str()? {
+        "attachment" => queued(row),
+        "user" => matches!(
+            row["promptSource"].as_str()?,
+            "typed" | "queued" | "suggestion_accepted"
+        ),
+        _ => false,
+    };
+    if !owner {
         return None;
     }
     let at = row["timestamp"].as_str()?.parse::<jiff::Timestamp>().ok()?;
     Some(at.as_second())
+}
+
+fn owner_text(text: &str) -> bool {
+    text.trim_start().starts_with("<pasted_content") || human(text)
+}
+
+fn queued(row: &Value) -> bool {
+    let a = &row["attachment"];
+    if a["type"] != "queued_command" || a["origin"]["kind"] != "human" {
+        return false;
+    }
+    let content = &a["prompt"];
+    content
+        .as_str()
+        .or_else(|| content[0]["text"].as_str())
+        .is_some_and(owner_text)
 }
