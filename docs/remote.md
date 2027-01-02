@@ -21,14 +21,15 @@ To remove the popup and shortcut, turn off Remote in **Panels** in
 `orch settings` (`herdr.remote_popup = false`) and run `orch setup`.
 You can also run `orch remote --open-popup` inside Herdr.
 
-- Press **Space** to start sharing in the background. Follow the guide on first use.
+- Press **s** to start sharing in the background. Follow the guide on first use.
 - Press **a**, name your device and scan the address. If the window is too small
   for the QR code, open the address below the heading. Type the separate code
   on your device. An unused code changes after five minutes. Press **b** to go back.
 - Select a device with **↑↓**, then press **x** and **y** to lock it out.
   Last seen uses the live session or the most recent activity in the log preview.
 - Press **r** if Remote needs a restart. **Esc** closes the popup and leaves
-  sharing on. To stop sharing and end all sessions, press **Space** and **y**.
+  sharing on. To stop sharing and end all sessions, press **s** and confirm with **y**.
+  Press **n** or **Esc** at the question to keep sharing.
 
 ## Keep sharing with the window closed
 

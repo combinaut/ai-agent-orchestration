@@ -10,7 +10,7 @@ const CHANGE_LIMIT: Duration = Duration::from_secs(60);
 fn listen(ui: &mut Ui, pending: &mut Option<Key>) -> io::Result<()> {
     match ui.key()? {
         Some(Key::Char('q')) => return Err(io::ErrorKind::Interrupted.into()),
-        Some(key @ (Key::Char(' ' | 'a' | 'b' | 'x' | 'r') | Key::Up | Key::Down))
+        Some(key @ (Key::Char('s' | 'a' | 'b' | 'x' | 'r') | Key::Up | Key::Down))
             if pending.is_none() =>
         {
             *pending = Some(key);

@@ -55,9 +55,9 @@ impl Page {
 
     fn keys(&self) -> String {
         let keys = match self.mode {
-            Mode::Ready => "space switch off · a add a device",
-            Mode::Unavailable => "space switch off · r restart",
-            Mode::Off => "space switch on",
+            Mode::Ready => "s stop sharing · a add a device",
+            Mode::Unavailable => "s stop sharing · r restart",
+            Mode::Off => "s start sharing",
             Mode::Foreground => "",
             Mode::Adding => "b back",
         };
@@ -175,10 +175,10 @@ impl Ui {
 
     pub(crate) fn ask(&mut self, question: &str) -> io::Result<bool> {
         loop {
-            self.message("Remote", question, "y yes · n cancel")?;
-            match self.key()? {
+            self.message("Remote", question, "y yes · n or Esc keep")?;
+            match self.read_key()? {
                 Some(Key::Char('y')) => return Ok(true),
-                Some(Key::Char('n')) => return Ok(false),
+                Some(Key::Char('n') | Key::Esc) => return Ok(false),
                 Some(Key::Char('q')) => return Err(super::ui::quit()),
                 _ => {}
             }

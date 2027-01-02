@@ -112,13 +112,13 @@ impl Panel {
         key: Key,
     ) -> io::Result<Option<Action>> {
         match key {
-            Key::Char(' ') if matches!(page.mode, Mode::Ready | Mode::Unavailable) => {
-                if !ui.ask("Switch off? Devices must sign in again.")? {
+            Key::Char('s') if matches!(page.mode, Mode::Ready | Mode::Unavailable) => {
+                if !ui.ask("Stop sharing? All devices are signed out.")? {
                     return Ok(None);
                 }
                 Ok(Some(Action::Stop(SwitchOff::begin(self.folder.clone())?)))
             }
-            Key::Char(' ') if page.mode == Mode::Off => {
+            Key::Char('s') if page.mode == Mode::Off => {
                 self.prepare(ui)?;
                 Ok(Some(Action::Start(false)))
             }

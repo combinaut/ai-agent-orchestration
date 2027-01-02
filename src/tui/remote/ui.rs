@@ -1,6 +1,6 @@
 use super::layout;
 use crate::tui::window;
-use crossterm::event::{Event, KeyCode as Key, KeyModifiers};
+use crossterm::event::{Event, KeyCode as Key, KeyEventKind, KeyModifiers};
 use ratatui::{
     DefaultTerminal,
     layout::Margin,
@@ -74,6 +74,13 @@ impl Ui {
     }
 
     pub(crate) fn key(&mut self) -> io::Result<Option<Key>> {
+        match self.read_key()? {
+            Some(Key::Esc) => Err(quit()),
+            key => Ok(key),
+        }
+    }
+
+    pub(super) fn read_key(&mut self) -> io::Result<Option<Key>> {
         if self.stop.load(Ordering::Relaxed) || !window::connected() {
             return Err(quit());
         }
@@ -85,8 +92,18 @@ impl Ui {
             return Ok(None);
         };
         let ctrl_c = key.modifiers.contains(KeyModifiers::CONTROL) && key.code == Key::Char('c');
-        if key.code == Key::Esc || ctrl_c {
+        if ctrl_c {
             return Err(quit());
+        }
+        if key.code == Key::Esc {
+            return Ok(Some(Key::Esc));
+        }
+        if key.kind == KeyEventKind::Release
+            || key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            return Ok(None);
         }
         if self.blocked || self.route_warning.is_some() {
             return match key.code {

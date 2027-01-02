@@ -45,7 +45,18 @@ fn switch_off(kill: bool) {
     let mut panel = Guide::launch(fixture(&home).arg("--popup"));
     panel.wait("signed in");
     panel.key(b' ');
-    panel.wait("sign in again");
+    for key in [b'n', 27, b'\r', b' ', b'?'] {
+        panel.key(b's');
+        panel.wait("Stop sharing? All devices are signed out.");
+        panel.key(key);
+        if !matches!(key, b'n' | 27) {
+            panel.key(b'n');
+        }
+        panel.wait("s stop sharing");
+        assert!(signed_in(&home, cookie));
+    }
+    panel.key(b's');
+    panel.wait("Stop sharing? All devices are signed out.");
     panel.key(b'y');
     panel.wait("Switching off");
     until(|| home.state("../../../stopping").exists());
