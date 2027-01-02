@@ -66,7 +66,7 @@ fn parse(headers: &HeaderMap, device: DeviceId) -> Result<(Key, Operation), Code
     ))
 }
 
-fn safe_name_char(c: &char) -> bool {
+fn safe_name_char(c: char) -> bool {
     !c.is_control()
         && !matches!(c, '/' | '\\' | '\u{061c}' | '\u{200e}'..='\u{200f}' |
         '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
@@ -95,7 +95,7 @@ fn metadata(headers: &HeaderMap) -> Result<Operation, Code> {
     let name = percent_encoding::percent_decode_str(raw)
         .decode_utf8()
         .map_err(|_| BAD)?;
-    let mut name: String = name.chars().filter(safe_name_char).collect();
+    let mut name: String = name.chars().filter(|&c| safe_name_char(c)).collect();
     if name.len() > 128 {
         let end = crate::domain::remote::message::extension(&name).map_or(0, |s| s.len() + 1);
         name.replace_range(name.floor_char_boundary(128 - end)..name.len() - end, "");

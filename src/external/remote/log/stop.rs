@@ -19,7 +19,7 @@ impl Log {
 
     pub(in crate::external::remote) fn cancel_all(&self) -> std::result::Result<bool, Error> {
         self.mailbox(|db| {
-            mailbox::cancel(db, None)?;
+            mailbox::cancel(db, None, true)?;
             db.execute("UPDATE uploads SET expires=0 WHERE position IS NULL", [])?;
             Ok(())
         })?;

@@ -11,7 +11,7 @@ impl Log {
         let device = device.uuid().to_string();
         self.mailbox(|db| {
             super::delivery::expire(db, now)?;
-            super::prune(db, now)?;
+            super::delivery::prune(db, now)?;
             ids.iter().map(|id| one(db, &device, id, now)).collect()
         })
     }

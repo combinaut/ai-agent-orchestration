@@ -12,7 +12,7 @@ impl Log {
     pub(in crate::external::remote) fn start_uploads(&self) {
         if let Err(error) = self.sweep(super::clock::seconds(), true) {
             self.uploads.disabled.store(true, super::Ordering::Release);
-            eprintln!("orch: uploads disabled after cleanup failed: {}", error.1);
+            eprintln!("orch: uploads disabled after cleanup failed: {error}");
         }
     }
 

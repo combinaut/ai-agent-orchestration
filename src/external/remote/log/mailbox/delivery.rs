@@ -1,4 +1,4 @@
-use super::{Error, Log, MessageEvent, OptionalExtension, Transaction, audit, finish, prune};
+use super::{Error, Log, MessageEvent, OptionalExtension, Transaction, audit, finish};
 use crate::domain::remote::message::Waiting;
 use rusqlite::params;
 
@@ -9,7 +9,7 @@ pub(super) fn expire(db: &Transaction<'_>, now: i64) -> rusqlite::Result<()> {
         .query_map([now], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for id in ids {
-        finish(db, &id, "expired", now)?;
+        finish(db, &id, "expired", now, true)?;
     }
     Ok(())
 }
@@ -38,7 +38,7 @@ impl Log {
     }
 
     pub(in crate::external::remote) fn ended(&self, id: &str, now: i64) -> Result<(), Error> {
-        self.mailbox(|db| finish(db, id, "ended", now))?;
+        self.mailbox(|db| finish(db, id, "ended", now, true))?;
         self.sweep(now, false)
     }
 
@@ -93,4 +93,11 @@ impl Log {
             Ok(text)
         })
     }
+}
+pub(super) fn prune(db: &Transaction<'_>, now: i64) -> rusqlite::Result<()> {
+    db.execute(
+        "DELETE FROM messages WHERE state!='waiting' AND changed<=?1-604800",
+        [now],
+    )?;
+    Ok(())
 }
