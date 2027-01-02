@@ -80,7 +80,9 @@ impl Panel {
             if page.mode == Mode::Ready
                 && let Some(name) = self.resume.take()
             {
-                return Ok(running::name(ui, &page.login, Some(&name))?.map(Action::Add));
+                return Ok(
+                    running::name(ui, &self.folder, &page.login, Some(&name))?.map(Action::Add)
+                );
             }
             ui.show(page, *selected)?;
             let key = if let Some(key) = pending.take() {
@@ -142,7 +144,7 @@ impl Panel {
                 Ok(Some(Action::Remove(change)))
             }
             Key::Char('a') if page.mode == Mode::Ready => {
-                Ok(running::name(ui, &page.login, None)?.map(Action::Add))
+                Ok(running::name(ui, &self.folder, &page.login, None)?.map(Action::Add))
             }
             Key::Char('b') if self.current.is_some() => Ok(Some(Action::Back(true))),
             _ => Ok(None),

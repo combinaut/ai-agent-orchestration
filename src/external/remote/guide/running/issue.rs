@@ -1,5 +1,6 @@
 use super::{DeviceName, Folder, Instant, Request, Ui, Window, io};
 use crossterm::event::KeyCode as Key;
+const HINT: &str = "Choose a name you’ll recognize in the Safety list.";
 pub(in crate::external::remote::guide) struct Pair {
     pub(in crate::external::remote::guide) name: DeviceName,
     pub(in crate::external::remote::guide) code: String,
@@ -15,7 +16,7 @@ pub(in crate::external::remote::guide) fn issue(
 ) -> io::Result<Option<Pair>> {
     let mut previous = previous;
     loop {
-        let Some(name) = name(ui, login, previous.take())? else {
+        let Some(name) = name(ui, folder, login, previous.take())? else {
             return Ok(None);
         };
         match first_code(ui, app, folder, name) {
@@ -63,13 +64,16 @@ pub(in crate::external::remote::guide) fn make(
 
 pub(in crate::external::remote::guide) fn name(
     ui: &mut Ui,
+    folder: &Folder,
     login: &str,
     previous: Option<&DeviceName>,
 ) -> io::Result<Option<DeviceName>> {
-    let mut initial = previous.map_or("My device", DeviceName::as_str).to_owned();
+    let devices = crate::external::remote::devices(folder.path("")).map_err(io::Error::other)?;
+    let mut initial = previous.map_or_else(|| suggestion(&devices), |name| name.as_str().into());
+    let mut hint = HINT;
     let mut edit = previous.is_none();
     loop {
-        let Some(value) = prompt(ui, &initial, edit)? else {
+        let Some(value) = prompt(ui, &initial, edit, hint)? else {
             return Ok(None);
         };
         initial = value;
@@ -80,6 +84,12 @@ pub(in crate::external::remote::guide) fn name(
                 continue;
             }
         };
+        if devices.iter().any(|device| device.name.same(&name)) {
+            hint = "That name is in use. Pick another name.";
+            edit = true;
+            continue;
+        }
+        hint = HINT;
         match super::super::setup::phone(ui, login)? {
             Key::Enter => return Ok(Some(name)),
             Key::Tab => edit = true,
@@ -88,11 +98,24 @@ pub(in crate::external::remote::guide) fn name(
     }
 }
 
-fn prompt(ui: &mut Ui, initial: &str, edit: bool) -> io::Result<Option<String>> {
+fn suggestion(devices: &[crate::external::remote::devices::Listed]) -> String {
+    let mut candidate = "My device".to_owned();
+    for index in 2..=devices.len() + 1 {
+        if !devices
+            .iter()
+            .any(|d| d.name.as_str().eq_ignore_ascii_case(&candidate))
+        {
+            break;
+        }
+        candidate = format!("My device {index}");
+    }
+    candidate
+}
+
+fn prompt(ui: &mut Ui, initial: &str, edit: bool, hint: &str) -> io::Result<Option<String>> {
     if !edit {
         return Ok(Some(initial.to_owned()));
     }
-    let hint = "Choose a name you’ll recognize in the Safety list.";
     ui.entry("1 of 3 · Name of your device", hint, initial, true)
 }
 

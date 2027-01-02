@@ -172,3 +172,6 @@ fn guide_names_the_mac_for_https() {
 
 #[path = "background.rs"]
 mod background;
+
+#[path = "pairing.rs"]
+mod pairing;
