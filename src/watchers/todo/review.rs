@@ -12,6 +12,15 @@ pub(super) fn observe(state: &mut State, labels: &Labels, base: &Path, now: i64)
         .review
         .retain(|id| state.items.contains_key(id) && !state.dismissed.contains(id));
     let live = review::questions(state, labels);
+    let mut turns = std::collections::BTreeMap::new();
+    for q in &live {
+        let turn = turns
+            .entry(&q.owner)
+            .or_insert_with(|| crate::external::todo::turn::latest(base, &q.owner));
+        if let Some((at, ended)) = *turn {
+            state.review.prompt(q, at, ended);
+        }
+    }
     state
         .review
         .observe(&live, now, |owner| {

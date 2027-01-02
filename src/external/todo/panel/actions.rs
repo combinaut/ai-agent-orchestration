@@ -68,12 +68,22 @@ impl Store {
         if truthy(&record["delivered_at"]) {
             return Ok("answer was already delivered; it stays");
         }
+        if record["sending"]
+            .as_i64()
+            .is_some_and(|at| jiff::Timestamp::now().as_second().saturating_sub(at) < 60)
+        {
+            return Ok("answer delivery in progress");
+        }
+        self.remove_queued(&record)
+    }
+
+    fn remove_queued(&self, record: &Value) -> Result<&'static str, Error> {
         let key = record["key"]
             .as_str()
             .filter(|s| !s.is_empty() && !s.contains('/'))
             .ok_or_else(|| io::Error::other("invalid answer key"))?;
         let path = self.files.queue.join(format!("{key}.json"));
-        if serde_json::from_slice::<Value>(&fs::read(&path)?)? != record {
+        if &serde_json::from_slice::<Value>(&fs::read(&path)?)? != record {
             return Ok("answer is no longer queued");
         }
         if self.demo.is_some() {

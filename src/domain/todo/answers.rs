@@ -7,11 +7,14 @@ pub(crate) static CHOICE: LazyLock<Result<Regex, regex::Error>> =
 /// Consecutive numbered labels in the wait, excluding its jump target.
 #[must_use]
 pub fn choices(text: &str) -> Vec<&str> {
+    if super::target::merge(text) && super::target::parse(text).is_none() {
+        return Vec::new();
+    }
     let body = text.rsplit_once(" -> ").map_or(text, |(body, _)| body);
     let Ok(choice) = CHOICE.as_ref() else {
         return Vec::new();
     };
-    choice
+    let labels = choice
         .captures_iter(body)
         .enumerate()
         .map(|(index, capture)| {
@@ -19,7 +22,11 @@ pub fn choices(text: &str) -> Vec<&str> {
             (index < 9 && capture[1] == (index + 1).to_string() && valid(label)).then_some(label)
         })
         .collect::<Option<Vec<_>>>()
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if (labels == ["Yes", "Not now"] || labels == ["Yes", "No"]) && super::target::negated(text) {
+        return Vec::new();
+    }
+    labels
 }
 
 pub(super) const MAX_ANSWER_CHARS: usize = 512;

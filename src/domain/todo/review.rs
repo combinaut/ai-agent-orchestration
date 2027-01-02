@@ -1,3 +1,4 @@
+mod chat;
 mod entry;
 use entry::Entry;
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,10 @@ const RETRY: i64 = 900;
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Review {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    holds: BTreeMap<String, i64>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    chat_ready: BTreeMap<String, bool>,
     entries: BTreeMap<String, Entry>,
     attempts: BTreeMap<String, i64>,
     sent: BTreeMap<String, i64>,
@@ -39,13 +44,16 @@ impl Question {
 
 impl Review {
     pub(crate) fn empty(&self) -> bool {
-        self.entries.is_empty()
+        self.holds.is_empty()
+            && self.entries.is_empty()
             && self.sent.is_empty()
             && self.attempts.is_empty()
             && self.missing.is_empty()
     }
 
     pub(crate) fn retain(&mut self, current: impl Fn(&str) -> bool) {
+        self.holds.retain(|id, _| current(id));
+        self.chat_ready.retain(|id, _| current(id));
         self.entries.retain(|id, _| current(id));
     }
 
@@ -78,7 +86,7 @@ impl Review {
         let mut owners = Vec::new();
         for q in live {
             seen.insert(&q.id);
-            if self.entries.contains_key(&q.id) {
+            if !self.held(&q.id) && self.entries.contains_key(&q.id) {
                 let id = receivers
                     .entry(&q.owner)
                     .or_insert_with(|| receiver(&q.owner));
@@ -109,6 +117,9 @@ impl Review {
     }
 
     pub(crate) fn due(&self, q: &Question, now: i64) -> bool {
+        if self.held(&q.id) {
+            return self.chat_due(q, now);
+        }
         if self
             .sent
             .get(&q.owner)
@@ -128,6 +139,7 @@ impl Review {
 
     pub(crate) fn reserve(&mut self, batch: &[Question], receiver: &str, now: i64) {
         for q in batch {
+            self.chat_ready.remove(&q.id);
             self.sent.insert(q.owner.clone(), now);
             let mut entry = Entry::new(q, receiver);
             if let Some(old) = self.entries.get(&q.id) {
@@ -154,6 +166,9 @@ impl Review {
                 continue;
             }
             self.sent.remove(&q.owner);
+            if self.holds.contains_key(&q.id) {
+                self.chat_ready.insert(q.id.clone(), true);
+            }
             if entry.elapsed > 0 {
                 entry.pending = true;
             } else if entry.confirmed.is_none() {
@@ -176,17 +191,6 @@ impl Review {
 
     pub(crate) fn rebound(&mut self, owner: &str) -> bool {
         self.missing.remove(owner).is_some()
-    }
-
-    pub(crate) fn keep(&mut self, q: &Question, now: i64) -> bool {
-        let Some(entry) = self.entries.get_mut(&q.id) else {
-            return false;
-        };
-        if entry.generation != q.generation {
-            return false;
-        }
-        entry.confirm(now);
-        true
     }
 }
 

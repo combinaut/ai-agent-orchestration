@@ -1,3 +1,4 @@
+mod corrections;
 mod links;
 mod panel;
 mod questions;
@@ -22,6 +23,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     panel::restore(&data, &mut new);
     alerts.extend(links::refresh(old, &mut new, now, &data, statuses));
     if !db.preview {
+        let names = submissions::recipients(&base);
         let _guard = watch::lock(&files.questions, ".answers")?;
         alerts.extend(submissions::collect(
             &base,
@@ -29,10 +31,12 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
             &mut new,
             &files.state,
             &snapshot,
+            &names,
             now,
         )?);
         added(old, &mut new, &mut alerts);
-        let checks = panel::save(&files, &new, statuses, now, &labels, &presence)?;
+        let mut checks = panel::save(&files, &new, statuses, now, &labels, &presence)?;
+        checks.extend(snapshot.corrections.alerts(&base, &labels, old, &mut new));
         let mut delivery = alerts.clone();
         delivery.extend(checks);
         db.save_with_delivery(Mode::Todo, new.clone(), &alerts, &delivery, now)?;
@@ -42,6 +46,13 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     db.save(Mode::Todo, new, &alerts, now)
 }
 pub(super) fn collect(dir: &Path) -> Result<BTreeMap<String, Status>> {
+    read_statuses(dir, &mut corrections::Corrections::default())
+}
+
+fn read_statuses(
+    dir: &Path,
+    notes: &mut corrections::Corrections,
+) -> Result<BTreeMap<String, Status>> {
     let mut map = BTreeMap::new();
     if !dir.is_dir() {
         map.insert(dir.display().to_string(), Status::Unreadable);
@@ -52,7 +63,7 @@ pub(super) fn collect(dir: &Path) -> Result<BTreeMap<String, Status>> {
             continue;
         };
         let status =
-            watch::read(path, 256 * 1024).map_or(Status::Unreadable, |s| status::parse(&s));
+            watch::read(path, 256 * 1024).map_or(Status::Unreadable, |s| notes.parse(name, &s));
         map.insert(name.into(), status);
     }
     Ok(map)
