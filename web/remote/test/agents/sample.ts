@@ -3,6 +3,7 @@ import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 
 export const coord: AgentRow = {
   id: "coord-1",
+  seat: "seat-coord-1",
   name: "Coordinator",
   role: { kind: "Coordinator" },
   owner_name: null,
@@ -15,6 +16,7 @@ export const coord: AgentRow = {
 
 export const harbor: AgentRow = {
   id: "arch-1",
+  seat: "seat-arch-1",
   name: "Harbor",
   role: { kind: "Architect" },
   owner_name: null,
@@ -27,6 +29,7 @@ export const harbor: AgentRow = {
 
 export const tide: AgentRow = {
   id: "work-1",
+  seat: "seat-work-1",
   name: "tide",
   role: { kind: "Worker" },
   owner_name: "Harbor",
@@ -39,6 +42,7 @@ export const tide: AgentRow = {
 
 export const scout: AgentRow = {
   id: "work-2",
+  seat: "seat-work-2",
   name: "scout",
   role: { kind: "Worker" },
   owner_name: "Harbor",
@@ -51,6 +55,7 @@ export const scout: AgentRow = {
 
 export const meadow: AgentRow = {
   id: "arch-2",
+  seat: "seat-arch-2",
   name: "Meadow",
   role: { kind: "Architect" },
   owner_name: null,
@@ -62,6 +67,7 @@ export const meadow: AgentRow = {
 
 export const lone: AgentRow = {
   id: "other-1",
+  seat: "seat-other-1",
   name: "stray",
   role: { kind: "Worker" },
   owner_name: null,

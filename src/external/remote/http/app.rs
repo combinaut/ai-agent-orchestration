@@ -29,6 +29,7 @@ pub(in crate::external::remote) struct App {
 
 #[derive(Default)]
 struct Readings {
+    presence: crate::external::remote::agents::agy::Presence,
     chat: crate::external::remote::chat::Hub,
     todo: todo::Readings,
     prs: prs::Readings,
@@ -173,7 +174,7 @@ fn collect_agents(
     let Some(mut collector) = values.map(|values| Collector::configured(paths, values)) else {
         return (Err("Settings unavailable".into()), None);
     };
-    collector.chat = Some(readings.chat.clone());
+    collector.chat = Some((&readings.chat, &mut readings.presence));
     match collector.collect_with_raw(now, &mut readings.todo.pane_checks) {
         Ok((snap, raw)) => (Ok(snap), Some(raw)),
         Err(err) => (Err(err), None),

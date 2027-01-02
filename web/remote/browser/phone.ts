@@ -1,4 +1,4 @@
-import { type DataMode, serve } from "#browser/server.ts";
+import { type DataMode, type Mac, serve } from "#browser/server.ts";
 import { type Browser, chromium, type Locator, type Page, webkit } from "playwright-core";
 
 export const LOOKS = {
@@ -14,6 +14,8 @@ export interface Setting {
   signedIn: boolean;
   mode?: DataMode;
   address?: string;
+  /** Pixels of the screen per pixel of the page. */
+  scale?: number;
 }
 
 /** The app shows a list and its detail side by side. */
@@ -26,14 +28,14 @@ const viewportOf = ({ width, height = width < 700 ? 844 : 1180 }: Setting) => ({
 export async function onPhone(
   browser: Browser,
   setting: Setting,
-  visit: (page: Page) => Promise<void>,
+  visit: (page: Page, mac: Mac) => Promise<void>,
 ): Promise<string[]> {
-  const { look, colorScheme, signedIn, mode = "full", address = "/" } = setting;
+  const { look, colorScheme, signedIn, mode = "full", address = "/", scale = 2 } = setting;
   const server = await serve(signedIn, mode);
   const context = await browser.newContext({
     userAgent: LOOKS[look].userAgent,
     viewport: viewportOf(setting),
-    deviceScaleFactor: 2,
+    deviceScaleFactor: scale,
     hasTouch: true,
     colorScheme,
   });
@@ -42,7 +44,7 @@ export async function onPhone(
     const page = await context.newPage();
     const faults = await faultsOf(page);
     await page.goto(server.url + address);
-    await visit(page);
+    await visit(page, server);
 
     return faults;
   } finally {
