@@ -100,7 +100,7 @@ export class Chat {
     put: (page) => this.put(page),
   });
   private readonly kept = new Kept();
-  /** The words come from `kept`, and the Mac has sent none since. */
+  /** The reader was away, and the Mac has sent no words since. */
   private isBack = false;
   /** The Mac reads one earlier page at a time. */
   private reading: Promise<unknown> = Promise.resolve();
@@ -151,6 +151,7 @@ export class Chat {
   rest() {
     if (this.isWatching) {
       this.isWatching = false;
+      this.isBack = true;
       this.stop();
       this.endNow();
       void this.ask();
@@ -184,6 +185,7 @@ export class Chat {
   /** The page is out of view. */
   leave() {
     this.unlease();
+    this.isBack = true;
     this.quiet.end();
     this.endNow();
   }

@@ -239,3 +239,30 @@ test("a sign-out and a refused passkey forget what waits", async () => {
   await assert.rejects(signIn(session));
   assert.equal(forget.mock.calls.length, 2);
 });
+
+test("another device clears the page before it opens", async () => {
+  const { session, clearData, forget } = await open({
+    [CHECK]: [signedIn(60), signedIn(50, "t-other", "other"), signedIn(50, "t-other", "other")],
+  });
+  session.leave();
+
+  assert.equal(await session.arrive(), "dropped");
+  assert.equal(clearData.mock.calls.length, 1);
+  const [cleared = Infinity] = clearData.mock.invocationCallOrder;
+  assert.ok((forget.mock.invocationCallOrder.at(-1) ?? 0) > cleared);
+  assert.equal(session.phase.value, "checking");
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(session.phase.value, "in");
+  assert.equal(clearData.mock.calls.length, 1);
+});
+
+test("a message is not sent again as another device", async () => {
+  const { mac, session } = await open({
+    [CHECK]: [signedIn(60), signedIn(50, "t-other", "other"), signedIn(50, "t-other", "other")],
+    "/api/chat": [gone(), json(null)],
+  });
+
+  assert.equal((await session.post("/api/chat", {})).status, 410);
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(mac.sent("/api/chat").length, 1);
+});

@@ -211,6 +211,23 @@ export class Session {
   }
 
   private follow(info: SessionInfo): Answer {
+    if (info.signed_in && info.device !== this.device) {
+      const wasIn = this.phase.value === "in";
+
+      if (wasIn) {
+        this.lock();
+      }
+
+      this.forget();
+      this.device = info.device;
+
+      if (wasIn) {
+        this.phase.value = "checking";
+
+        return "dropped";
+      }
+    }
+
     if (!info.signed_in) {
       this.clear();
     }
@@ -219,11 +236,6 @@ export class Session {
 
     if (!info.signed_in) {
       return "out";
-    }
-
-    if (info.device !== this.device) {
-      this.forget();
-      this.device = info.device;
     }
 
     this.keepFor(info.seconds_left);
