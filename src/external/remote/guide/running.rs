@@ -107,7 +107,7 @@ pub(super) fn run(ui: &mut Ui, app: &mut Window<'_>, folder: &Folder) -> io::Res
     let mut paired = None;
     let mut first = true;
     loop {
-        let view = app.ask(Request::View)?;
+        let view = read_view(app, folder, current.is_some())?;
         if current.is_some() && view.progress.signed() {
             paired = current.take().map(|p| p.name);
         }
@@ -128,6 +128,16 @@ pub(super) fn run(ui: &mut Ui, app: &mut Window<'_>, folder: &Folder) -> io::Res
             return Ok(true);
         }
         action(ui, app, folder, &view, count, &mut current, key)?;
+    }
+}
+
+fn read_view(app: &mut Window<'_>, folder: &Folder, pairing: bool) -> io::Result<View> {
+    match app.ask(Request::View) {
+        Err(_) if !pairing && matches!(app, Window::Attached(_)) => {
+            *app = Window::attach(folder)?;
+            app.ask(Request::View)
+        }
+        result => result,
     }
 }
 

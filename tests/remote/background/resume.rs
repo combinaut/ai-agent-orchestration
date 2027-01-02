@@ -137,3 +137,48 @@ fn escape_during_pairing_poll_returns_to_list() {
     reply(&mut peer, "Waiting", None);
     panel.wait("a add a device");
 }
+
+fn idle_escape(home: &Home, step: u8) -> (Guide, UnixListener, fs::File) {
+    let (mut guide, peer, lock) = connect(home, &[]);
+    guide.wait("q close");
+    guide.key(b'a');
+    guide.wait("1 of 3");
+    if step == 2 {
+        guide.key(b'\r');
+        guide.wait("2 of 3");
+    }
+    drop(peer);
+    fs::remove_file(home.state("ui")).unwrap();
+    let socket = UnixListener::bind(home.state("ui")).unwrap();
+    socket.set_nonblocking(true).unwrap();
+    guide.key(27);
+    (guide, socket, lock)
+}
+
+#[test]
+fn escape_after_idle_setup_returns_to_the_running_service() {
+    for step in [1, 2] {
+        let home = ready();
+        let (mut guide, socket, _lock) = idle_escape(&home, step);
+        let mut next = accept(&socket);
+        assert_eq!(request(&mut next), "View");
+        reply(&mut next, "Waiting", None);
+        guide.wait("q close");
+        guide.key(b'q');
+        assert_eq!(guide.end(), Some(0));
+    }
+}
+
+#[test]
+fn idle_guide_reconnects_only_once() {
+    let home = ready();
+    let (guide, socket, _lock) = idle_escape(&home, 2);
+    let mut next = accept(&socket);
+    assert_eq!(request(&mut next), "View");
+    drop(next);
+    assert_eq!(guide.end(), Some(1));
+    assert_eq!(
+        socket.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
