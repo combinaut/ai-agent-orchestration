@@ -73,6 +73,19 @@ fn wait(home: &Home, marker: &str) {
     }
 }
 
+fn close_during_pairing(home: &Home) {
+    let mut window = Guide::start(home);
+    window.wait("q close");
+    window.key(b'a');
+    window.wait("Tab back");
+    window.key(b'\r');
+    window.wait("Already there? Enter");
+    window.key(b'\r');
+    window.wait("b back");
+    window.key(b'q');
+    assert_eq!(window.end(), Some(0));
+}
+
 #[test]
 fn service_survives_quitting_the_guide_and_off_restores_the_proxy() {
     let home = setup();
@@ -85,16 +98,7 @@ fn service_survives_quitting_the_guide_and_off_restores_the_proxy() {
     let job = Popup(home.orch(&["background"]).start().unwrap());
     wait(&home, "Remote is on");
     assert!(signed_in(&home, cookie));
-    let mut window = Guide::start(&home);
-    window.wait("q close");
-    window.key(b'a');
-    window.wait("Tab back");
-    window.key(b'\r');
-    window.wait("Already there? Enter");
-    window.key(b'\r');
-    window.wait("b back");
-    window.key(b'q');
-    assert_eq!(window.end(), Some(0));
+    close_during_pairing(&home);
     assert!(home.run(&["status"]).text.contains("Remote is on"));
     assert_eq!(home.run(&["lock-out", "Phone 1"]).code, Some(0));
     assert!(!signed_in(&home, cookie));

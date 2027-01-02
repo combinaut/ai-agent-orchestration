@@ -1,6 +1,6 @@
 ---
 source: src/tui/settings/tests/layout.rs
-expression: "picture(&mut app, width, 28)"
+expression: screen
 ---
    Sidebar            │ Order & colours
  ▸   Order & colours  │
@@ -27,6 +27,6 @@ expression: "picture(&mut app, width, 28)"
                       │
                       │
                       │
-
+                                                                                   orch 1.9.0
  Enter open  / filter
                                           esc close

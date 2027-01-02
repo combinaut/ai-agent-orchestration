@@ -140,7 +140,8 @@ fn reply(peer: &mut UnixStream, stage: &str, code: Option<&str>) {
         "remaining": 300, "percent": 0, "expired": false, "activity": [], "code": code
     }});
     let body = serde_json::to_vec(&view).unwrap();
-    peer.write_all(&(body.len() as u16).to_be_bytes()).unwrap();
+    peer.write_all(&u16::try_from(body.len()).unwrap().to_be_bytes())
+        .unwrap();
     peer.write_all(&body).unwrap();
 }
 

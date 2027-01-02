@@ -14,6 +14,9 @@ pub(in crate::external::remote::http) struct SessionInfo {
     seconds_left: u64,
     /// The same for each session of one paired device.
     device: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    version: Option<String>,
 }
 
 pub(in crate::external::remote::http) async fn session(
@@ -24,12 +27,14 @@ pub(in crate::external::remote::http) async fn session(
     let info = match current {
         Some(v) => SessionInfo {
             signed_in: true,
+            version: Some(crate::domain::display_version()),
             csrf: v.csrf,
             seconds_left: v.left.as_secs(),
             device: Some(format!("{:016x}", opaque(&v.device.uuid().to_string()))),
         },
         None => SessionInfo {
             signed_in: false,
+            version: None,
             csrf: login::open(&session).await?,
             seconds_left: 0,
             device: None,

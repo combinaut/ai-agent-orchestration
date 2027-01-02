@@ -132,7 +132,7 @@ fn action(
         (Some(key @ (Key::Char('b') | Key::Esc)), Some(active)) => {
             app.ask(Request::Cancel)?;
             *current = if key == Key::Char('b') {
-                issue(ui, app, &view.login, Some(active.name.clone()))?
+                issue(ui, app, &view.login, Some(&active.name))?
             } else {
                 None
             };

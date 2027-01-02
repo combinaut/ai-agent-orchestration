@@ -1,5 +1,5 @@
 ---
-source: src/tui/settings/doctor/tests/frames.rs
+source: src/tui/settings/doctor/tests/results.rs
 expression: "picture(&mut app, width, height)"
 ---
    Sidebar            │ Doctor
@@ -29,6 +29,6 @@ expression: "picture(&mut app, width, height)"
                       │
                       │
                       │
-
+                                                                     orch 1.9.0
  ↑↓ scroll · PgUp/PgDn page · l log
                                     Esc back

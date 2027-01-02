@@ -76,10 +76,22 @@ test("summaries reflect live problems, failures, and normal states", () => {
   assert.equal(safetySummary({ kind: "Failed" }, false), "Safety data unavailable");
 });
 
+const labelledSession = () =>
+  json({
+    signed_in: true,
+    csrf: "t-in",
+    seconds_left: 300,
+    device: "phone",
+    version: "orch 1.9.0 (test 14c)",
+  });
+
 test("narrow shows four tabs with More navigating to Machine, Safety and back", async () => {
   history.replaceState(null, "", "/");
   const { app, newest } = await openApp(
-    { "/api/session": [signedIn()], "/api/safety": [json(fullSafety)] },
+    {
+      "/api/session": [labelledSession()],
+      "/api/safety": [json(fullSafety)],
+    },
     { wide: false },
   );
   newest().send("machine", healthyMachine);
@@ -91,6 +103,7 @@ test("narrow shows four tabs with More navigating to Machine, Safety and back", 
   );
   await click(app.findAll("nav button")[3]);
   assert.match(app.text(), /Machine.*Safety/s);
+  assert.match(app.text(), /orch 1\.9\.0 \(test 14c\) on your Mac/);
 
   await click(app.findAll(".kit-row button")[0]);
   assert.equal(location.pathname, "/machine");

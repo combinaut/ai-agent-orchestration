@@ -15,6 +15,7 @@ export type Answer = "in" | "out" | "unreachable" | "dropped";
 /** Follows what the Mac says about this browser. It never decides that someone is signed in. */
 export class Session {
   readonly phase = ref<Phase>("checking");
+  readonly version = ref<string>();
   readonly unreachable = ref(false);
   /** The Mac has answered "signed in" since the page came into view. */
   readonly isConfirmed = ref(false);
@@ -238,6 +239,7 @@ export class Session {
       return "out";
     }
 
+    this.version.value = info.version;
     this.keepFor(info.seconds_left);
     this.phase.value = "in";
     this.isConfirmed.value = !this.isAway.value;
@@ -293,6 +295,7 @@ export class Session {
     this.isConfirmed.value = false;
     this.usedAt = -Infinity;
     this.reportedAt = -Infinity;
+    this.version.value = undefined;
     this.csrf = "";
     this.phase.value = "out";
     this.clearData();

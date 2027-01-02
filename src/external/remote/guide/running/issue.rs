@@ -10,14 +10,13 @@ pub(in crate::external::remote::guide) fn issue(
     ui: &mut Ui,
     app: &Window<'_>,
     login: &str,
-    previous: Option<DeviceName>,
+    previous: Option<&DeviceName>,
 ) -> io::Result<Option<Pair>> {
     let mut previous = previous;
     loop {
         let Some(name) = name(ui, login, previous.take())? else {
             return Ok(None);
         };
-        previous = None;
         match make(app, name) {
             Ok((pair, _)) => return Ok(Some(pair)),
             Err(e) => ui.retry(&e.to_string())?,
@@ -46,12 +45,9 @@ pub(in crate::external::remote::guide) fn make(
 pub(in crate::external::remote::guide) fn name(
     ui: &mut Ui,
     login: &str,
-    previous: Option<DeviceName>,
+    previous: Option<&DeviceName>,
 ) -> io::Result<Option<DeviceName>> {
-    let mut initial = previous
-        .as_ref()
-        .map_or("My device", DeviceName::as_str)
-        .to_owned();
+    let mut initial = previous.map_or("My device", DeviceName::as_str).to_owned();
     let mut edit = previous.is_none();
     loop {
         if edit {

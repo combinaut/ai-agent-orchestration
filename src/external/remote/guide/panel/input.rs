@@ -79,7 +79,7 @@ impl Panel {
             if page.mode == Mode::Ready
                 && let Some(name) = self.resume.take()
             {
-                return Ok(running::name(ui, &page.login, Some(name))?.map(Action::Add));
+                return Ok(running::name(ui, &page.login, Some(&name))?.map(Action::Add));
             }
             ui.show(page, *selected)?;
             let key = if let Some(key) = pending.take() {

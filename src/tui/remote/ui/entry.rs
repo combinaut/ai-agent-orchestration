@@ -27,9 +27,8 @@ impl Ui {
             }
             self.draw(title, &body, keys)?;
             match self.read_key()? {
-                Some(Key::Esc) if back => return Ok(None),
+                Some(Key::Esc | Key::Tab) if back => return Ok(None),
                 Some(Key::Esc) => return Err(quit()),
-                Some(Key::Tab) if back => return Ok(None),
                 Some(Key::Enter) => return Ok(Some(value)),
                 Some(Key::Backspace) => {
                     value.pop();
