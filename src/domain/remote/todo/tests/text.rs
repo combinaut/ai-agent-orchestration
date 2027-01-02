@@ -87,8 +87,8 @@ fn structured_answer_keeps_recommendation_and_case() {
     let list = super::project(&super::empty_inputs(
         &[wait],
         &[],
-        &Default::default(),
-        &Default::default(),
+        &HashSet::default(),
+        &NameFormat::default(),
     ));
     let item = &serde_json::to_value(list).unwrap()["questions"][0];
     assert_eq!(item["title"], "Which day?");
