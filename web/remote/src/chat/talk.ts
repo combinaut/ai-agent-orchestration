@@ -6,7 +6,8 @@ export const LIMITS = { items: 1_024, letters: 1_024 * 1_024 };
 /** The room that one earlier page needs. */
 const EARLIER = { items: 512, letters: 128 * 1_024 };
 
-export type Window = Omit<ChatPage, "status">;
+/** One page of the Mac, or several that were put together. */
+export type Window = Omit<ChatPage, "status"> & Partial<Pick<Talk, "starts">>;
 
 export interface Talk {
   generation: string;
@@ -18,12 +19,16 @@ export interface Talk {
   behind?: "steps" | "session";
 }
 
-const fresh = ({ generation, items, before }: Window): Talk => ({
-  generation,
-  items,
-  before,
-  starts: new Map(items.slice(0, 1).map(({ id }) => [id, before])),
-});
+const fresh = (page: Window): Talk =>
+  capped({
+    generation: page.generation,
+    items: page.items,
+    before: page.before,
+    starts: startsIn(page),
+  });
+
+const startsIn = ({ items, before, starts }: Window): Talk["starts"] =>
+  starts ?? new Map(items.slice(0, 1).map(({ id }) => [id, before]));
 
 /** How many of the items fit, counted from the first. */
 function fitting(items: readonly ChatItem[]) {
@@ -77,13 +82,13 @@ function latest(talk: Talk | undefined, page: Window, isReading: boolean): Talk 
     return fresh(page);
   }
 
+  if (talk.items.length === 0) {
+    return fresh(page);
+  }
+
   // The Mac sends an empty page until it has read the log.
   if (page.items.length === 0) {
     return talk;
-  }
-
-  if (talk.items.length === 0) {
-    return fresh(page);
   }
 
   if (talk.generation !== page.generation) {
@@ -103,9 +108,7 @@ function joined(talk: Talk, page: Window, isReading: boolean): Talk {
   const older = talk.items.slice(0, Math.max(0, start)).filter(({ id }) => !isInPage.has(id));
   const items = [...older, ...page.items];
 
-  const isFull = fitting(items) < items.length;
-
-  if (start === -1 || (isFull && isReading)) {
+  if (start === -1 || (isReading && fitting(items) < items.length)) {
     return isReading
       ? { ...talk, items: updated(talk.items, page.items), behind: "steps" }
       : fresh(page);
@@ -113,9 +116,7 @@ function joined(talk: Talk, page: Window, isReading: boolean): Talk {
 
   const before = older.length === 0 ? page.before : talk.before;
 
-  const next = { ...talk, items, before, starts: startsOf(items, talk, page) };
-
-  return isFull ? withoutOldest(next) : next;
+  return capped({ ...talk, items, before, starts: startsOf(items, talk, page) });
 }
 
 const isSame = ({ generation, items, before, behind }: Talk, old: Talk) =>
@@ -129,11 +130,17 @@ const isSame = ({ generation, items, before, behind }: Talk, old: Talk) =>
     return item.id === id && item.kind === kind && item.text === text && item.call === call;
   });
 
-/** Cuts where a page began: only there the cursor is known. */
-function withoutOldest(talk: Talk): Talk {
+/** Cuts the oldest items where a page began: only there the cursor is known. The last page stays whole. */
+function capped(talk: Talk): Talk {
   const least = talk.items.length - fitting(talk.items.toReversed());
-  const start = talk.items.findIndex(({ id }, at) => at >= least && talk.starts.has(id));
-  const items = talk.items.slice(start);
+
+  if (least === 0) {
+    return talk;
+  }
+
+  const isStart = ({ id }: ChatItem) => talk.starts.has(id);
+  const fits = talk.items.findIndex((item, at) => at >= least && isStart(item));
+  const items = talk.items.slice(fits === -1 ? talk.items.findLastIndex(isStart) : fits);
 
   return {
     ...talk,
@@ -145,12 +152,10 @@ function withoutOldest(talk: Talk): Talk {
 
 function startsOf(items: readonly ChatItem[], talk: Talk, page?: Window): Talk["starts"] {
   const isKept = idsOf(items);
-  const first = page?.items[0]?.id;
 
-  return new Map([
-    ...[...talk.starts].filter(([id]) => isKept.has(id)),
-    ...(page && first !== undefined ? [[first, page.before] as const] : []),
-  ]);
+  return new Map(
+    [...talk.starts, ...(page ? startsIn(page) : [])].filter(([id]) => isKept.has(id)),
+  );
 }
 
 /** Puts older items first. When the memory is full, newer ones below `near` leave. */

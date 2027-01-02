@@ -122,6 +122,38 @@ async function losesNothingOfABusyAgent(page: Page, mac: Mac) {
   await jump(page).waitFor({ state: "detached" });
 }
 
+const numbersOf = (page: Page) =>
+  page
+    .locator(`${PAGE} [data-item]`)
+    .evaluateAll((parts) => parts.map((part) => Number(part.getAttribute("data-item")?.slice(1))));
+
+/** More than three pages come between two messages. */
+async function keepsTheWayBack(page: Page, mac: Mac) {
+  const items = logOf(1_399);
+  await open(page, mac, { items: items.slice(0, 100), shown: 100 });
+  mac.chat.pageSize = 400;
+  mac.chat.startLog(items, 100);
+  mac.chat.send();
+  await page.locator("[data-item=n1398]").waitFor({ state: "attached" });
+  const seen = new Set<number>();
+  const start = page.getByText("The conversation starts here.");
+
+  /* oxlint-disable no-await-in-loop */
+  for (let step = 0; step < 60 && !(seen.has(0) && (await start.count()) > 0); step += 1) {
+    const numbers = await numbersOf(page);
+    assert.deepEqual(
+      numbers,
+      numbers.map((_, at) => (numbers[0] ?? 0) + at),
+    );
+    numbers.forEach((number) => seen.add(number));
+    await scrollTo(page, 0);
+    await page.waitForTimeout(250);
+  }
+  /* oxlint-enable no-await-in-loop */
+
+  assert.equal(seen.size, items.length);
+}
+
 async function yieldsToAFinger(page: Page, mac: Mac) {
   const items = logOf(60);
   await open(page, mac, { items, shown: 60 });
@@ -174,6 +206,7 @@ const CHECKS = {
   "no script moves a page that stands at its end": standsStill(1),
   "no script moves a page that stands in the middle": standsStill(0.5),
   "the words of a busy agent go on without a gap": losesNothingOfABusyAgent,
+  "a gap of more than three pages keeps the way back": keepsTheWayBack,
   "nothing moves the page under a finger": yieldsToAFinger,
   "a scroll measures few of 50 items": measuresFewBoxes(50),
   "a scroll measures few of 500 items": measuresFewBoxes(500),

@@ -619,6 +619,10 @@
     @apply border-l border-(--kit-line);
   }
 
+  .kit-detail-head {
+    @apply contents;
+  }
+
   /* It stays in reach over a long page. */
   .kit-detail-end {
     @apply pointer-events-none sticky top-0 z-10 float-right pt-safe-4 pr-safe-4;
