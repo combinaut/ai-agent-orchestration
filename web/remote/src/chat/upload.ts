@@ -43,7 +43,10 @@ export function refusal({ size, name }: Pick<File, "size" | "name">, items: { si
     return "Only 1 GiB per message";
   }
 }
-export function problem(status: number) {
+export function problem(status: number, retryUpload = false) {
+  if (retryUpload && (status === 404 || status === 409)) {
+    return "Upload stopped";
+  }
   const words: Record<number, string> = {
     0: "Connection lost",
     401: "Sign in again",

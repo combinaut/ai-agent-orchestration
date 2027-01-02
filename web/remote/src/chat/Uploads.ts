@@ -123,6 +123,10 @@ export class Uploads {
     this.available.value = reply.status !== 404 && reply.status !== 0;
   }
 
+  private actionOnReturn(item: Item) {
+    return this.pending.get(item.id) ?? (item.removing ? "cancel" : "check");
+  }
+
   private restore(item: Item) {
     const file = this.handles.get(item.id);
     if (file) {
@@ -136,7 +140,7 @@ export class Uploads {
       item.issue === "Uploads unavailable" ||
       item.issue === "Sign in again"
     ) {
-      this.enqueue(item.id, item.removing ? "cancel" : "check");
+      this.enqueue(item.id, this.actionOnReturn(item));
     }
   }
 
@@ -151,7 +155,7 @@ export class Uploads {
     this.pending.clear();
     this.active?.abort();
     leavePhotos();
-    this.seat = "";
+    this.seat = openSeat ?? "";
   }
 
   sync() {
@@ -173,9 +177,13 @@ export class Uploads {
     }
   }
 
+  private accepts(seat: string) {
+    return seat === this.seat && (!this.known || this.available.value);
+  }
+
   pick(seat: string, files: FileList, replace?: Item) {
     this.sync();
-    if (!this.available.value || seat !== this.seat) {
+    if (!this.accepts(seat)) {
       return "Uploads unavailable";
     }
     if (
@@ -263,6 +271,7 @@ export class Uploads {
         }
       }
     });
+    this.pending.delete(id);
     this.handles.delete(id);
     forgetPhoto(id);
   }
@@ -278,7 +287,7 @@ export class Uploads {
   }
 
   private async run() {
-    if (this.active || !this.seat || !this.online) {
+    if (this.active || !this.seat || !this.online || !this.available.value) {
       return;
     }
     const task = this.next();
@@ -380,7 +389,11 @@ export class Uploads {
     const { status } = reply;
     const seconds = Math.min(60, Number(reply.getResponseHeader("Retry-After")) || 0);
     const pick = !cancel && !this.handles.has(id) && status === 404;
-    this.edit(id, { issue: problem(status), pick, until: Date.now() + seconds * 1000 });
+    this.edit(id, {
+      issue: problem(status, !cancel && !pick),
+      pick,
+      until: Date.now() + seconds * 1000,
+    });
     if (status === 401 || status === 410) {
       this.access.lock?.();
     }

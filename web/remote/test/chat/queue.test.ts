@@ -204,6 +204,7 @@ test("reload checks the saved id and accepts only a matching re-pick", async () 
   latest().done(404);
   await flush();
   assert.ok(item(next).pick);
+  assert.equal(item(next).issue, "File missing");
   assert.ok(next.uploads.pick(seat, files("wrong"), item(next)));
   next.uploads.pick(seat, files("a"), item(next));
   await flush();

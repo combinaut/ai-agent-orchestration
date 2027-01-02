@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { buffer } from "node:stream/consumers";
+import { full } from "#test/agents/sample.ts";
 import type { Mac } from "#browser/server.ts";
 import { LOOKS, onPhone, settled, type Setting } from "#browser/phone.ts";
 import assert from "node:assert/strict";
@@ -124,7 +125,74 @@ async function layout(page: Page) {
   await jump.waitFor({ state: "hidden" });
 }
 
+async function holdUpload(page: Page) {
+  await add(page).waitFor();
+  const started = page.waitForRequest("**/api/chat/upload");
+  await page.route("**/api/chat/upload", () => {}, { times: 1 });
+  await pick(page);
+  return started;
+}
+
+async function retryStopped(page: Page) {
+  await page.getByText("Upload stopped").waitFor({ timeout: 2000 });
+  await button(page, "Retry").tap();
+  await page.locator(".chat-say-send:enabled").waitFor();
+}
+
 const cases: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
+  "a gone agent stops a held upload": async (page, mac) => {
+    const request = await holdUpload(page);
+    const stopped = page.waitForEvent("requestfailed", {
+      predicate: (r) => r === request,
+      timeout: 3000,
+    });
+    mac.chat.tell(
+      "agents",
+      JSON.stringify({ ...full, rev: 99, coordinator: null, groups: [], others: [] }),
+    );
+    mac.chat.row = null;
+    mac.chat.send();
+    await stopped;
+  },
+  "returning to chat offers retry for a stopped upload": async (page) => {
+    await holdUpload(page);
+    await page.locator(".kit-push-open .kit-push-back").tap();
+    await page.locator(".kit-row button").first().tap();
+    await retryStopped(page);
+  },
+  "a Mac restart offers retry for a stopped upload": async (page) => {
+    await add(page).waitFor();
+    await page.route("**/api/chat/upload", (route) => route.fulfill({ status: 409 }), { times: 1 });
+    await pick(page);
+    await retryStopped(page);
+  },
+  "a pick before the first live chat waits for the stream": async (page) => {
+    const gate = Promise.withResolvers<void>();
+    const operations: string[] = [];
+    await page.route("**/api/chat/upload", (route) => {
+      operations.push(route.request().headers()["x-operation"] ?? "");
+      return route.fallback();
+    });
+    await page.route("**/api/chat", async (route) => {
+      await gate.promise;
+      await route.continue();
+    });
+    await page.reload();
+    await button(page, "Agents").tap();
+    await page.locator(".kit-row button").first().tap();
+    await box(page).evaluate((el) => {
+      const data = new DataTransfer();
+      data.items.add(new File(["guide"], "early.pdf"));
+      el.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+    });
+    assert.equal(await page.locator(".chat-item").count(), 1);
+    assert.deepEqual(operations, []);
+    gate.resolve();
+    await page.locator(".chat-say-send:enabled").waitFor();
+    assert.deepEqual(operations, ["cancel", "upload"]);
+  },
   "two stream renewals keep the active and queued bytes": async (page, mac) => {
     await add(page).waitFor();
     const started = Promise.withResolvers<void>();
