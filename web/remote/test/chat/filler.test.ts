@@ -11,7 +11,6 @@ function reading() {
   const stop = new AbortController();
   const chat = new Chat({
     post: () => Promise.reject(new Error("unused")),
-    lock: () => undefined,
     isConfirmed: () => true,
   });
   chat.place = { isFollowing: false };

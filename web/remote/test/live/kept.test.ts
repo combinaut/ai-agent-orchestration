@@ -111,7 +111,6 @@ function comeBack() {
   const asked: ChatSelection[] = [];
   const chat = new Chat({
     isConfirmed: () => true,
-    lock() {},
     post(_, body) {
       asked.push(body as ChatSelection);
 
@@ -229,7 +228,7 @@ test.each([
     path === "/api/chat/earlier"
       ? answer.promise
       : Promise.resolve(new Response(null, { status: 204 }));
-  const chat = new Chat({ lock() {}, post, isConfirmed: () => true });
+  const chat = new Chat({ post, isConfirmed: () => true });
   chat.watch("work-1");
   chat.lease("lease-1");
   chat.receive(JSON.stringify(eventOf(pageOf([item("a")], { before: "p0" }))));
@@ -252,7 +251,7 @@ const post = () => Promise.resolve(new Response(null, { status: 204 }));
 
 test("kept words wait for a confirmed session", () => {
   let isConfirmed = true;
-  const chat = new Chat({ lock() {}, post, isConfirmed: () => isConfirmed });
+  const chat = new Chat({ post, isConfirmed: () => isConfirmed });
   chat.watch("work-1", "s1");
   chat.lease("lease-1");
   chat.receive(JSON.stringify(eventOf(pageOf([item("a")]))));
