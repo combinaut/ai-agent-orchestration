@@ -152,3 +152,25 @@ fn activity_of_a_removed_device_ends_its_session() {
         assert_eq!(read(&browser, "api/session")["signed_in"], false);
     });
 }
+
+#[test]
+fn todo_writes_require_sign_in() {
+    run(|addr, _| {
+        let mut browser = Browser::open(addr);
+        let body = json!({"id":"w-0123456789abcdef","version":"v"});
+        assert_eq!(status(&browser.post_to("api/todo/wake", &body)), "401");
+        let answer = json!({"id":"w-0123456789abcdef","version":"v","request_id":"0123456789abcdef0123456789abcdef","choice":1});
+        assert_eq!(status(&browser.post_to("api/todo/answer", &answer)), "401");
+    });
+}
+
+#[test]
+fn todo_answer_rejects_two_answer_forms() {
+    run(|addr, own| {
+        let mut browser = Browser::signed_in(addr, own);
+        let answer = json!({"id":"w-0123456789abcdef","version":"v","request_id":"0123456789abcdef0123456789abcdef","choice":1,"text":"Other"});
+        assert_eq!(status(&browser.post_to("api/todo/answer", &answer)), "410");
+        browser.reload();
+        assert_eq!(status(&browser.post_to("api/todo/answer", &answer)), "400");
+    });
+}

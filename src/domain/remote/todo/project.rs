@@ -11,8 +11,7 @@ use crate::domain::todo::{
 
 pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
     let total = inputs.open_rows.len() + inputs.stuck.len();
-    let mut merges = Vec::new();
-    let mut questions = Vec::new();
+    let (mut merges, mut questions) = (Vec::new(), Vec::new());
     for row in inputs.open_rows {
         let item = project_wait(row, inputs);
         let list = if matches!(item.kind, TodoKind::Merge { .. }) {
@@ -40,6 +39,7 @@ pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
         merges,
         questions,
         stuck,
+        later: None,
         snoozed: inputs.snoozed,
         omitted: total.saturating_sub(MAX_TODO_ITEMS),
     };
@@ -47,7 +47,7 @@ pub(super) fn build(inputs: &TodoInputs<'_>) -> TodoSnapshot {
     snapshot
 }
 
-fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
+pub(super) fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
     let clean_owner = safe_name(
         inputs
             .format
@@ -55,17 +55,22 @@ fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
         "Unknown owner",
         MAX_OWNER,
     );
+    let clean_owner = clean_owner
+        .strip_prefix("Architect::")
+        .unwrap_or(&clean_owner)
+        .replace("::", " ");
     let age = age_tag(&row.display).map(|tag| clean_text(tag, MAX_AGE));
     let body = strip_target(&row.text);
     let raw_title = body.strip_prefix(PANE).unwrap_or(body);
     let key = super::wait_key(row);
     let kind = wait_kind(row, inputs.queued_item_ids.contains(&key));
-    let title_src = match &kind {
-        TodoKind::Question { choices, .. } if !choices.is_empty() => strip_choices(raw_title),
-        _ => raw_title.to_owned(),
-    };
+    let title_src = title_for(row, &kind, raw_title);
     let (title, text) = title_and_text(&title_src, "Question");
+    let answer = (!inputs.queued_item_ids.contains(&key))
+        .then(|| super::answer::fields(row))
+        .flatten();
     TodoItem {
+        answer,
         id: stable_id("w", &key),
         owner: clean_owner,
         title,
@@ -74,6 +79,16 @@ fn project_wait(row: &Row, inputs: &TodoInputs<'_>) -> TodoItem {
         age,
         reminder_due: inputs.due_ids.contains(&row.id),
         kind,
+    }
+}
+
+fn title_for(row: &Row, kind: &TodoKind, raw_title: &str) -> String {
+    if let Some(q) = crate::domain::todo::question::parse(&row.text) {
+        return q.title.to_owned();
+    }
+    match kind {
+        TodoKind::Question { choices, .. } if !choices.is_empty() => strip_choices(raw_title),
+        _ => raw_title.to_owned(),
     }
 }
 
@@ -127,6 +142,7 @@ fn title_and_text(raw: &str, fallback: &str) -> (String, Option<String>) {
 fn project_stuck(input: &StuckInput) -> TodoItem {
     let (title, text) = title_and_text(&input.name, "Agent");
     TodoItem {
+        answer: None,
         id: stable_id("s", &input.key),
         owner: safe_name(&input.owner, "Owner unavailable", MAX_OWNER),
         title,

@@ -75,23 +75,40 @@ impl Readings {
         let queue = self
             .queue
             .update(answers, "Answer queue", now, &mut failures);
-        let (stuck, mut open) =
-            self.roster
-                .collect(live, &dir, now, &mut failures, waits.open.clone());
-        let queued = merge_queue(&mut open, queue, waits);
-        let mut snap = project(&TodoInputs {
-            open_rows: &open,
-            due_ids: &waits.due,
-            snoozed: waits.snoozed,
-            queued_item_ids: &queued,
-            stuck: &stuck,
-            format,
-            now_utc: now,
-        });
+        let (stuck, open) = self
+            .roster
+            .collect(live, &dir, now, &mut failures, waits.open.clone());
+        let mut snap = project_open(waits, queue, open, &stuck, format, now);
         snap.failures = failures;
         snap
     }
 }
+fn project_open(
+    waits: &ReadRows,
+    queue: Option<&Vec<Row>>,
+    mut open: Vec<Row>,
+    stuck: &[StuckInput],
+    format: Option<&NameFormat>,
+    now: u64,
+) -> TodoSnapshot {
+    let queued: HashSet<_> = queue.into_iter().flatten().map(wait_key).collect();
+    open.retain(|r| !queued.contains(&wait_key(r)));
+    let mut later = waits.later.clone();
+    later.retain(|r| !queued.contains(&wait_key(r)));
+    let inputs = TodoInputs {
+        open_rows: &open,
+        due_ids: &waits.due,
+        snoozed: waits.snoozed,
+        queued_item_ids: &queued,
+        stuck,
+        format,
+        now_utc: now,
+    };
+    let mut snap = project(&inputs);
+    snap.defer(&later, &inputs);
+    snap
+}
+
 impl Roster {
     fn collect(
         &mut self,
@@ -113,22 +130,6 @@ impl Roster {
         let seen = live::merge(&mut open, questions, agents);
         (stuck::collect(agents, workers, seen), open)
     }
-}
-
-fn merge_queue(open: &mut Vec<Row>, queue: Option<&Vec<Row>>, waits: &ReadRows) -> HashSet<String> {
-    let mut seen: HashSet<_> = open.iter().map(wait_key).collect();
-    let mut queued = HashSet::new();
-    for row in queue.into_iter().flatten() {
-        if waits.inactive_sources.contains(&row.source) {
-            continue;
-        }
-        let key = wait_key(row);
-        if seen.insert(key.clone()) {
-            open.push(row.clone());
-        }
-        queued.insert(key);
-    }
-    queued
 }
 
 impl Readings {

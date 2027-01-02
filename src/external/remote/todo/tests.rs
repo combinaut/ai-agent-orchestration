@@ -86,7 +86,7 @@ fn live_fixture() -> [Value; 3] {
 }
 
 #[test]
-fn collects_waits_queued_and_stuck_strictly_read_only_without_writes() {
+fn collects_open_waits_and_stuck_without_queued_answers() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();
     let todo_dir = paths.orch.state("todo");
@@ -107,13 +107,8 @@ fn collects_waits_queued_and_stuck_strictly_read_only_without_writes() {
     assert_eq!(snap.status, TodoStatus::Live);
     assert_eq!(
         (snap.merges.len(), snap.questions.len(), snap.stuck.len()),
-        (1, 1, 2)
+        (1, 0, 2)
     );
-    assert!(snap.questions[0].reminder_due);
-    assert!(matches!(
-        snap.questions[0].kind,
-        TodoKind::Question { queued: true, .. }
-    ));
     assert_stuck(&snap);
     assert!(!todo_dir.join("user-todo-state.lock").exists());
 }
@@ -162,7 +157,7 @@ fn inactive_source_cannot_reappear_through_a_queued_answer() {
 }
 
 #[test]
-fn pending_generations_survive_dismissal() {
+fn pending_generations_hide_only_the_matching_question() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = Paths::resolve(|k| (k == "HOME").then(|| tmp.path().into())).unwrap();
     let dir = paths.orch.state("todo");
@@ -175,8 +170,8 @@ fn pending_generations_survive_dismissal() {
     )
     .unwrap();
     for (raw, count) in [
-        ("Nothing waits on you.\n", 1),
-        ("## Harbor\n- Pick day?\n", 2),
+        ("Nothing waits on you.\n", 0),
+        ("## Harbor\n- Pick day?\n", 1),
     ] {
         fs::write(dir.join("user-todo.md"), raw).unwrap();
         let snap = collect(
@@ -187,9 +182,5 @@ fn pending_generations_survive_dismissal() {
             10,
         );
         assert_eq!(snap.shown_count(), count);
-        assert!(snap.questions.iter().any(|q| matches!(
-            q.kind,
-            TodoKind::Question { queued: true, .. }
-        ) && q.title == "Pick day?"));
     }
 }

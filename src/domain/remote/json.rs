@@ -91,6 +91,9 @@ impl Rows for TodoSnapshot {
         take(&mut self.merges, &mut keep);
         take(&mut self.questions, &mut keep);
         take(&mut self.stuck, &mut keep);
+        if let Some(later) = &mut self.later {
+            take(later, &mut keep);
+        }
     }
 }
 

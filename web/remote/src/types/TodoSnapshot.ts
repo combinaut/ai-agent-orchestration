@@ -2,4 +2,4 @@
 import type { TodoItem } from "./TodoItem";
 import type { TodoStatus } from "./TodoStatus";
 
-export type TodoSnapshot = { rev: number, captured_utc: number, status: TodoStatus, failures: Array<[string, number]>, merges: Array<TodoItem>, questions: Array<TodoItem>, stuck: Array<TodoItem>, snoozed: number, omitted: number, };
+export type TodoSnapshot = { rev: number, captured_utc: number, status: TodoStatus, failures: Array<[string, number]>, merges: Array<TodoItem>, questions: Array<TodoItem>, stuck: Array<TodoItem>, later?: Array<TodoItem>, snoozed: number, omitted: number, };
