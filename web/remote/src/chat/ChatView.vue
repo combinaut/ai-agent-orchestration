@@ -16,7 +16,7 @@ import LiveState from "#app/live/LiveState.vue";
 import { needsNotice, type Pause } from "#app/live/pause.ts";
 import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { ChatKind } from "#app/types/ChatKind.ts";
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
+import { computed, provide, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 
 /** The conversation of one agent. */
 const { chat, row, opened, gone, pause } = defineProps<{
@@ -50,7 +50,10 @@ const root = useTemplateRef<HTMLElement>("root");
 /** Each step of an open run. */
 const openSteps = ref(new Set<string>());
 const talk = computed(() => chat.talk.value);
-const blocks = computed(() => blocksOf(talk.value?.items ?? []));
+const { outbox } = chat;
+const said = computed(() => outbox.kept.value.messages.filter(({ seat }) => seat === row.seat));
+const wakes = computed(() => new Set(said.value.map(({ id }) => id)));
+const blocks = computed(() => blocksOf(talk.value?.items ?? [], wakes.value));
 const isOld = computed(() => gone !== undefined || chat.isOld.value);
 const hasFailed = computed(() => chat.earlier.value === "failed" && gone === undefined);
 /** What stands above the first item. It keeps its height while the words are old. */
@@ -103,20 +106,19 @@ function follow() {
   }
 }
 
-const { outbox } = chat;
-const said = computed(() => outbox.kept.value.messages.filter(({ seat }) => seat === row.seat));
+provide("chat", chat);
 const last = computed(() => talk.value?.items.at(-1)?.id);
-/** The block that each message stands below. A message without a place stands at the end until it is read. */
+function anchor({ id, after, state }: Message) {
+  const wake = blocks.value.find((b) => b.wake === id);
+  const block =
+    wake ?? blocks.value.find((b) => b.id === after || b.steps?.some((step) => step.id === after));
+  return block?.id ?? (state === "read" ? undefined : "");
+}
 const saidBelow = computed(() => {
   const below = new Map<string, Message[]>();
 
   for (const message of said.value) {
-    const { after, state } = message;
-    const block = blocks.value.find(
-      ({ id, steps }) => id === after || steps?.some((step) => step.id === after),
-    );
-    const key = block?.id ?? (state === "read" ? undefined : "");
-
+    const key = anchor(message);
     if (key !== undefined) {
       below.set(key, [...(below.get(key) ?? []), message]);
     }
@@ -126,8 +128,14 @@ const saidBelow = computed(() => {
 });
 
 watch(
-  [() => row.seat, () => opened && chat.isLive.value && gone === undefined],
-  ([seat, isLive]) => (isLive ? outbox.resume(seat) : outbox.pause()),
+  [() => row.seat, () => opened && gone === undefined, () => chat.isLive.value],
+  ([seat, here, live]) => {
+    if (here && live) {
+      outbox.resume(seat);
+    } else {
+      outbox.pause(here ? seat : undefined);
+    }
+  },
   { immediate: true },
 );
 onBeforeUnmount(() => outbox.pause());
@@ -148,8 +156,9 @@ onBeforeUnmount(() => chat.rest());
     </button>
     <p v-else-if="top !== undefined" class="chat-top">{{ top }}</p>
     <template v-for="block in blocks" :key="block.id">
+      <template v-if="block.wake" />
       <chat-events
-        v-if="block.steps && block.run === 'events'"
+        v-else-if="block.steps && block.run === 'events'"
         :events="block.steps"
         :open="isOpen(block)"
         @fold="fold(block)"
@@ -184,6 +193,7 @@ onBeforeUnmount(() => chat.rest());
       <chat-sent
         v-for="message in saidBelow.get(block.id)"
         :key="message.id"
+        :data-item="block.wake === message.id ? block.id : undefined"
         :message="message"
         @again="outbox.sendAgain(message.id)"
       />

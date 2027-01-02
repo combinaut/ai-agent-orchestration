@@ -27,6 +27,13 @@ export function fakeMac(replies: Record<string, Reply[]>) {
     return reply === "silent" ? untilAborted(init.signal) : settle(reply);
   }
 
+  class NoUploads extends XMLHttpRequest {
+    override send() {
+      Object.defineProperty(this, "status", { value: 404 });
+      this.dispatchEvent(new ProgressEvent("loadend"));
+    }
+  }
+  vi.stubGlobal("XMLHttpRequest", NoUploads);
   vi.stubGlobal("fetch", vi.fn(answer));
 
   return { sent: (path: string) => calls.filter((call) => call.path === path) };

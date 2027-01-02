@@ -120,11 +120,12 @@ export class Session {
   }
 
   /** Gets a new token once when the Mac calls the token old, for the session that asked. */
-  async post(path: string, body: unknown): Promise<Response> {
+  async post(path: string, body: unknown, control?: AbortController): Promise<Response> {
     const { generation, visit } = this;
-    const response = await this.send(path, body);
+    const response = await this.send(path, body, control);
 
     if (
+      control?.signal.aborted ||
       response.status !== TOKEN_IS_OLD ||
       generation !== this.generation ||
       (visit !== this.visit && !this.asking)
@@ -134,7 +135,7 @@ export class Session {
 
     const before = this.phase.value;
 
-    return (await this.check()) === before ? this.send(path, body) : response;
+    return (await this.check()) === before ? this.send(path, body, control) : response;
   }
 
   /** Ends only the session that it began in. */
@@ -199,11 +200,16 @@ export class Session {
     this.reportTimer = undefined;
   }
 
+  authorize(xhr: XMLHttpRequest) {
+    xhr.setRequestHeader("X-CSRF", this.csrf);
+  }
+
   /** A 401 locks the page only while the session that asked is still the present one. */
-  private async send(path: string, body: unknown) {
+  private async send(path: string, body: unknown, control?: AbortController) {
     const { generation, csrf } = this;
     const response = await limited(path, {
       limit: POST_LIMIT_MS,
+      ...(control && { control }),
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRF": csrf },
       body: JSON.stringify(body),

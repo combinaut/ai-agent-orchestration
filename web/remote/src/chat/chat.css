@@ -308,7 +308,7 @@
   }
 
   .chat-foot:has(.chat-say-off)::before {
-    background: linear-gradient(transparent, var(--kit-ground) var(--gap));
+    background: linear-gradient(transparent, var(--kit-ground) calc(var(--gap) - 1px));
   }
 
   /* One row with room for a button before the field and one before Send. */
@@ -523,4 +523,190 @@
   --chat-mine: light-dark(#e0ebfb, #1b3657);
   --chat-add: light-dark(#11734f, #7ce3b6);
   --chat-cut: light-dark(#b0403f, #ff9e9e);
+}
+
+@layer components {
+  .chat-pickers {
+    @apply absolute bottom-full -left-1 z-20 mb-4 max-h-[40dvh] overflow-auto rounded-3xl border border-(--kit-fill) bg-(--kit-card) p-2 shadow-xl;
+    width: min(15rem, 86vw);
+    & button {
+      @apply flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-start active:bg-(--kit-fill);
+    }
+  }
+  .chat-with-files.chat-say-off .chat-say-notice {
+    min-height: 56px;
+  }
+  .chat-with-files .chat-say-box {
+    gap: 4px;
+    padding: 6px;
+    border-radius: 28px;
+    & .chat-say-send,
+    & button {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+    }
+    & svg {
+      width: 24px !important;
+      height: 24px !important;
+    }
+    & .chat-pickers button {
+      width: 100%;
+      height: auto;
+      min-height: 52px;
+    }
+    & .chat-say-field > * {
+      padding-inline: 4px;
+    }
+  }
+  .chat-strip {
+    @apply flex max-h-[32dvh] max-w-full overflow-auto;
+    gap: 8px;
+    padding-block: 8px;
+    align-items: flex-start;
+  }
+  .chat-item {
+    @apply relative flex shrink-0 items-center gap-2 bg-(--kit-card) text-[0.86rem] wrap-anywhere;
+    padding: 12px 34px 12px 12px;
+    border-radius: 16px;
+    width: min(240px, 78vw);
+    min-height: 88px;
+    & progress {
+      @apply block h-2 w-full accent-(--kit-key);
+    }
+    & canvas {
+      @apply shrink-0 rounded-xl object-cover;
+      width: 38px;
+      height: 38px;
+    }
+
+    & progress::-webkit-progress-value {
+      background: var(--kit-key);
+    }
+    &.chat-thumbnail {
+      padding: 0;
+      width: 88px;
+      & canvas {
+        width: 88px;
+        height: 88px;
+      }
+      & .chat-remove {
+        color: white;
+        background: radial-gradient(circle, #000b 45%, transparent 47%);
+        transform: translate(8px, -8px);
+      }
+    }
+  }
+  .chat-mine .chat-strip {
+    @apply flex-wrap;
+    & .chat-item {
+      @apply max-w-full bg-white/10 pr-3;
+      color: var(--kit-ink);
+    }
+  }
+  .chat-remove {
+    @apply absolute top-0 right-0 grid place-items-center rounded-full;
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+  }
+  @container kit-pane (width < 18rem) {
+    .chat-item:not(.chat-thumbnail) {
+      align-items: flex-start;
+      & strong {
+        line-clamp: unset;
+        display: block;
+      }
+      & svg {
+        display: none;
+      }
+      width: min(100%, 320px);
+      gap: 8px;
+    }
+  }
+}
+.chat-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  white-space: normal;
+  & button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--kit-card);
+    border-radius: 14px;
+    overflow: hidden;
+    width: min(235px, 60vw);
+    height: 104px;
+    text-align: left;
+    font-size: 0.84rem;
+    padding: 8px;
+  }
+  & strong,
+  & span span {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  & span {
+    min-width: 0;
+  }
+  & canvas {
+    width: 60px;
+    height: 86px;
+    object-fit: contain;
+    flex: none;
+  }
+  & .snapshot {
+    width: 108px;
+    height: 108px;
+    padding: 0;
+    position: relative;
+  }
+  &:has(> .snapshot:nth-child(3):last-child) .snapshot {
+    width: min(22vw, 88px);
+    height: min(22vw, 88px);
+  }
+  & .snapshot canvas + span:not(.sr-only) {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    background: var(--kit-card);
+  }
+  & .snapshot canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  & .snapshot span:not(.sr-only) {
+    padding: 4px;
+  }
+}
+.chat-viewer {
+  margin: auto;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: #08090b;
+  color: white;
+  & canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    touch-action: pinch-zoom;
+  }
+  & button {
+    position: absolute;
+    right: 16px;
+    top: calc(16px + env(safe-area-inset-top));
+    font-size: 28px;
+    width: 48px;
+    height: 48px;
+    background: #333c;
+    border-radius: 50%;
+  }
 }

@@ -1015,3 +1015,27 @@ test.each([undefined, "More"])(
     assert.equal(two.box.notices.value["b"], "Too many messages wait");
   },
 );
+
+test.each([true, false])("read history keeps 64 rows for attachments=%s", async (attached) => {
+  const { box } = open();
+  const messages = Array.from({ length: 65 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    seat: "b",
+    text: String(i),
+    state: "read",
+    at: 1,
+    next: 0,
+    tries: 0,
+    again: false,
+    waits: null,
+    why: null,
+    files: !attached
+      ? undefined
+      : [{ id: crypto.randomUUID(), name: "Pier.jpg", size: 1234, ready: true, video: false }],
+  }));
+  localStorage.setItem(KEY, JSON.stringify({ messages }));
+  tell();
+  await say(box);
+  assert.equal(readKept().messages.length, 65);
+  assert.equal(readKept().messages[0]?.text, "1");
+});

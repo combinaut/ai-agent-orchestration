@@ -9,6 +9,9 @@ import fixture from "#app/agents/chat.fixture.json" with { type: "json" };
 
 /** The conversation side of the fake Mac. A test changes `page` and sends it. */
 export class ChatSide {
+  upload: (response: ServerResponse) => void = (response) => {
+    response.writeHead(204).end();
+  };
   readonly inbox = new SaySide();
   page = fixture.page as ChatPage;
   /** The whole conversation, if it is longer than `page`. */
@@ -52,7 +55,15 @@ export class ChatSide {
     return this.chosen?.agent ? this.chosen : undefined;
   }
 
+  private tooSoon(agent?: string) {
+    return agent && performance.now() - this.chosenAt < 1000;
+  }
+
   async answer(response: ServerResponse) {
+    if (response.req.url === "/api/chat/upload") {
+      return this.upload(response);
+    }
+
     if (/\/sen[dt]$/.test(response.req.url ?? "")) {
       await this.inbox.answer(response, this.address);
       return;
@@ -65,7 +76,7 @@ export class ChatSide {
       return;
     }
 
-    if (body.agent && performance.now() - this.chosenAt < 1_000) {
+    if (this.tooSoon(body.agent)) {
       response.writeHead(429).end();
       return;
     }

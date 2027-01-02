@@ -28,7 +28,9 @@ const BUSY = "The Mac is busy.";
 const UNAVAILABLE = "The Mac cannot show this conversation.";
 
 interface Hooks {
-  post: (path: string, body: unknown) => Promise<Response>;
+  authorize?: (xhr: XMLHttpRequest) => void;
+  post: (path: string, body: unknown, control?: AbortController) => Promise<Response>;
+  lock?: () => void;
 }
 
 /** `isOver` says that the page has stopped trying. */
@@ -121,6 +123,8 @@ export class Chat {
   constructor(hooks: Hooks) {
     this.hooks = hooks;
     this.outbox = new Outbox({
+      authorize: hooks.authorize,
+      ...(hooks.lock && { lock: hooks.lock }),
       post: (path, body) => this.post(path, body),
       address: (seat) => this.addressOf(seat),
     });
@@ -465,8 +469,8 @@ export class Chat {
     }
   }
 
-  private post(path: string, body: unknown) {
-    return this.hooks.post(path, body).catch(() => undefined);
+  post(path: string, body: unknown, control?: AbortController) {
+    return this.hooks.post(path, body, control).catch(() => undefined);
   }
 
   private stop() {

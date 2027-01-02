@@ -4,6 +4,7 @@ import type { ChatSent } from "#app/types/ChatSent.ts";
 import type { ServerResponse } from "node:http";
 import { text } from "node:stream/consumers";
 
+type WithFiles = ChatSend & { files?: string[] };
 const FIELDS = "again,epoch,id,lease,text";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const WAITING_PER_ROLE = 4;
@@ -56,8 +57,9 @@ export class SaySide {
     }
   }
 
-  private take(send: ChatSend, address?: ChatSelection) {
-    if (Object.keys(send).toSorted().join() !== FIELDS || !isValid(send)) {
+  private take(send: WithFiles, address?: ChatSelection) {
+    const fields = send.files ? "again,epoch,files,id,lease,text" : FIELDS;
+    if (Object.keys(send).toSorted().join() !== fields || !isValid(send)) {
       return 422;
     }
 
@@ -94,5 +96,5 @@ export class SaySide {
   }
 }
 
-const isValid = ({ id, text: words }: ChatSend) =>
-  UUID.test(id) && words.trim() !== "" && Buffer.byteLength(words) <= 4_096;
+const isValid = ({ id, text: words, files }: WithFiles) =>
+  UUID.test(id) && (words.trim() !== "" || !!files?.length) && Buffer.byteLength(words) <= 4_096;
