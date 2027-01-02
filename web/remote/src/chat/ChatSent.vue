@@ -29,7 +29,7 @@ const words = computed(() => {
     case "read":
       return "Read";
     case "unknown":
-      return "The Mac no longer knows this · It may have been read";
+      return "The Mac does not know this · It may have been read";
     default:
       return why ? WHY[why] : "Not sent";
   }
