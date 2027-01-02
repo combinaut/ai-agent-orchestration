@@ -124,3 +124,19 @@ echo '{"replacement":true}' > "$HOME/.claude/coordinator/todo-answers/key.json"
         r#"{"replacement":true}"#
     );
 }
+
+#[test]
+fn inbox_skips_an_answer_reserved_after_the_alert() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let path = setup(root, "Kit");
+    let mut row: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    row["sending"] = 1.into();
+    fs::write(&path, row.to_string()).unwrap();
+    run(root, "inbox");
+    assert!(!root.join("messages").exists());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap(),
+        row
+    );
+}
