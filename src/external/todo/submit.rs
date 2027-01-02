@@ -1,4 +1,4 @@
-use super::{Config, Files, load, publish, read, state_lock};
+use super::{Config, Files, publish, read};
 use crate::domain::{
     remote::todo::{answer, stable_id, wait_key},
     todo::{Hidden, Source, Visibility, follow::Row},
@@ -86,7 +86,10 @@ impl Files {
         allowed: impl FnOnce() -> bool,
     ) -> Result<(), Failure> {
         let _queue = self.queue_lock().map_err(|_| Busy)?;
-        let _state = state_lock(&self.state).map_err(|_| Busy)?;
+        let mut lock = self.state.as_os_str().to_owned();
+        lock.push(".lock");
+        let _state =
+            crate::external::popup::try_lock(std::path::Path::new(&lock)).map_err(|_| Busy)?;
         if !allowed() {
             return Err(Denied);
         }
@@ -105,7 +108,7 @@ impl Files {
         let fields = answer::fields(row).ok_or(Changed)?;
         let path = self.output.with_file_name("user-todo-state.json");
         let _hidden =
-            crate::external::popup::lock(&path.with_extension("lock")).map_err(|_| Busy)?;
+            crate::external::popup::try_lock(&path.with_extension("lock")).map_err(|_| Busy)?;
         let mut view: Hidden = read::read_bounded(&path, 8 * 1024 * 1024)
             .map_err(|_| Busy)?
             .map(|b| serde_json::from_slice(&b))
@@ -134,7 +137,10 @@ impl Files {
     }
 
     fn current(&self, request: &Submission) -> Result<Row, Failure> {
-        let saved = load(&self.state).map_err(|_| Busy)?;
+        let bytes = read::read_bounded(&self.state, 8 * 1024 * 1024)
+            .map_err(|_| Busy)?
+            .ok_or(Changed)?;
+        let saved: crate::domain::todo::State = serde_json::from_slice(&bytes).map_err(|_| Busy)?;
         let raw = crate::external::watch::read(&self.output, 8 * 1024 * 1024).map_err(|_| Busy)?;
         let mut rows = saved.rows(&raw).into_iter().filter(|r| {
             stable_id("w", &wait_key(r)) == request.id && answer::version(r) == request.version
@@ -174,4 +180,4 @@ impl Files {
 }
 
 #[cfg(test)]
-mod tests;
+mod remote;

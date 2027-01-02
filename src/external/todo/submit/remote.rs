@@ -1,3 +1,4 @@
+use super::super::load;
 use super::*;
 use std::fs;
 
@@ -83,4 +84,20 @@ fn waking_does_not_send_an_answer() {
     request.request_id = Some("b".repeat(32));
     request.text = Some("Yes".into());
     files.submit(&request, "Blue", true, || true).unwrap();
+}
+
+#[test]
+fn state_contention_releases_the_queue_without_a_write() {
+    let (_dir, files, _, request) = fixture("Ship? [1: Yes]");
+    let guard = super::super::state_lock(&files.state).unwrap();
+    assert_eq!(files.submit(&request, "Blue", true, || true), Err(Busy));
+    drop(guard);
+    files.submit(&request, "Blue", true, || true).unwrap();
+}
+
+#[test]
+fn an_expired_session_cannot_publish_an_answer() {
+    let (_dir, files, _, request) = fixture("Ship? [1: Yes]");
+    assert_eq!(files.submit(&request, "Blue", true, || false), Err(Denied));
+    assert_eq!(files.records().unwrap().len(), 0);
 }
