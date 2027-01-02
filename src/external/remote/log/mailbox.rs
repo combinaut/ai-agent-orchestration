@@ -1,8 +1,11 @@
 mod delivery;
 mod query;
 use super::{DeviceId, Error, Log, Transaction, clock};
-use crate::domain::remote::MessageEvent;
 use crate::domain::remote::message::{ChatSend, ChatSent};
+use crate::{
+    domain::inbox::MessageEvent,
+    external::inbox::db::{audit, finish},
+};
 use axum::http::StatusCode as Code;
 use rusqlite::{OptionalExtension, Result, params};
 use sha2::{Digest, Sha256};
@@ -16,29 +19,6 @@ pub(super) fn migrate(db: &Transaction<'_>) -> Result<()> {
         ) STRICT;
         PRAGMA user_version=2;",
     )
-}
-
-fn audit(db: &Transaction<'_>, id: &str, event: MessageEvent, now: i64) -> Result<()> {
-    db.execute(
-        "INSERT INTO events(time,event,device)
-         SELECT ?1,printf('%s %s %016x %s',?2,id,role,coalesce(session,'-')),device
-         FROM messages WHERE id=?3",
-        (now, event.name(), id),
-    )?;
-    Ok(())
-}
-
-fn finish(db: &Transaction<'_>, id: &str, why: &str, now: i64, record: bool) -> Result<()> {
-    if db.execute(
-        "UPDATE messages SET state='not_sent',text=NULL,why=?2,changed=?3
-         WHERE id=?1 AND state='waiting'",
-        (id, why, now),
-    )? != 0
-        && record
-    {
-        audit(db, id, MessageEvent::NotSent, now)?;
-    }
-    Ok(())
 }
 
 pub(super) fn cancel(db: &Transaction<'_>, device: Option<DeviceId>, record: bool) -> Result<()> {

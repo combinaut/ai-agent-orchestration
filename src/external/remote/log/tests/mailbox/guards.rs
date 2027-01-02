@@ -142,3 +142,37 @@ fn unavailable_sign_out_lock_names_the_pending_file() {
     assert!(error.contains("signed-out.json"), "{error}");
     assert!(!error.contains("log.db"), "{error}");
 }
+
+#[test]
+fn each_sent_wake_matches_until_the_session_changes() {
+    use crate::external::{native_message, remote::peers};
+    use sha2::{Digest, Sha256};
+    let h = home(MAX_PAGES);
+    let body = body(1);
+    h.log.send(id(), &body, 1, || Ok(7)).unwrap();
+    let wake = |attempt| {
+        let notice = peers::notice(&body.id, attempt).unwrap();
+        Sha256::digest(native_message::watcher_message(&notice).as_bytes())
+    };
+    for (n, session) in [(1, "one"), (2, "one"), (3, "two")] {
+        let row = h.log.waiting(n).unwrap().remove(0);
+        assert!(h.log.claim(&row, session, n).unwrap());
+    }
+    let db = h.log.connect().unwrap();
+    let digests: Vec<Vec<u8>> = db
+        .prepare("SELECT digest FROM wakes")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(digests, [wake(3).to_vec()]);
+    drop(db);
+    assert!(h.log.take(&body.id, Some("two"), 5).unwrap().is_some());
+    let db = h.log.connect().unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM wakes", [], |r| r.get::<_, u32>(0))
+            .unwrap(),
+        0
+    );
+}

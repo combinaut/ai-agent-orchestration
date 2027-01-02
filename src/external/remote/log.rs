@@ -2,7 +2,8 @@ mod mailbox;
 mod pending;
 use super::{clock, folder::Folder};
 use crate::domain::remote::{DeviceId, Event};
-use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction, TransactionBehavior};
+use crate::external::inbox::db as inbox;
+use rusqlite::{Connection, ErrorCode, Row, Transaction, TransactionBehavior};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, mpsc},
@@ -11,12 +12,12 @@ use std::{
 };
 use time::OffsetDateTime;
 
-const FILE: &str = "log.db";
-const VERSION: i64 = 2;
-const PAGE_BYTES: u32 = 4096;
+pub(super) use inbox::MAX_PAGES;
+#[cfg(test)]
+use inbox::PAGE_BYTES;
+use inbox::{FILE, VERSION};
+
 const WRITER_WAIT: Duration = Duration::from_secs(1);
-/// 32 MiB with room for the journal.
-pub(super) const MAX_PAGES: u32 = 32 * 1024 * 1024 / PAGE_BYTES - 64;
 const SCHEMA: &str = "
     CREATE TABLE events (
         id INTEGER PRIMARY KEY, time INTEGER NOT NULL, event TEXT NOT NULL, device TEXT
@@ -114,6 +115,10 @@ impl Log {
         done.map_err(|e| failed(e.to_string()))
     }
 
+    fn connect(&self) -> rusqlite::Result<Connection> {
+        inbox::connect(&self.folder.path(FILE), self.max_pages, WRITER_WAIT)
+    }
+
     fn newest(&self, db: &Transaction<'_>) -> rusqlite::Result<Glance> {
         let query = "SELECT time, event, device FROM events ORDER BY id DESC LIMIT ?1";
         let mut rows = db.prepare(query)?;
@@ -136,22 +141,6 @@ impl Log {
             let _ = done.send(());
         });
         let _ = written.recv_timeout(WRITER_WAIT);
-    }
-
-    fn connect(&self) -> rusqlite::Result<Connection> {
-        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let db = Connection::open_with_flags(self.folder.path(FILE), flags)?;
-        db.busy_timeout(WRITER_WAIT)?;
-        db.pragma_update(None, "journal_mode", "DELETE")?;
-        db.pragma_update(None, "secure_delete", true)?;
-        db.pragma_update(None, "synchronous", "EXTRA")?;
-        db.pragma_update(None, "fullfsync", true)?;
-        db.query_row(
-            &format!("PRAGMA max_page_count = {}", self.max_pages),
-            [],
-            |_| Ok(()),
-        )?;
-        Ok(db)
     }
 }
 

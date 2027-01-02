@@ -5,6 +5,7 @@ pub(crate) mod files;
 pub(crate) mod git;
 pub(crate) mod github;
 pub(crate) mod guard;
+mod inbox;
 pub(crate) mod legacy;
 pub(crate) mod machine;
 mod native_message;
