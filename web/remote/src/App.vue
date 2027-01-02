@@ -19,7 +19,10 @@ const live: Live = new Live({
   lock: () => session.lock(),
   post: (path, body) => session.post(path, body),
 });
-const session: Session = new Session(() => live.clear());
+const session: Session = new Session({
+  clear: () => live.clear(),
+  forget: () => live.chat.forgetKept(),
+});
 const { phase } = session;
 const { todo: pause } = live.shown;
 

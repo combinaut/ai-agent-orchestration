@@ -11,7 +11,7 @@ import { test } from "vitest";
 import { h } from "vue";
 
 const HOSTILE = "<img src=x onerror=alert(1)>";
-const session = new Session(() => {});
+const session = new Session({ clear() {}, forget() {} });
 const listOf = (state: SafetyLoad) =>
   mountInApp(() => h(SafetyList, { state, session, paused: false }));
 const detailOf = (state: SafetyLoad, index?: number) => {

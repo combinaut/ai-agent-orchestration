@@ -128,7 +128,7 @@ export class ChatSide {
 
   /** The Mac takes a choice before it has read the log. */
   private sendUnread() {
-    const unread = { generation: "unread", items: [], before: null, status: "Waiting" };
+    const unread = { generation: "", items: [], before: null, status: "Waiting" };
 
     if (this.chosen?.agent) {
       this.tell("chat", JSON.stringify(this.eventOf(unread)));

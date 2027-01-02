@@ -230,7 +230,8 @@ const RETURNS: Return[] = [
   },
   {
     name: "an ended session",
-    answer: (route) => route.fulfill({ json: { signed_in: false, csrf: "t", seconds_left: 0 } }),
+    answer: (route) =>
+      route.fulfill({ json: { signed_in: false, csrf: "t", seconds_left: 0, device: null } }),
     stays: true,
     shows: "Sign in with the passkey of this device.",
     rows: false,

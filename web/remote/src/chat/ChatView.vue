@@ -13,7 +13,7 @@ import LiveState from "#app/live/LiveState.vue";
 import { needsNotice, type Pause } from "#app/live/pause.ts";
 import type { AgentRow } from "#app/types/AgentRow.ts";
 import type { ChatKind } from "#app/types/ChatKind.ts";
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
+import { computed, onBeforeUnmount, useTemplateRef, watch } from "vue";
 
 /** The conversation of one agent, to watch only. */
 const { chat, row, opened, gone, pause } = defineProps<{
@@ -44,8 +44,7 @@ const TOPS = {
 };
 
 const root = useTemplateRef<HTMLElement>("root");
-/** Each step of an open run. */
-const openSteps = ref(new Set<string>());
+const { openSteps } = chat;
 const talk = computed(() => chat.talk.value);
 const blocks = computed(() => blocksOf(talk.value?.items ?? []));
 const isOld = computed(() => gone !== undefined || chat.isOld.value);

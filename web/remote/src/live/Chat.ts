@@ -1,5 +1,13 @@
-import { hasRoom, isNext, type Talk, withEarlier, withLatest } from "#app/chat/talk.ts";
+import {
+  hasRoom,
+  isNext,
+  type Talk,
+  type Window,
+  withEarlier,
+  withLatest,
+} from "#app/chat/talk.ts";
 import { Gap } from "#app/live/Gap.ts";
+import { Kept } from "#app/live/Kept.ts";
 import { Late } from "#app/live/Late.ts";
 import { UNREADABLE } from "#app/live/pause.ts";
 import { readChat } from "#app/live/readChat.ts";
@@ -14,12 +22,16 @@ const RETRY_AFTER_MS = [1_500, 3_000, 6_000];
 const PACE_MS = 1_050;
 const PAGE_LIMIT_MS = 8_000;
 const EARLIER_RETRIES = 2;
+/** The generation of a page while the Mac has not read the log. */
+const UNREAD = "";
 const BUSY = "The Mac is busy.";
 const UNAVAILABLE = "The Mac cannot show this conversation.";
 
 interface Hooks {
   post: (path: string, body: unknown) => Promise<Response>;
   lock: () => void;
+  /** The list of agents has this one. */
+  isListed?: (agent: string) => boolean;
 }
 
 /** `isOver` says that the page has stopped trying. */
@@ -42,7 +54,7 @@ export interface Reader {
   still: () => Promise<void>;
 }
 
-/** Holds the one conversation that the phone watches. It lives in memory only. */
+/** Holds the one conversation that the phone watches, and the words of closed ones. It lives in memory only. */
 export class Chat {
   readonly talk = shallowRef<Talk>();
   readonly status = ref("");
@@ -72,6 +84,8 @@ export class Chat {
     () => !this.talk.value?.items.length && this.row.value !== null && this.quiet.isOn.value,
   );
   place: Place = { isFollowing: true };
+  /** Each step of an open run. */
+  readonly openSteps = ref(new Set<string>());
   private readonly hooks: Hooks;
   private readonly wasLive = ref(false);
   /** The open stream has sent the kept words. */
@@ -83,10 +97,11 @@ export class Chat {
   private readonly gap = new Gap({
     kept: () => this.talk.value,
     load: (before) => this.loadGap(before),
-    put: (page) => {
-      this.talk.value = withLatest(this.talk.value, page, !this.place.isFollowing);
-    },
+    put: (page) => this.put(page),
   });
+  private readonly kept = new Kept();
+  /** The words come from `kept`, and the Mac has sent none since. */
+  private isBack = false;
   /** The Mac reads one earlier page at a time. */
   private reading: Promise<unknown> = Promise.resolve();
   /** The last known row of the kept conversation. */
@@ -112,7 +127,8 @@ export class Chat {
 
   watch(agent: string, seat?: string) {
     if (agent !== this.agent || this.isClosed) {
-      this.forget();
+      this.putAway();
+      this.takeBack(agent, seat);
       this.agent = agent;
     } else if (this.isWatching && !this.trouble.value) {
       return;
@@ -131,7 +147,7 @@ export class Chat {
     }
   }
 
-  /** Stops watching. Only a closed conversation loses its words. */
+  /** Stops watching. The words of a closed conversation leave the page. */
   rest() {
     if (this.isWatching) {
       this.isWatching = false;
@@ -141,7 +157,7 @@ export class Chat {
     }
 
     if (this.isClosed) {
-      this.forget();
+      this.putAway();
     }
   }
 
@@ -172,10 +188,15 @@ export class Chat {
     this.endNow();
   }
 
-  clear() {
+  /** Nothing stays in view. The words wait for the same device. */
+  hide() {
     this.leave();
     this.isWatching = false;
-    this.forget();
+    this.putAway();
+  }
+
+  forgetKept() {
+    this.kept.clear();
   }
 
   again() {
@@ -221,6 +242,28 @@ export class Chat {
     this.isLive.value = true;
     this.wasLive.value = true;
     this.proveWords(event.page);
+  }
+
+  private put(page: Window) {
+    if (this.isOver(page)) {
+      this.talk.value = undefined;
+      this.place = { isFollowing: true };
+    }
+
+    if (page.items.length > 0) {
+      this.isBack = false;
+    }
+
+    this.talk.value = withLatest(this.talk.value, page, !this.place.isFollowing);
+  }
+
+  /** The words belong to another conversation than this page, and nobody reads them. */
+  private isOver({ generation }: Window) {
+    return (
+      generation !== UNREAD &&
+      generation !== this.talk.value?.generation &&
+      (this.isBack || this.place.isFollowing)
+    );
   }
 
   /** An empty page proves no kept words. */
@@ -436,11 +479,38 @@ export class Chat {
     this.late.end();
   }
 
+  private putAway() {
+    const { agent, seat, place } = this;
+    const talk = this.talk.value;
+
+    if (agent && talk?.items.length) {
+      const newest = talk.behind && this.newest;
+      const openSteps = this.openSteps.value;
+      this.kept.keep({ agent, seat, talk, place, newest, openSteps });
+    }
+
+    this.forget();
+  }
+
+  private takeBack(agent: string, seat?: string) {
+    const isListed = this.hooks.isListed ?? (() => true);
+    const chat = this.kept.take({ agent, seat, isListed });
+
+    if (chat) {
+      this.isBack = true;
+      this.newest = chat.newest;
+      this.place = chat.place;
+      this.openSteps.value = chat.openSteps;
+      this.talk.value = chat.talk;
+    }
+  }
+
   private forget() {
     this.endNow();
     this.firstLate.end();
     this.quiet.end();
     this.isClosed = false;
+    this.isBack = false;
     this.agent = undefined;
     this.chosen = null;
     this.newest = undefined;
@@ -448,6 +518,7 @@ export class Chat {
     this.status.value = "";
     this.row.value = undefined;
     this.trouble.value = undefined;
+    this.openSteps.value = new Set();
     this.place = { isFollowing: true };
   }
 }

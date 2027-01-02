@@ -460,7 +460,7 @@ test("a stream that is lost before the first words ends the loading", async () =
   assert.equal(line(chat()), "Connecting…");
 });
 
-test("Back and the same agent again shows no old words", async () => {
+test("Back and the same agent again shows the kept words", async () => {
   const { app, show, chat } = await openChat();
   await show([item("a", "Agent", "Old words")]);
   await app.find(".kit-push-back").trigger("click");
@@ -469,8 +469,9 @@ test("Back and the same agent again shows no old words", async () => {
 
   await app.findAll(".kit-row button")[WORKER_ROW]?.trigger("click");
   await flushPromises();
-  assert.equal(line(chat()), "Loading…");
-  assert.doesNotMatch(chat().text(), /Old words/);
+  assert.equal(line(chat()), "Connecting…");
+  assert.match(chat().text(), /Old words/);
+  assert.equal(chat().find(".chat-now-first").exists(), false);
 });
 
 test("a tab change keeps the words", async () => {

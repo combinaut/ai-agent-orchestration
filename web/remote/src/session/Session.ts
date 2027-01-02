@@ -8,6 +8,15 @@ const REPORT_PAUSE_MS = 60_000;
 /** A browser timer cannot hold 30 days. */
 const TIMER_LIMIT_MS = 3_600_000;
 const TOKEN_IS_OLD = 410;
+/** The Mac can end a session this much before the phone does. */
+const END_SLACK_MS = 5_000;
+
+interface Hooks {
+  /** Takes all data out of view. */
+  clear: () => void;
+  /** Drops what waits for the same device to sign in again. */
+  forget: () => void;
+}
 
 export type Phase = "checking" | "out" | "in";
 export type Answer = "in" | "out" | "unreachable" | "dropped";
@@ -22,9 +31,11 @@ export class Session {
   readonly isAway = ref(false);
   /** The answer of a session check can replace the cookie of a sign-in beside it. */
   readonly isChecking = ref(false);
-  private readonly clearData: () => void;
+  private readonly hooks: Hooks;
   private asking = false;
   private csrf = "";
+  /** The device that was signed in last. */
+  private device: string | null = null;
   private running?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
   private endsAt = Infinity;
@@ -36,8 +47,8 @@ export class Session {
   private reportTimer?: ReturnType<typeof setTimeout>;
   private generation = 0;
 
-  constructor(clearData: () => void) {
-    this.clearData = clearData;
+  constructor(hooks: Hooks) {
+    this.hooks = hooks;
   }
 
   /** Only the newest check counts, and none that began before a lock-out. */
@@ -69,6 +80,17 @@ export class Session {
   lock() {
     this.clear();
     void this.check();
+  }
+
+  /** Nobody comes back for what this page showed. */
+  end() {
+    this.forget();
+    this.lock();
+  }
+
+  forget() {
+    this.device = null;
+    this.hooks.forget();
   }
 
   /** The page is out of view. What it shows stays, and a return after the time left clears it. */
@@ -199,6 +221,11 @@ export class Session {
       return "out";
     }
 
+    if (info.device !== this.device) {
+      this.forget();
+      this.device = info.device;
+    }
+
     this.keepFor(info.seconds_left);
     this.phase.value = "in";
     this.isConfirmed.value = !this.isAway.value;
@@ -245,6 +272,9 @@ export class Session {
   }
 
   private clear() {
+    const now = Date.now();
+    const isTimeOver = now >= this.seenAt && now >= this.endsAt - END_SLACK_MS;
+    const isLock = isTimeOver || this.phase.value !== "in";
     this.generation += 1;
     this.stopCheck();
     this.stopReport();
@@ -256,7 +286,11 @@ export class Session {
     this.reportedAt = -Infinity;
     this.csrf = "";
     this.phase.value = "out";
-    this.clearData();
+    this.hooks.clear();
+
+    if (!isLock) {
+      this.forget();
+    }
   }
 }
 

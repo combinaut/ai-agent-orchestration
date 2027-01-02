@@ -3,8 +3,15 @@ import type { Session } from "#app/session/Session.ts";
 /** An error with a text for the person. */
 export class Told extends Error {}
 
+/** The Mac does not know this passkey or this code. */
+const REFUSED = 403;
+
 async function auth(session: Session, body: unknown) {
   const response = await session.post("/auth", body);
+
+  if (response.status === REFUSED) {
+    session.forget();
+  }
 
   if (!response.ok) {
     throw new Error("refused");
@@ -43,7 +50,7 @@ export async function signOut(session: Session) {
     throw new Error("refused");
   }
 
-  session.lock();
+  session.end();
 }
 
 async function answered(prompt: Promise<Credential | null>) {

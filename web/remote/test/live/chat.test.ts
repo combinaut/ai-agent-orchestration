@@ -145,12 +145,12 @@ test("going to now drops what a reader held", () => {
   assert.equal(chat.place.isFollowing, true);
 });
 
-test("clearing leaves nothing and asks for nothing", () => {
+test("hiding leaves nothing in view and asks for nothing", () => {
   const { chat, sent, send } = open();
   chat.lease("lease-1");
   chat.watch("work-1");
   send(eventOf(page("a")));
-  chat.clear();
+  chat.hide();
   send(eventOf(page("b")));
   assert.equal(chat.talk.value, undefined);
   assert.equal(chat.status.value, "");
@@ -369,7 +369,7 @@ test("an event without a row is damaged", () => {
   assert.notEqual(chat.trouble.value, undefined);
 });
 
-const unread = pageOf([], { generation: "binding", status: "Waiting" });
+const unread = pageOf([], { generation: "", status: "Waiting" });
 
 test.for([true, false])(
   "an empty page before the first read keeps the words, following: %s",
@@ -393,25 +393,30 @@ test.for([true, false])(
   },
 );
 
-test("a closed conversation is forgotten, and the pace stays", async () => {
+test("a closed conversation comes back with its place, and the pace stays", async () => {
   const { chat, sent, send } = watching();
   send(eventOf(page("a")));
-  chat.place = { isFollowing: false };
+  const place = { isFollowing: false };
+  chat.place = place;
   send(eventOf(page("y")));
+  await wait(0);
   chat.close();
   assert.equal(ids(chat), "a");
 
   chat.watch("work-1");
-  assert.equal(chat.talk.value, undefined);
+  assert.equal(ids(chat), "a");
+  assert.equal(chat.place, place);
   assert.equal(chat.status.value, "");
   chat.goToNow();
-  assert.equal(chat.talk.value, undefined);
-  assert.equal(sent.length, 2);
+  assert.equal(ids(chat), "y");
+  const choices = () => sent.filter(([path]) => path === "/api/chat").length;
+  assert.equal(choices(), 2);
   await wait(1_100);
+  assert.equal(choices(), 3);
   assert.deepEqual(sent.at(-1)?.[1], { lease: "lease-1", epoch: 3, agent: "work-1" });
 });
 
-test("a closed conversation is gone once its page has left", () => {
+test("the words of a closed conversation leave the page with it", () => {
   const { chat, send } = watching();
   send(eventOf(page("a")));
   chat.close();
@@ -519,7 +524,7 @@ test("nothing earlier is asked for without a proven page, for a gone agent or af
   await chat.loadEarlier(reader);
   send(eventOf(page("a")));
   chat.lease("lease-2");
-  send(eventOf({ ...page(), generation: "unread" }, { lease: "lease-2" }));
+  send(eventOf(unread, { lease: "lease-2" }));
   await chat.loadEarlier(reader);
   send(eventOf(page("a"), { lease: "lease-2" }));
   send(eventOf(page("a"), { lease: "lease-2", row: null }));

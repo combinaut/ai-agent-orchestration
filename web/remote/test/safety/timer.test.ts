@@ -7,7 +7,7 @@ import { effectScope } from "vue";
 
 test("no timer of Safety runs after its scope has ended", () => {
   fakeWaits();
-  const session = new Session(() => {});
+  const session = new Session({ clear() {}, forget() {} });
   session.isConfirmed.value = true;
   const scope = effectScope();
   scope.run(() => useSafety(session));
