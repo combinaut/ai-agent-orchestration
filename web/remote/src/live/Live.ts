@@ -195,6 +195,7 @@ export class Live {
 
   private receive(screen: Screen, text: string) {
     const snapshot = readSnapshot(text);
+    const firstOfStream = this.missing.has(screen);
     this.arrived(screen);
 
     if (!snapshot) {
@@ -204,7 +205,7 @@ export class Live {
 
     const current = this.data[screen].value;
 
-    if (current && snapshot.rev < current.rev) {
+    if (screen === "todo" && !firstOfStream && current && snapshot.rev < current.rev) {
       return;
     }
 

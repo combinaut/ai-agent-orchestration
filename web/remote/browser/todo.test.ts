@@ -1,12 +1,14 @@
 import { cutOff } from "#browser/looks.ts";
-import { LOOKS, onPhone, settled, type Setting } from "#browser/phone.ts";
+import { LOOKS, settled, type Setting } from "#browser/phone.ts";
+import { serve } from "#browser/server.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
-import { empty as emptyAgents, full as fullAgents } from "#test/agents/sample.ts";
+import { full as fullAgents } from "#test/agents/sample.ts";
 import { empty as emptyMachine } from "#test/machine/sample.ts";
 import { empty as emptyPrs } from "#test/prs/sample.ts";
 import { empty as emptyTodo } from "#test/todo/sample.ts";
 import assert from "node:assert/strict";
+import { createServer, type ServerResponse } from "node:http";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page, Route } from "playwright-core";
 
@@ -95,19 +97,6 @@ const LATER_HOLD: TodoItem = {
   kind: { kind: "Question", data: { choices: [], in_pane: false, queued: false } },
 };
 
-function sseBody(todo: TodoSnapshot) {
-  const events = {
-    todo: { ...todo, captured_utc: NOW },
-    agents: { ...fullAgents, captured_utc: NOW },
-    prs: { ...emptyPrs, captured_utc: NOW },
-    machine: { ...emptyMachine, captured_utc: NOW },
-  };
-
-  return Object.entries(events)
-    .map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
-    .join("");
-}
-
 const CONTRACT_SNAP: TodoSnapshot = {
   ...emptyTodo,
   rev: 10,
@@ -116,19 +105,131 @@ const CONTRACT_SNAP: TodoSnapshot = {
   later: [LATER_WAKE, LATER_HOLD],
 };
 
-async function routeStream(page: Page, getSnap: () => TodoSnapshot) {
-  let count = 0;
+function sseFrame(name: string, data: unknown) {
+  return `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+}
 
-  await page.route("**/api/stream", (route) => {
-    count += 1;
-    void route.fulfill({ contentType: "text/event-stream", body: sseBody(getSnap()) });
+function initialFrames(todo: TodoSnapshot) {
+  return (
+    sseFrame("agents", { ...fullAgents, captured_utc: NOW }) +
+    sseFrame("prs", { ...emptyPrs, captured_utc: NOW }) +
+    sseFrame("machine", { ...emptyMachine, captured_utc: NOW }) +
+    sseFrame("todo", { ...todo, captured_utc: NOW })
+  );
+}
+
+interface LiveFixture {
+  url: string;
+  streams: () => number;
+  setSnap: (snap: TodoSnapshot) => void;
+  push: (snap: TodoSnapshot) => void;
+  goOffline: () => void;
+  close: () => void;
+}
+
+interface FixtureState {
+  snap: TodoSnapshot;
+  offline: boolean;
+  streams: number;
+  open: Set<ServerResponse>;
+}
+
+async function handleReq(
+  upstreamUrl: string,
+  state: FixtureState,
+  pair: { req: { url?: string; method?: string }; res: ServerResponse },
+) {
+  const { req, res } = pair;
+
+  if (req.url === "/api/stream") {
+    state.streams += 1;
+    if (state.offline) {
+      res.destroy();
+      return;
+    }
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+    res.write(initialFrames(state.snap));
+    state.open.add(res);
+    res.on("close", () => state.open.delete(res));
+    return;
+  }
+
+  const r = await fetch(upstreamUrl + (req.url ?? "/"), { method: req.method });
+  res.writeHead(r.status, Object.fromEntries(r.headers.entries()));
+  res.end(Buffer.from(await r.arrayBuffer()));
+}
+
+function makeFixture(url: string, state: FixtureState, close: () => void): LiveFixture {
+  return {
+    url,
+    streams: () => state.streams,
+    setSnap: (next) => {
+      state.snap = next;
+    },
+    push: (next) => {
+      state.snap = next;
+      const frame = sseFrame("todo", { ...next, captured_utc: NOW });
+      state.open.forEach((client) => client.write(frame));
+    },
+    goOffline: () => {
+      state.offline = true;
+      state.open.forEach((client) => client.destroy());
+    },
+    close,
+  };
+}
+
+async function startFixture(initial: TodoSnapshot): Promise<LiveFixture> {
+  const upstream = await serve(true, "full");
+  const state: FixtureState = { snap: initial, offline: false, streams: 0, open: new Set() };
+  const server = createServer((req, res) => void handleReq(upstream.url, state, { req, res }));
+  const { promise, resolve } = Promise.withResolvers<void>();
+  server.listen(0, "127.0.0.1", resolve);
+  await promise;
+  const addr = server.address();
+  if (!addr || typeof addr === "string") {
+    throw new Error("no port");
+  }
+
+  return makeFixture(`http://127.0.0.1:${addr.port}`, state, () => {
+    server.closeAllConnections();
+    server.close();
+    upstream.close();
+  });
+}
+
+interface RunSpec {
+  setting: Setting;
+  initial: TodoSnapshot;
+  visit: (page: Page, mac: LiveFixture) => Promise<void>;
+}
+
+async function runWithFixture(browser: Browser, { setting, initial, visit }: RunSpec) {
+  const mac = await startFixture(initial);
+  const context = await browser.newContext({
+    userAgent: LOOKS[setting.look].userAgent,
+    viewport: { width: setting.width, height: setting.height ?? 844 },
+    deviceScaleFactor: 2,
+    hasTouch: true,
+    colorScheme: setting.colorScheme,
   });
 
-  return () => count;
+  try {
+    const page = await context.newPage();
+    const faults: string[] = [];
+    page.setDefaultTimeout(5_000);
+    page.on("pageerror", (e) => faults.push(e.message));
+    page.on("console", (m) => m.type() === "error" && faults.push(m.text()));
+    await page.goto(mac.url);
+    await visit(page, mac);
+    return faults;
+  } finally {
+    await context.close();
+    mac.close();
+  }
 }
 
 async function doubleTapAndArrive(page: Page) {
-  await routeStream(page, () => CONTRACT_SNAP);
   const bodies: Record<string, unknown>[] = [];
   const { promise: hold, resolve: release } = Promise.withResolvers<void>();
 
@@ -141,7 +242,6 @@ async function doubleTapAndArrive(page: Page) {
     await route.fulfill({ status: 200, json: { status: "queued" } });
   });
 
-  await page.reload();
   const btn = page.locator(".todo-card:not([inert]) .todo-btn-pick");
   await btn.waitFor();
   await btn.click();
@@ -160,13 +260,6 @@ async function doubleTapAndArrive(page: Page) {
 }
 
 async function mergeAndWriteBack(page: Page) {
-  const onlyMergeAndWrite: TodoSnapshot = {
-    ...emptyTodo,
-    rev: 11,
-    merges: [MERGE],
-    questions: [WRITE_BACK],
-  };
-  await routeStream(page, () => onlyMergeAndWrite);
   const sent: Record<string, unknown>[] = [];
 
   await page.route("**/api/todo/answer", async (route) => {
@@ -174,7 +267,6 @@ async function mergeAndWriteBack(page: Page) {
     await route.fulfill({ status: 200, json: { status: "queued" } });
   });
 
-  await page.reload();
   await page.locator(".todo-card:not([inert])").getByText("Write back").click();
   await page.getByLabel("Your answer").fill("Please wait for staging.");
   await page.getByRole("button", { name: "Send" }).click();
@@ -191,7 +283,7 @@ async function mergeAndWriteBack(page: Page) {
   assert.equal(await page.getByText(/Face ID/i).count(), 0);
 }
 
-async function routeRetryConflict(page: Page) {
+async function lostReplyRetryAndConflict(page: Page, mac: LiveFixture) {
   const ids: string[] = [];
   let mode: "abort" | "conflict" = "abort";
 
@@ -203,20 +295,6 @@ async function routeRetryConflict(page: Page) {
       : route.fulfill({ status: 409, json: { message: "This question changed. Open it again." } }));
   });
 
-  return {
-    ids,
-    setConflict: () => {
-      mode = "conflict";
-    },
-  };
-}
-
-async function lostReplyRetryAndConflict(page: Page) {
-  let snap = CONTRACT_SNAP;
-  const streamCount = await routeStream(page, () => snap);
-  const { ids, setConflict } = await routeRetryConflict(page);
-
-  await page.reload();
   await page.locator(".todo-card:not([inert]) .todo-btn").nth(1).click();
   const retryBtn = page.getByRole("button", { name: "Try again" });
   await retryBtn.waitFor();
@@ -225,18 +303,15 @@ async function lostReplyRetryAndConflict(page: Page) {
   const retryBox = await retryBtn.boundingBox();
   assert.ok(retryBox && retryBox.height >= 44, `retry button height ${retryBox?.height}`);
 
-  setConflict();
-  snap = { ...CONTRACT_SNAP, rev: 11, questions: [WRITE_BACK] };
-  const beforeRefresh = streamCount();
+  mode = "conflict";
+  mac.setSnap({ ...CONTRACT_SNAP, rev: 11, questions: [WRITE_BACK] });
+  const refreshed = page.waitForRequest("**/api/stream");
   await retryBtn.click();
-  await page.getByText("This question changed. Open it again.").waitFor();
-  assert.ok(streamCount() > beforeRefresh, "409 must trigger stream refresh");
+  await Promise.all([refreshed, page.getByText("This question changed. Open it again.").waitFor()]);
   assert.equal(ids[2], ids[0]);
 }
 
 async function laterAndQuietDot(page: Page) {
-  const onlyLater: TodoSnapshot = { ...emptyTodo, rev: 12, later: [LATER_WAKE, LATER_HOLD] };
-  await routeStream(page, () => onlyLater);
   const wakes: Record<string, unknown>[] = [];
 
   await page.route("**/api/todo/wake", async (route) => {
@@ -244,7 +319,6 @@ async function laterAndQuietDot(page: Page) {
     await route.fulfill({ status: 200, json: { status: "awake" } });
   });
 
-  await page.reload();
   await page.getByText("All answered").waitFor();
   assert.equal(await page.locator("nav .kit-alert-dot").count(), 0);
   await page.getByRole("button", { name: "2 for later" }).click();
@@ -254,22 +328,9 @@ async function laterAndQuietDot(page: Page) {
   assert.deepEqual(wakes, [{ id: LATER_WAKE.id, version: "v4" }]);
 }
 
-async function offlineDisablesButtons(page: Page) {
-  await page.getByText("1 for later").waitFor();
-  let sent = false;
-
-  await page.route("**/api/stream", async (route) => {
-    if (!sent) {
-      sent = true;
-      await route.fulfill({ contentType: "text/event-stream", body: sseBody(CONTRACT_SNAP) });
-      return;
-    }
-
-    await route.abort("failed");
-  });
-
-  await page.reload();
+async function offlineDisablesButtons(page: Page, mac: LiveFixture) {
   await page.locator(".todo-card:not([inert])").getByText(QUESTION.title).waitFor();
+  mac.goOffline();
   await page
     .getByText("Offline — answers are off until your Mac reconnects.")
     .waitFor({ timeout: 10_000 });
@@ -279,56 +340,23 @@ async function offlineDisablesButtons(page: Page) {
   assert.equal(disabled, true);
 }
 
-function scrollFrames() {
-  const many = Array.from({ length: 10 }, (_, idx) => ({
-    ...QUESTION,
-    id: `w-item-${idx}`,
-    title: `Question number ${idx} for scrolling`,
-    answer: { ...QUESTION_ANSWER, version: `v-${idx}` },
-  }));
-  const first: TodoSnapshot = { ...emptyTodo, rev: 20, questions: many };
-  const second: TodoSnapshot = { ...emptyTodo, rev: 21, questions: many.slice(2) };
-  const other = [
-    ["agents", { ...emptyAgents, captured_utc: NOW }],
-    ["prs", { ...emptyPrs, captured_utc: NOW }],
-    ["machine", { ...emptyMachine, captured_utc: NOW }],
-  ]
-    .map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
-    .join("");
+const MANY_QUESTIONS: TodoItem[] = Array.from({ length: 10 }, (_, idx) => ({
+  ...QUESTION,
+  id: `w-item-${idx}`,
+  title: `Question number ${idx} for scrolling`,
+  answer: { ...QUESTION_ANSWER, version: `v-${idx}` },
+}));
 
-  return {
-    firstBody: `event: todo\ndata: ${JSON.stringify({ ...first, captured_utc: NOW })}\n\n${other}`,
-    secondBody: `event: todo\ndata: ${JSON.stringify({ ...second, captured_utc: NOW })}\n\n${other}`,
-  };
-}
-
-async function externalRemovalNoJump(page: Page) {
-  await page.getByText("1 for later").waitFor();
-  const { firstBody, secondBody } = scrollFrames();
-  const { promise: ready, resolve: sendSecond } = Promise.withResolvers<void>();
-  let count = 0;
-
-  await page.route("**/api/stream", async (route) => {
-    count += 1;
-    if (count === 1) {
-      await route.fulfill({ contentType: "text/event-stream", body: firstBody });
-      return;
-    }
-
-    await ready;
-    await route.fulfill({ contentType: "text/event-stream", body: secondBody });
-  });
-
+async function externalRemovalNoJump(page: Page, mac: LiveFixture) {
   await page.setViewportSize({ width: 390, height: 420 });
-  await page.reload();
   const target = page.locator('[data-move="w-item-6"]');
   await target.waitFor();
   await target.scrollIntoViewIfNeeded();
   const beforeBox = await target.boundingBox();
   assert.ok(beforeBox);
 
-  sendSecond();
-  await page.locator('[data-move="w-item-0"]').waitFor({ state: "detached", timeout: 10_000 });
+  mac.push({ ...emptyTodo, rev: 21, questions: MANY_QUESTIONS.slice(2) });
+  await page.locator('[data-move="w-item-0"]').waitFor({ state: "detached" });
   await settled(page);
   const afterBox = await target.boundingBox();
   assert.ok(afterBox);
@@ -336,8 +364,6 @@ async function externalRemovalNoJump(page: Page) {
 }
 
 async function widthsTargetsAndCopy(page: Page) {
-  await routeStream(page, () => CONTRACT_SNAP);
-  await page.reload();
   await page.locator(".todo-card:not([inert]) .todo-btn-pick").waitFor();
 
   for (const width of [320, 430]) {
@@ -362,31 +388,46 @@ async function widthsTargetsAndCopy(page: Page) {
   assert.doesNotMatch(await page.locator("main").innerText(), /\bphone\b/i);
 }
 
+const MERGE_AND_WRITE: TodoSnapshot = {
+  ...emptyTodo,
+  rev: 11,
+  merges: [MERGE],
+  questions: [WRITE_BACK],
+};
+const ONLY_LATER: TodoSnapshot = { ...emptyTodo, rev: 12, later: [LATER_WAKE, LATER_HOLD] };
+const MANY_SNAP: TodoSnapshot = { ...emptyTodo, rev: 20, questions: MANY_QUESTIONS };
+
 const CASES = [
   {
     name: "double tap sends once, shows sent immediately, and confirms arrival",
+    initial: CONTRACT_SNAP,
     run: doubleTapAndArrive,
   },
   {
     name: "merge names PR above button without Face ID and Write back sends text",
+    initial: MERGE_AND_WRITE,
     run: mergeAndWriteBack,
   },
   {
     name: "lost reply retries with identical ID and 409 conflict refreshes",
+    initial: CONTRACT_SNAP,
     run: lostReplyRetryAndConflict,
     allow: /api\/todo\/answer|Failed to load resource|409/,
   },
   {
     name: "for later wakes awakeable items and stays quiet without a red dot",
+    initial: ONLY_LATER,
     run: laterAndQuietDot,
   },
   {
     name: "offline keeps entries, disables buttons, and explains why",
+    initial: CONTRACT_SNAP,
     run: offlineDisablesButtons,
     allow: /api\/stream|Failed to load resource/,
   },
   {
     name: "external removal keeps scrolled row steady without jumping",
+    initial: MANY_SNAP,
     run: externalRemovalNoJump,
   },
 ];
@@ -401,9 +442,9 @@ for (const look of ["ios", "android"] as const) {
     });
     after(() => browser.close());
 
-    for (const { name, run, allow } of CASES) {
+    for (const { name, initial, run, allow } of CASES) {
       test(name, async () => {
-        const faults = await onPhone(browser, base, run);
+        const faults = await runWithFixture(browser, { setting: base, initial, visit: run });
         assert.deepEqual(allow ? faults.filter((f) => !allow.test(f)) : faults, []);
       });
     }
@@ -411,7 +452,11 @@ for (const look of ["ios", "android"] as const) {
     for (const colorScheme of ["light", "dark"] as const) {
       test(`320-430 px, 44 px targets, 200% text, device wording (${colorScheme})`, async () => {
         assert.deepEqual(
-          await onPhone(browser, { ...base, colorScheme }, widthsTargetsAndCopy),
+          await runWithFixture(browser, {
+            setting: { ...base, colorScheme },
+            initial: CONTRACT_SNAP,
+            visit: widthsTargetsAndCopy,
+          }),
           [],
         );
       });
