@@ -284,8 +284,9 @@ export class Shelf {
   private readonly drafts = new Part(DRAFTS);
   private readonly messages = new Part(MESSAGES);
 
-  constructor(changed: () => void) {
+  constructor(changed: () => void, forgotten: () => void) {
     const forget = () => {
+      forgotten();
       this.drafts.forget();
       this.messages.forget();
       this.refresh();

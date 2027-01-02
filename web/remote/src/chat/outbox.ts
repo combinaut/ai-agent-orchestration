@@ -45,6 +45,8 @@ interface Visit {
 interface Leaving extends Draft {
   /** New words of this tab stand in its place. */
   isReplaced: boolean;
+  /** A sign-out has cleared it. */
+  isForgotten: boolean;
 }
 
 /** These answers give the words back to the field. */
@@ -66,18 +68,25 @@ const isKnown = (at: number) => Math.abs(Date.now() - at) < KNOWN_MS;
 export class Outbox {
   /** Why the words of a seat are back in its field. */
   readonly notices = ref<Record<string, string>>({});
-  private readonly shelf = new Shelf(() => {
-    this.deliver();
+  private readonly shelf = new Shelf(
+    () => {
+      this.deliver();
 
-    if (this.visit?.askTimer === undefined) {
-      this.planAsk(STATUS_MS);
-    }
-  });
+      if (this.visit?.askTimer === undefined) {
+        this.planAsk(STATUS_MS);
+      }
+    },
+    () => {
+      if (this.leaving.value) {
+        this.leaving.value.isForgotten = true;
+      }
+    },
+  );
   readonly kept = this.shelf.kept;
   readonly isFull = this.shelf.isFull;
   private readonly hooks: Hooks;
   private visit?: Visit | undefined;
-  /** The draft that waits for the lock. The field is free for new words. */
+  /** The draft that waits for the lock. New words stay in the field until it is through. */
   private readonly leaving = ref<Leaving>();
 
   constructor(hooks: Hooks) {
@@ -113,12 +122,14 @@ export class Outbox {
   async send(seat: string, after?: string): Promise<boolean> {
     const draft = this.kept.value.drafts[seat];
 
-    if (!draft || draft.id === this.leaving.value?.id || !this.fits(seat, draft.text.trim())) {
+    if (!draft || this.leaving.value || !this.fits(seat, draft.text.trim())) {
       return false;
     }
 
-    this.leaving.value = { ...draft, isReplaced: false };
-    const isSent = await alone(() => this.enter(seat, draft, after)).finally(() => {
+    this.leaving.value = { ...draft, isReplaced: false, isForgotten: false };
+    const isSent = await alone(
+      () => !this.leaving.value?.isForgotten && this.enter(seat, draft, after),
+    ).finally(() => {
       this.leaving.value = undefined;
     });
     this.deliver();

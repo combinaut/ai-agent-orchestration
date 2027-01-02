@@ -677,6 +677,37 @@ test("words typed while the lock is taken are a new draft", async () => {
   assert.equal(box.draftOf("a"), "More");
 });
 
+test("a message that waits for the lock does not go out after a sign-out", async () => {
+  const free = busyLock();
+  const { box, sends } = open();
+  box.write("a", "Old");
+  const sent = box.send("a");
+  box.write("a", "New");
+  forgetKept();
+  free();
+  assert.equal(await sent, false);
+  await wait(60_000);
+  assert.deepEqual([sends, readKept()], [[], { drafts: {}, messages: [] }]);
+});
+
+test("a second message stays in the field while the first one waits for the lock", async () => {
+  const free = busyLock();
+  const { box, sends } = open();
+  const first = say(box, "One");
+  const second = say(box, "Two");
+  assert.equal(box.draftOf("a"), "Two");
+  free();
+  assert.deepEqual(await Promise.all([first, second]), [true, false]);
+  await wait();
+  assert.equal(box.draftOf("a"), "Two");
+  assert.equal(await box.send("a"), true);
+  await wait();
+  assert.deepEqual(
+    sends.map(({ text }) => text),
+    ["One", "Two"],
+  );
+});
+
 test("words typed while the other tab sends the same draft stay", async () => {
   const one = open();
   one.box.write("a", "Hello");
