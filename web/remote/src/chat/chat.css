@@ -290,10 +290,21 @@
     @apply text-(--kit-soft);
   }
 
-  /* The line is as high as the empty box. */
-  .chat-say-off .chat-say-notice {
-    @apply mb-0 flex w-auto items-center justify-center bg-transparent px-0 text-center text-balance;
-    min-height: calc(max(2.75rem, 44px) + 0.75rem);
+  /* The line stands in the room of the box and its draft. */
+  .chat-say-off {
+    @apply grid grid-cols-1;
+
+    & > * {
+      @apply col-start-1 row-start-1;
+    }
+
+    & .chat-say-notice {
+      @apply mb-0 flex w-auto items-center justify-center bg-transparent px-0 text-center text-balance;
+    }
+
+    & .chat-say-box {
+      @apply invisible;
+    }
   }
 
   .chat-foot:has(.chat-say-off)::before {
@@ -529,6 +540,7 @@
     gap: 4px;
     padding: 6px;
     border-radius: 28px;
+    & .chat-say-send,
     & button {
       width: 44px;
       height: 44px;

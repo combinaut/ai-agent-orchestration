@@ -258,6 +258,18 @@ test("one line stands for the box while the agent gets no messages", async () =>
   assert.equal(field.element.value, "Half a tho");
 });
 
+test("words that are still composed stay when the field goes away", async () => {
+  const { app, tell } = await openChat();
+  await tell({});
+  const area = () => app.find<HTMLTextAreaElement>(".chat-say textarea");
+  await area().trigger("compositionstart");
+  area().element.value = "Half a thought";
+  await area().trigger("input");
+  await tell({ can_send: false });
+  await tell({ can_send: true });
+  assert.equal(area().element.value, "Half a thought");
+});
+
 test.for([false, true])("the menu opens the facts of the agent, wide: %s", async (wide) => {
   const { app } = await openChat(wide);
   await app.find(".chat-more").trigger("click");

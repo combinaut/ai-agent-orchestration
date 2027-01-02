@@ -32,7 +32,9 @@ function wakeOf({ kind, text }: ChatItem, wakes: ReadonlySet<string>) {
 
   const pattern = kind === "Event" ? /^orch inbox (\S+)/gm : /^orch inbox (\S+)/g;
   for (const [, id] of text.matchAll(pattern)) {
-    if (id && wakes.has(id)) return id;
+    if (id && wakes.has(id)) {
+      return id;
+    }
   }
 }
 

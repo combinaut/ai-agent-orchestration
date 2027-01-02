@@ -269,7 +269,9 @@ async function stored(page: Page, mac: Mac, waits?: "busy" | "late") {
   return page.evaluate((wait) => {
     const [row] = JSON.parse(localStorage.getItem("orch-messages") ?? "{}").messages;
     row.after = "outside";
-    if (wait) Object.assign(row, { state: "sent", waits: wait });
+    if (wait) {
+      Object.assign(row, { state: "sent", waits: wait });
+    }
     localStorage.setItem("orch-messages", JSON.stringify({ messages: [row] }));
     return row.id as string;
   }, waits);

@@ -127,26 +127,32 @@ async function send() {
         @remove="uploads.remove($event)"
         @retry="retry"
       />
-      <div class="chat-say-box kit-glass">
-        <chat-add v-if="uploads.available.value" :class="{ invisible: gone }" @pick="pick" />
-        <chat-field
-          @pick="pick"
-          v-model="text"
-          :label="`Message to ${name}`"
-          :described-by="noticeId"
-          @send="send"
-          @left="fit"
-        />
-        <button
-          type="submit"
-          class="chat-say-send"
-          aria-label="Send"
-          :disabled="!canSend"
-          @pointerdown.prevent
-        >
-          <kit-icon name="up" />
-        </button>
-      </div>
     </template>
+    <div class="chat-say-box kit-glass">
+      <template v-if="uploads.available.value">
+        <span v-if="unreachable" class="size-[44px] flex-none" />
+        <chat-add v-else :class="{ invisible: gone }" @pick="pick" />
+      </template>
+      <chat-field
+        v-model="text"
+        :label="`Message to ${name}`"
+        :described-by="noticeId"
+        :away="unreachable"
+        @pick="pick"
+        @send="send"
+        @left="fit"
+      />
+      <span v-if="unreachable" class="chat-say-send" />
+      <button
+        v-else
+        type="submit"
+        class="chat-say-send"
+        aria-label="Send"
+        :disabled="!canSend"
+        @pointerdown.prevent
+      >
+        <kit-icon name="up" />
+      </button>
+    </div>
   </form>
 </template>

@@ -103,6 +103,7 @@ const LOUD = new Set([
   "a lost reply and a busy Mac never end in Not sent",
   "a busy answer for one agent holds up no other agent",
   "a refused message comes back with the calm line",
+  "a new yes of the Mac takes the refusal away",
   "a reader keeps the place when a line stands for a high box",
   "a late 401 to a message leaves the next session alone",
   "two open tabs that send one draft make one message",
@@ -156,7 +157,7 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     assert.equal(await field(page).inputValue(), "");
     const id = idOf(mac);
     mac.chat.inbox.set(id, { waits: "busy" });
-    await page.getByText("Sent · waits until the agent is free").waitFor();
+    await page.getByText("Sent · agent is working").waitFor();
     mac.chat.inbox.set(id, { state: "read", waits: null });
     await page.getByText("Read", { exact: true }).waitFor();
     assert.equal(mac.chat.inbox.sends.length, 1);
@@ -487,8 +488,50 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await swap(page, mac, false);
     await page.getByRole("status").getByText(CANNOT_SEND).waitFor();
     await atEnd(page);
+    assert.equal(await page.locator(".chat-say-box").isVisible(), false);
     await swap(page, mac, true);
     assert.equal(await field(page).inputValue(), "Half a tho");
+  },
+
+  "no item moves when a line stands for a high box at the end": async (page, mac) => {
+    for (const words of ["One\nTwo\nThree", "Many words in one long line. ".repeat(4)]) {
+      // oxlint-disable-next-line no-await-in-loop
+      await field(page).fill(words);
+      // oxlint-disable-next-line no-await-in-loop
+      await atEnd(page);
+      // oxlint-disable-next-line no-await-in-loop
+      await swap(page, mac, false);
+      // oxlint-disable-next-line no-await-in-loop
+      await atEnd(page);
+      // oxlint-disable-next-line no-await-in-loop
+      await swap(page, mac, true);
+      // oxlint-disable-next-line no-await-in-loop
+      assert.equal(await field(page).inputValue(), words);
+    }
+  },
+
+  "words that are still composed stay when the field goes away": async (page, mac) => {
+    await field(page).fill("Half a ");
+    await field(page).evaluate((area) => {
+      area.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      (area as HTMLTextAreaElement).value = "Half a thought";
+      area.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+    });
+    await swap(page, mac, false);
+    await swap(page, mac, true);
+    assert.equal(await field(page).inputValue(), "Half a thought");
+  },
+
+  "a new yes of the Mac takes the refusal away": async (page, mac) => {
+    mac.chat.canSend = true;
+    mac.chat.send();
+    mac.chat.inbox.next.push(424);
+    await say(page, "Hello");
+    const line = page.getByRole("status").getByText(CANNOT_SEND);
+    await line.waitFor();
+    mac.chat.send();
+    await line.waitFor({ state: "detached", timeout: 5_000 });
+    assert.equal(await field(page).inputValue(), "Hello");
   },
 
   "a reader keeps the place when a line stands for a high box": async (page, mac) => {
