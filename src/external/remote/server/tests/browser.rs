@@ -39,7 +39,7 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
         let sessions = Store::open(folder.clone(), Stay::default(), &[]);
         let app = http::App::new(site, auth, sessions);
         let agents = app.agents.clone();
-        let follow = tokio::spawn(app.clone().follow(|| None));
+        let follow = tokio::spawn(app.clone().follow(|| None).unwrap());
         let own = Own {
             code: code.unwrap().to_string(),
             file: file(),

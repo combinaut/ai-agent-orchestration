@@ -89,7 +89,7 @@ fn run_multi(
         let addr = listener.local_addr().unwrap();
         let home = tempfile::tempdir().unwrap();
         let (own, hub) = build_own(addr, &home, source, stream_max);
-        let follow = tokio::spawn(own.app.clone().follow(|| None));
+        let follow = tokio::spawn(own.app.clone().follow(|| None).unwrap());
         let server = tokio::spawn(accept(listener, http::router(own.app.clone())));
         tokio::task::spawn_blocking(move || test(addr, &own))
             .await
