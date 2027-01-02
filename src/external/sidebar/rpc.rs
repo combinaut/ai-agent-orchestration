@@ -59,7 +59,18 @@ impl Session {
         Ok(stream)
     }
     pub(super) fn call(&self, method: &str, params: &Value) -> io::Result<Value> {
-        let end = Instant::now() + Duration::from_secs(1);
+        self.call_until(method, params, Instant::now() + Duration::from_secs(1))
+    }
+
+    pub(super) fn call_until(
+        &self,
+        method: &str,
+        params: &Value,
+        end: Instant,
+    ) -> io::Result<Value> {
+        if Instant::now() >= end {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         let request = json!({"id":"sidebar","method":method,"params":params});
         let mut bytes = serde_json::to_vec(&request)?;
         bytes.push(b'\n');

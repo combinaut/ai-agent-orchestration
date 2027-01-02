@@ -1,5 +1,6 @@
 mod capture;
 mod page;
+mod priority;
 mod reconnect;
 mod source;
 mod succession;
@@ -55,6 +56,7 @@ struct Phone {
     id: Id,
     lease: String,
     epoch: u32,
+    requested: Option<String>,
     target: Option<Target>,
     selected: Option<Instant>,
     reading: bool,
@@ -93,10 +95,7 @@ impl Hub {
             .map(|(id, binding)| {
                 let root = match binding.runtime {
                     Runtime::Claude => paths.claude.root().to_owned(),
-                    Runtime::Agy => std::env::var_os("AGY_HOME").map_or_else(
-                        || paths.claude.home().join(".gemini/antigravity-cli"),
-                        std::path::PathBuf::from,
-                    ),
+                    Runtime::Agy => super::agents::agy::root(paths.claude.home()),
                     Runtime::Codex => std::env::var_os("CODEX_HOME").map_or_else(
                         || paths.claude.home().join(".codex"),
                         std::path::PathBuf::from,
@@ -139,6 +138,7 @@ impl Hub {
                 id,
                 lease: lease.clone(),
                 epoch: 0,
+                requested: None,
                 target: None,
                 selected: None,
                 reading: false,

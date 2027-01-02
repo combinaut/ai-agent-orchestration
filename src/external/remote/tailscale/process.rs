@@ -70,7 +70,10 @@ impl Drop for Group {
     }
 }
 
-pub(super) fn capture(mut command: Command, limit: Duration) -> io::Result<Vec<u8>> {
+pub(in crate::external::remote) fn capture(
+    mut command: Command,
+    limit: Duration,
+) -> io::Result<Vec<u8>> {
     check_stop()?;
     let deadline = deadline(limit);
     command.stdout(Stdio::piped());
