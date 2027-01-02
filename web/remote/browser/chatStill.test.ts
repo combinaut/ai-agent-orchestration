@@ -179,7 +179,7 @@ async function yieldsToAFinger(page: Page, mac: Mac) {
   assert.ok((await leftOf(page)) <= 1);
 }
 
-/** The most boxes that are measured for one scroll event in a conversation of this length. */
+/** The most box reads within 100 ms of a scroll in a conversation of this length. */
 async function readsPerScroll(page: Page, mac: Mac, length: number) {
   await open(page, mac, { items: logOf(length), shown: length });
   await count(page);

@@ -237,9 +237,9 @@ function minutesFromNow() {
 
 /** Serves the committed build with sample data on 127.0.0.1. */
 export async function serve(signedIn: boolean, mode: DataMode = "full") {
-  const csp = await policy();
-  const files = await loadFiles();
-  const session = JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300 });
+  const [csp, files] = await Promise.all([policy(), loadFiles()]);
+  const device = signedIn ? "phone" : null;
+  const session = JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300, device });
   const nextUtc = minutesFromNow();
   const chat = new ChatSide();
   const server = createServer((request, response) => {
