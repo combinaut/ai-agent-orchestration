@@ -1,9 +1,13 @@
-use super::{human, tail};
+use super::human;
 use crate::{external::watch, paths::Paths};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::path::{Path, PathBuf};
+use std::{
+    fs::File,
+    io::{Read, Seek, SeekFrom},
+    path::{Path, PathBuf},
+};
 
 #[derive(Serialize, Deserialize)]
 struct Prompt {
@@ -11,6 +15,8 @@ struct Prompt {
     finished: bool,
     id: String,
     transcript: PathBuf,
+    #[serde(default)]
+    offset: u64,
 }
 
 fn marker(base: &Path, id: &str) -> PathBuf {
@@ -27,11 +33,17 @@ fn submitted(input: &Value) -> Option<Prompt> {
     if prompt_id.is_empty() || !human(input["prompt"].as_str()?) {
         return None;
     }
+    session(input, prompt_id)
+}
+
+fn session(input: &Value, prompt_id: &str) -> Option<Prompt> {
+    let transcript = PathBuf::from(input["transcript_path"].as_str()?);
     Some(Prompt {
         at: jiff::Timestamp::now().as_second(),
         finished: false,
         id: prompt_id.into(),
-        transcript: input["transcript_path"].as_str()?.into(),
+        offset: transcript.metadata().map_or(0, |m| m.len()),
+        transcript,
     })
 }
 
@@ -39,7 +51,8 @@ pub(crate) fn record(paths: &Paths, id: &str, event: &str, input: &Value) {
     let path = marker(&paths.claude.root().join("coordinator"), id);
     let prompt = match event {
         "UserPromptSubmit" => submitted(input),
-        "Stop" | "StopFailure" => read(&path).map(|mut p| {
+        "SessionStart" => read(&path).or_else(|| session(input, "")),
+        "Stop" | "StopFailure" => read(&path).or_else(|| session(input, "")).map(|mut p| {
             p.finished = true;
             p
         }),
@@ -62,14 +75,59 @@ pub(super) fn latest(base: &Path, id: &str) -> Option<(i64, bool)> {
     {
         return None;
     }
-    let bytes = tail(&path)?;
-    let row = bytes
-        .rsplit(|b| *b == b'\n')
-        .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
-        .find(|row| row["type"] == "user" && row["promptId"] == prompt.id)?;
+    if !path.is_file() {
+        return None;
+    }
+    let mut file = File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let end = len.saturating_sub(WINDOW);
+    let mut at = scan(&mut file, end, id, &prompt).ok()?;
+    if prompt.offset < end {
+        at = at.max(scan(&mut file, prompt.offset, id, &prompt).ok()?);
+    }
+    Some((at?, prompt.finished))
+}
+
+const WINDOW: u64 = 1024 * 1024;
+
+fn scan(file: &mut File, start: u64, id: &str, prompt: &Prompt) -> std::io::Result<Option<i64>> {
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.take(WINDOW).read_to_end(&mut bytes)?;
+    let rows = bytes
+        .split(|b| *b == b'\n')
+        .filter(|line| !line.is_empty())
+        .filter_map(|line| serde_json::from_slice::<Value>(line).ok());
+    Ok(rows.filter_map(|row| owner_time(&row, id, prompt)).max())
+}
+
+fn owner_time(row: &Value, id: &str, prompt: &Prompt) -> Option<i64> {
+    if row["isSidechain"] == true || (row.get("sessionId").is_some() && row["sessionId"] != id) {
+        return None;
+    }
+    if row["type"] == "attachment" {
+        return queued(row);
+    }
+    if row["type"] != "user" || prompt.id.is_empty() || row["promptId"] != prompt.id {
+        return None;
+    }
     matches!(
         row["promptSource"].as_str()?,
         "typed" | "queued" | "suggestion_accepted"
     )
-    .then_some((prompt.at, prompt.finished))
+    .then_some(prompt.at)
+}
+
+fn queued(row: &Value) -> Option<i64> {
+    let a = &row["attachment"];
+    if a["type"] != "queued_command" || a["origin"]["kind"] != "human" {
+        return None;
+    }
+    let content = &a["prompt"];
+    let text = content.as_str().or_else(|| content[0]["text"].as_str())?;
+    if !human(text) {
+        return None;
+    }
+    let at = row["timestamp"].as_str()?.parse::<jiff::Timestamp>().ok()?;
+    Some(at.as_second())
 }

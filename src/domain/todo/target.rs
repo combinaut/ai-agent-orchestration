@@ -22,7 +22,7 @@ pub(crate) fn parse(text: &str) -> Option<Link> {
     let caps = LINK.as_ref().ok()?.captures(&target)?;
     let (repo, kind, id) = (&caps[1], &caps[2], &caps[3]);
     if (body.starts_with("Merge: ") || numbered)
-        && (kind != "pull" || title(body) != Some((repo, id)))
+        && (kind != "pull" || title(body).map(|(_, name, n)| (name, n)) != Some((repo, id)))
     {
         return None;
     }
@@ -41,23 +41,25 @@ pub(crate) fn link(text: &str) -> Option<String> {
 }
 
 pub(super) fn merge(text: &str) -> bool {
-    text.starts_with("Merge: ")
-        || text
-            .get(..6)
-            .is_some_and(|s| s.eq_ignore_ascii_case("merge "))
+    text.split(" -> ")
+        .next()
+        .unwrap_or_default()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|word| word.eq_ignore_ascii_case("merge"))
 }
 
-fn title(body: &str) -> Option<(&str, &str)> {
+fn title(body: &str) -> Option<(&str, &str, &str)> {
     static TITLE: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
         Regex::new(
-            r"(?i-u)^(?:Merge: )?(?:Merge )?(?:PR )?(?:([\w.-]+(?:/[\w.-]+)?)(?: #?|#)|#?)(\d+)\??$",
+            r"(?i)^(.*\bMerge |Merge: )(?:PR )?(?-u:(?:([\w.-]+(?:/[\w.-]+)?)(?: #?|#)|#?)(\d+))\??$",
         )
     });
     let title = body.split(" | Why: ").next()?.split(" [").next()?;
     let caps = TITLE.as_ref().ok()?.captures(title)?;
     Some((
-        caps.get(1).map_or("", |s| s.as_str()),
-        caps.get(2)?.as_str(),
+        caps.get(1)?.as_str(),
+        caps.get(2).map_or("", |s| s.as_str()),
+        caps.get(3)?.as_str(),
     ))
 }
 
@@ -66,7 +68,7 @@ pub(super) fn qualify(text: &str, open: &std::collections::BTreeSet<String>) -> 
         return None;
     }
     let (body, target) = text.rsplit_once(" -> ")?;
-    let (short, number) = title(body)?;
+    let (prefix, short, number) = title(body)?;
     let url = target.to_ascii_lowercase();
     let caps = LINK.as_ref().ok()?.captures(&url)?;
     let repo = &caps[1];
@@ -80,10 +82,5 @@ pub(super) fn qualify(text: &str, open: &std::collections::BTreeSet<String>) -> 
         return None;
     }
     let end = body.find(" | Why: ").or_else(|| body.find(" ["))?;
-    let prefix = if body.starts_with("Merge: ") {
-        "Merge: "
-    } else {
-        ""
-    };
-    Some(format!("{prefix}Merge {repo} {number}?{}", &text[end..]))
+    Some(format!("{prefix}{repo} {number}?{}", &text[end..]))
 }

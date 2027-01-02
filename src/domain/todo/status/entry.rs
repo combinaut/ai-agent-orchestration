@@ -7,6 +7,17 @@ pub(super) struct Entry {
 }
 
 impl Entry {
+    fn continue_with(&mut self, text: &str, indent: usize, bullet: bool) {
+        if bullet && text.contains('?') && self.text.ends_with(':') && !self.text.contains('?') {
+            self.text.clear();
+            self.indent = indent;
+        } else {
+            self.text.push(' ');
+        }
+        self.text.push_str(text);
+        self.informal = true;
+    }
+
     pub(super) fn visible(
         self,
         notify: &mut impl FnMut(&str),
@@ -42,9 +53,7 @@ pub(super) fn append(entries: &mut Vec<Entry>, line: &str) {
     if let Some(entry) = entries.last_mut()
         && (indent > entry.indent || (indented && body.is_none()))
     {
-        entry.text.push(' ');
-        entry.text.push_str(&text);
-        entry.informal = true;
+        entry.continue_with(&text, indent, body.is_some());
         return;
     }
     let informal = indented
@@ -77,7 +86,14 @@ fn empty_note(text: &str) -> bool {
         .to_ascii_lowercase();
     if matches!(
         marker.as_str(),
-        "no open questions" | "no pending questions" | "none right now, all merged"
+        "no open questions right now"
+            | "no open questions for you"
+            | "nothing waits on you"
+            | "no decisions needed"
+            | "nothing to decide"
+            | "no open questions"
+            | "no pending questions"
+            | "none right now, all merged"
     ) {
         return true;
     }
