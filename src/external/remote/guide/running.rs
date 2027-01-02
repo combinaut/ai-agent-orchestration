@@ -91,7 +91,7 @@ fn running(
     } else {
         (
             "Keep this window open or press k to keep sharing after login.",
-            "a add a device   k keep on in background   q or Esc switch off",
+            "a add a device   k keep on in background   q or Esc switch off   Ctrl-C stop immediately",
         )
     };
     let body = format!(

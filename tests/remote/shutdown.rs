@@ -185,3 +185,13 @@ fn foreground_stop_requires_y() {
     g.key(b'y');
     assert_eq!(g.end(), Some(0));
 }
+
+#[test]
+fn foreground_keys_name_the_immediate_stop() {
+    let home = setup();
+    let mut guide = Guide::open(&home);
+    let screen = guide.wait("q or Esc switch off");
+    assert!(screen.contains("Ctrl-C stop immediately"));
+    guide.key(3);
+    assert_eq!(guide.end(), Some(0));
+}
