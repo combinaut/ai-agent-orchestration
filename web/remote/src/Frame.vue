@@ -666,6 +666,7 @@ async function pickTab(next: View) {
       />
       <todo-detail
         v-if="active === 'todo' && todo && shownTodo"
+        :key="String(sheetOpened)"
         :list="todo"
         :item="shownTodo"
         :todo="live.todo"

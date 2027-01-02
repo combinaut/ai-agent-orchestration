@@ -10,7 +10,7 @@ import { empty as emptyTodo } from "#test/todo/sample.ts";
 import assert from "node:assert/strict";
 import { createServer, type ServerResponse } from "node:http";
 import { after, before, describe, test } from "node:test";
-import type { Browser, Page, Route } from "playwright-core";
+import type { Browser, Locator, Page, Route } from "playwright-core";
 
 const HEX32 = /^[0-9a-f]{32}$/;
 const NOW = Math.floor(Date.now() / 1000);
@@ -498,6 +498,7 @@ async function repeatedTap(page: Page, reduced: boolean) {
     await route.fulfill({ json: { status: "queued" } });
   });
   const button = page.locator(".todo-card:not([inert]) .todo-btn-pick");
+  await page.locator(".todo-card .todo-btn-pick:enabled").waitFor();
   const box = await button.boundingBox();
   assert.ok(box);
   const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -519,6 +520,7 @@ async function spanningPress(page: Page, mac: LiveFixture) {
     await route.fulfill({ json: { status: "queued" } });
   });
   const button = page.locator(".todo-card:not([inert]) .todo-btn-pick");
+  await page.locator(".todo-card .todo-btn-pick:enabled").waitFor();
   await button.focus();
   await page.keyboard.down("Space");
   mac.push({
@@ -596,7 +598,155 @@ async function editRetry(page: Page) {
   assert.notEqual(sent[1]?.request_id, sent[2]?.request_id);
 }
 
+const merges = Array.from({ length: 7 }, (_, i) => ({
+  ...MERGE,
+  id: `w-${890 + i}`,
+  age: `${10 + i} min`,
+  title: `Merge infra ${890 + i}?`,
+  answer: { ...MERGE.answer, choices: ["Yes", "Not now"], version: `v${i}`, why: "Same reason." },
+}));
+
+async function middle(target: Locator) {
+  const box = await target.boundingBox();
+  assert.ok(box);
+  return [box.x + box.width / 2, box.y + box.height / 2] as const;
+}
+
+async function rowToSheet(page: Page, gap: number) {
+  const sent: string[] = [];
+  await page.route("**/api/todo/answer", async (route) => {
+    sent.push(route.request().postDataJSON().id);
+    await route.fulfill({ json: { status: "queued" } });
+  });
+  const choice = page.locator(".kit-sheet .todo-btn-pick");
+  await page.locator(".todo-item").first().tap();
+  await settled(page);
+  const point = await middle(choice);
+  await page.getByRole("button", { name: "Close" }).tap();
+  await choice.waitFor({ state: "detached" });
+  const title = await page.evaluate(
+    ([x, y]) =>
+      document.elementFromPoint(x, y)?.closest(".todo-item")?.querySelector(".todo-row-title")
+        ?.textContent,
+    point,
+  );
+  const row = merges.find((item) => item.title === title);
+  assert.ok(row);
+  await page.touchscreen.tap(...point);
+  await page.waitForTimeout(gap);
+  await page.touchscreen.tap(...point);
+  assert.deepEqual(sent, []);
+  await page.locator(".kit-sheet .todo-btn-pick:enabled").waitFor();
+  await page.touchscreen.tap(...point);
+  await page.getByText("Sent to Infrastructure").waitFor();
+  assert.deepEqual(sent, [row.id]);
+}
+
+async function typingDuringArrival(page: Page, mac: LiveFixture) {
+  await page.locator(".todo-card-head").tap();
+  await page.getByText("Answer in your own words").tap();
+  const editor = page.getByLabel("Your answer");
+  await editor.focus();
+  await page.keyboard.type("please w");
+  mac.push({
+    ...emptyTodo,
+    rev: 11,
+    questions: [{ ...QUESTION, id: "new", title: "New question", age: "now" }, QUESTION],
+  });
+  await page.locator(".todo-card .todo-title").filter({ hasText: "New question" }).waitFor();
+  await page.keyboard.type("ait for the staging run today", { delay: 30 });
+  assert.equal(await editor.inputValue(), "please wait for the staging run today");
+  assert.ok(await editor.evaluate((field) => field === document.activeElement));
+}
+
+async function reopenSheet(page: Page) {
+  const head = page.locator(".todo-card-head");
+  await head.tap();
+  const ready = page.locator(".kit-sheet .todo-btn-pick:enabled");
+  await ready.waitFor();
+  await page.getByRole("button", { name: "Close" }).tap();
+  await head.evaluate((button: HTMLButtonElement) => button.click());
+  await page.locator(".kit-sheet:not([inert])").waitFor({ state: "attached" });
+  assert.equal(await ready.count(), 0);
+  assert.equal(
+    await page
+      .locator(".kit-sheet .todo-btn-pick")
+      .evaluate((button) => getComputedStyle(button).opacity),
+    "0.45",
+  );
+  await ready.waitFor();
+}
+
+async function afterClose(page: Page) {
+  await page.locator(".todo-card-head").tap();
+  await page.locator(".kit-sheet .todo-btn-pick:enabled").waitFor();
+  await page.getByRole("button", { name: "Close" }).tap();
+  await page.locator(".kit-sheet .todo-btn-pick").waitFor({ state: "detached" });
+  const button = page.locator(".todo-card .todo-btn-pick");
+  assert.ok(await button.isEnabled());
+  await page.route("**/api/todo/answer", (route) => route.fulfill({ json: { status: "queued" } }));
+  const point = await middle(button);
+  await page.touchscreen.tap(...point);
+  await page.getByText("Sent to Infrastructure").waitFor();
+}
+
+async function wakeOnce(page: Page) {
+  const sent: string[] = [];
+  await page.route("**/api/todo/wake", async (route) => {
+    sent.push(route.request().postDataJSON().id);
+    await route.fulfill({ json: { status: "awake" } });
+  });
+  await page.getByRole("button", { name: "3 for later" }).tap();
+  const ready = page.locator(".todo-later > button:enabled");
+  await ready.first().waitFor();
+  const point = await middle(ready.first());
+  await page.touchscreen.tap(...point);
+  await page.waitForTimeout(250);
+  await page.touchscreen.tap(...point);
+  const moved = page.locator(".todo-later > button").first();
+  assert.equal(await moved.evaluate((button) => getComputedStyle(button).opacity), "0.45");
+  await ready.first().waitFor();
+  assert.deepEqual(sent, ["q-5"]);
+  await page.touchscreen.tap(...point);
+  await page.getByText("1 for later").waitFor();
+  assert.deepEqual(sent, ["q-5", "q-6"]);
+}
+
 const CASES = [
+  ...[80, 380, 420, 600, 700].map((gap) => ({
+    name: `row to sheet at the same spot after ${gap} ms`,
+    initial: { ...emptyTodo, merges },
+    run: (page: Page) => rowToSheet(page, gap),
+    allow: undefined,
+  })),
+  {
+    name: "typing continues while the card behind the sheet changes",
+    initial: { ...emptyTodo, rev: 10, questions: [QUESTION] },
+    run: typingDuringArrival,
+  },
+  {
+    name: "reopening the same sheet starts a fresh guard",
+    initial: { ...emptyTodo, merges: [MERGE] },
+    run: reopenSheet,
+  },
+  {
+    name: "closing the sheet leaves the card ready",
+    initial: { ...emptyTodo, merges: [MERGE] },
+    run: afterClose,
+  },
+  {
+    name: "a second tap misses the later row moving up",
+    initial: {
+      ...emptyTodo,
+      merges: [MERGE],
+      later: Array.from({ length: 3 }, (_, i) => ({
+        ...LATER_WAKE,
+        id: `q-${i + 5}`,
+        title: `Question ${i + 5}?`,
+      })),
+    },
+    run: wakeOnce,
+  },
   {
     name: "keyboard and mouse presses spanning replacement stay inert",
     initial: { ...emptyTodo, rev: 10, merges: [MERGE] },

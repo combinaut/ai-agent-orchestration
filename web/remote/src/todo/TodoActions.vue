@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Todo } from "#app/todo/Todo.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
-import { computed, onBeforeUnmount } from "vue";
+import { usePressGuard } from "#app/todo/usePressGuard.ts";
+import { computed } from "vue";
 
 const props = defineProps<{
   item: TodoItem;
@@ -17,12 +18,11 @@ const writing = computed(() =>
     ? props.inSheet && editor.value?.writing
     : props.inSheet || editor.value?.writing,
 );
-const replacing = computed(() => props.todo?.replacing.value);
-onBeforeUnmount(() => props.todo?.protectReplacement());
-
+const guarding = usePressGuard();
 const pending = computed(() => props.todo?.pendingOf(props.item.id));
 const fail = computed(() => props.todo?.errorOf(props.item.id));
-const off = computed(() => Boolean(props.stale || pending.value || replacing.value));
+const busy = computed(() => Boolean(props.stale || pending.value));
+const off = computed(() => busy.value || guarding.value);
 const choices = computed(() => props.item.answer?.choices ?? []);
 const onInput = (e: Event) => {
   editor.value?.input((e.target as HTMLTextAreaElement).value);
@@ -47,7 +47,7 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
     <div v-if="choices.length" class="todo-btns">
       <button
         v-for="(choice, i) in choices"
-        :key="`${i}-${replacing}`"
+        :key="`${i}-${guarding}`"
         type="button"
         class="todo-btn"
         :class="{ 'todo-btn-pick': i + 1 === item.answer.pick }"
@@ -66,7 +66,7 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
       v-else-if="!writing"
       type="button"
       class="todo-btn todo-btn-pick mt-4"
-      :disabled="off"
+      :disabled="busy"
       @click="editor?.toggle()"
     >
       Write back
@@ -75,13 +75,13 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
       v-if="inSheet && choices.length"
       type="button"
       class="todo-own"
-      :disabled="off"
+      :disabled="busy"
       :aria-expanded="writing"
       @click="editor?.toggle()"
     >
       Answer in your own words
     </button>
-    <form v-if="writing" class="todo-write" @submit.prevent="todo?.answerText(item, draft)">
+    <form v-if="writing" class="todo-write" @submit.prevent="!off && todo?.answerText(item, draft)">
       <textarea
         :value="draft"
         rows="2"
@@ -89,11 +89,11 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
         aria-label="Your answer"
         class="todo-input"
         placeholder="Write your answer…"
-        :disabled="off"
+        :disabled="busy"
         @input="onInput"
       />
       <button
-        :key="String(replacing)"
+        :key="String(guarding)"
         type="submit"
         class="todo-btn todo-btn-pick"
         :disabled="off || !draft.trim()"
@@ -107,7 +107,7 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
       <button
         v-if="fail.canRetry && (fail.text ? writing : !writing)"
         type="button"
-        :key="String(replacing)"
+        :key="String(guarding)"
         class="todo-retry"
         :disabled="off || (fail.text && !draft.trim())"
         @click="todo?.retry(item)"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import KitEmpty from "#app/kit/KitEmpty.vue";
 import KitMark from "#app/kit/KitMark.vue";
-import KitRow from "#app/kit/KitRow.vue";
+import TodoLater from "#app/todo/TodoLater.vue";
 import KitSource from "#app/kit/KitSource.vue";
 import { useMoves } from "#app/kit/useMoves.ts";
 import { bandFor } from "#app/todo/links.ts";
@@ -13,7 +13,6 @@ import { useAnchor } from "#app/todo/useAnchor.ts";
 import { emptyTitle, heroOf, isStale, laterOf, restOf } from "#app/todo/words.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
-import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 import { kList, kListItem } from "konsta/vue";
 import { computed } from "vue";
@@ -43,20 +42,6 @@ const offlineLine = computed(() => {
     ? "Offline — answers are off until your Mac reconnects."
     : "Answers are off while to-do data is out of date.";
 });
-
-function laterSub(item: TodoItem): string {
-  if (!item.answer) {
-    return "Waits for the architect";
-  }
-
-  if (todo?.pendingOf(item.id)) {
-    return "Bringing back…";
-  }
-
-  return item.answer.not_before
-    ? `From ${item.answer.not_before} · Tap to bring back`
-    : "Tap to bring back";
-}
 
 useAnchor();
 useMoves();
@@ -128,37 +113,14 @@ useMoves();
         </template>
       </k-list-item>
       <template v-if="laterOpen">
-        <template v-for="item in later" :key="item.id">
-          <kit-row
-            :title="item.title"
-            :stale="stale"
-            :disabled="stale || !item.answer || Boolean(todo?.pendingOf(item.id))"
-            @pick="item.answer && todo?.wake(item)"
-          >
-            <template #text>
-              <span class="todo-from">
-                <span
-                  v-if="bandFor(item, agents) !== undefined"
-                  class="kit-dot"
-                  :class="`band-${bandFor(item, agents)}`"
-                />
-                {{ laterSub(item) }}
-              </span>
-            </template>
-          </kit-row>
-          <div v-if="todo?.errorOf(item.id)" class="todo-fail mx-4 mb-3" role="alert">
-            <p>{{ todo.errorOf(item.id)?.message }}</p>
-            <button
-              v-if="todo.errorOf(item.id)?.canRetry"
-              type="button"
-              class="todo-retry"
-              :disabled="stale || Boolean(todo.pendingOf(item.id))"
-              @click="todo.retry(item)"
-            >
-              Try again
-            </button>
-          </div>
-        </template>
+        <todo-later
+          v-for="(item, index) in later"
+          :key="JSON.stringify([index, item.id, item.answer?.version])"
+          :item="item"
+          :todo="todo"
+          :band="bandFor(item, agents)"
+          :stale="stale"
+        />
       </template>
     </k-list>
     <p v-if="list.omitted > 0" class="kit-footnote">+{{ list.omitted }} more items not shown</p>

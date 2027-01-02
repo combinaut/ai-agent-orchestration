@@ -141,6 +141,7 @@ const okJson = (body: unknown, status = 200) => new Response(JSON.stringify(body
 const viewOf = (todo: Todo) => todo.view.value ?? empty;
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -314,6 +315,7 @@ test("first card renders who, title, why, big choice buttons with pick note, and
 });
 
 test("merge card names the PR right above the answer buttons and sends without Face ID", async () => {
+  vi.useFakeTimers();
   const { todo, calls } = makeController({ ...empty, merges: [mergeItem] }, [
     okJson({ status: "queued" }),
   ]);
@@ -321,6 +323,7 @@ test("merge card names the PR right above the answer buttons and sends without F
 
   const card = list.find(".todo-card");
   assert.match(card.text(), /combinaut\/infra#890/);
+  await vi.advanceTimersByTimeAsync(650);
   await card.find(".todo-btn-pick").trigger("click");
   await flushPromises();
 
@@ -363,6 +366,7 @@ test("clipped items never render answer buttons and unsafe links are not rendere
 });
 
 test("hostile HTML in why, choices, and error messages stays text", async () => {
+  vi.useFakeTimers();
   const evil: TodoItem = {
     ...asked,
     owner: HOSTILE,
@@ -373,6 +377,7 @@ test("hostile HTML in why, choices, and error messages stays text", async () => 
     okJson({ message: HOSTILE }, 409),
   ]);
   const list = mountInApp(() => h(TodoList, { list: viewOf(todo), todo, paused: false }));
+  await vi.advanceTimersByTimeAsync(650);
   await list.find(".todo-btn-pick").trigger("click");
   await flushPromises();
 
@@ -490,13 +495,18 @@ test("a removed question clears its draft and tells the owner", () => {
   assert.match(todo.notice.value, /draft cleared/i);
 });
 
-test("a replacement blocks all answers until the new controls are ready", async () => {
-  const { todo, calls } = makeController(contractSnap, [okJson({})]);
-  todo.protectReplacement();
-  await todo.answerChoice(mergeItem, 1);
-  await todo.answerText(asked, "Yes");
-  assert.equal(calls.length, 0);
-  todo.clear();
+test("a new card dims its answers for 600 ms after the first frame", async () => {
+  vi.useFakeTimers();
+  const { todo } = makeController(contractSnap, []);
+  const list = mountInApp(() => h(TodoList, { list: viewOf(todo), todo, paused: false }));
+  const button = () => list.get(".todo-btn-pick").element as HTMLButtonElement;
+  const first = button();
+  vi.advanceTimersToNextFrame();
+  await vi.advanceTimersByTimeAsync(599);
+  assert.equal(button().disabled, true);
+  await vi.advanceTimersByTimeAsync(1);
+  assert.equal(button().disabled, false);
+  assert.notEqual(button(), first);
 });
 
 test("a lost answer removed during backoff has no receipt", async () => {
@@ -525,8 +535,10 @@ test("unchanged text retries keep the request ID and edited text gets a new one"
 });
 
 test("a failed choice cannot be retried over a visible own-words answer", async () => {
+  vi.useFakeTimers();
   const { todo } = makeController(contractSnap, [okJson({}, 503)]);
   const detail = mountInApp(() => h(TodoDetail, { list: viewOf(todo), item: asked, todo }));
+  await vi.advanceTimersByTimeAsync(650);
   await detail.find(".todo-btn-pick").trigger("click");
   await flushPromises();
   assert.equal(detail.find(".todo-retry").exists(), true);

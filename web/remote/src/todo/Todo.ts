@@ -47,12 +47,10 @@ interface Store {
   notice: string;
   laterOpen: boolean;
   entries: Map<string, Entry>;
-  replacing: boolean;
 }
 
 interface Ctx {
   flights: Set<string>;
-  replaceT?: ReturnType<typeof setTimeout>;
 
   h: TodoHooks;
   s: Store;
@@ -87,14 +85,6 @@ function edit(c: Ctx, item: TodoItem) {
     c.s.entries.set(item.id, { version, draft: "", writing: false, phase: { state: "idle" } });
   }
   return c.s.entries.get(item.id);
-}
-
-function protectReplacement(c: Ctx) {
-  c.s.replacing = true;
-  clearTimeout(c.replaceT);
-  c.replaceT = setTimeout(() => {
-    c.s.replacing = false;
-  }, 600);
 }
 
 async function readMsg(res: Response): Promise<string> {
@@ -167,7 +157,6 @@ function endHold(c: Ctx) {
 function canWrite(c: Ctx, item: TodoItem) {
   return (
     online(c) &&
-    !c.s.replacing &&
     !c.flights.has(item.id) &&
     c.flights.size < MAX_FLIGHT &&
     entryFor(c, item)?.phase.state !== "accepted"
@@ -322,8 +311,6 @@ function clearCtx(c: Ctx) {
   c.s.laterOpen = false;
   c.s.entries.clear();
   c.flights.clear();
-  clearTimeout(c.replaceT);
-  c.s.replacing = false;
 }
 
 function buildView(c: Ctx) {
@@ -402,7 +389,6 @@ function context(hooks: TodoHooks): Ctx {
       notice: "",
       laterOpen: false,
       entries: new Map<string, Entry>(),
-      replacing: false,
     }),
     held: shallowRef<TodoSnapshot | undefined>(),
     gen: 0,
@@ -416,8 +402,6 @@ export function createTodo(hooks: TodoHooks) {
     draftCleared: computed(() => c.s.notice === DRAFT_CLEARED),
     laterOpen: computed(() => c.s.laterOpen),
     view: buildView(c),
-    replacing: computed(() => c.s.replacing),
-    protectReplacement: () => protectReplacement(c),
     editor: (item: TodoItem) => editor(c, item),
     pendingOf: (id: string) => pending(c, id),
     errorOf: (id: string) => failure(c, id),
