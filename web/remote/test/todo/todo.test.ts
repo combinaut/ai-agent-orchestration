@@ -3,12 +3,13 @@ import { safeHttpsUrl } from "#app/todo/links.ts";
 import { createTodo, type Todo } from "#app/todo/Todo.ts";
 import TodoDetail from "#app/todo/TodoDetail.vue";
 import TodoList from "#app/todo/TodoList.vue";
-import { openCount } from "#app/todo/words.ts";
+import { openCount, orderedOf } from "#app/todo/words.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
 import type { TodoSnapshot } from "#app/types/TodoSnapshot.ts";
 import { fakeStreams } from "#test/fakeStream.ts";
 import { mountInApp } from "#test/inApp.ts";
 import { empty, stuck } from "#test/todo/sample.ts";
+import { full as fullAgents } from "#test/agents/sample.ts";
 import { flushPromises } from "@vue/test-utils";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
@@ -377,4 +378,47 @@ test("hostile HTML in why, choices, and error messages stays text", async () => 
 
   assert.equal(list.find("img").exists(), false);
   assert.ok(list.text().includes(HOSTILE));
+});
+
+test("hero is the newest open question and second card mixes questions, merges, and stuck newest first", () => {
+  const snap: TodoSnapshot = {
+    ...empty,
+    questions: [
+      { ...asked, id: "w-old", owner: "Meadow", title: "Old Q", age: "31 min" },
+      { ...asked, id: "w-new", owner: "Lantern", title: "New Q", age: "5 min" },
+    ],
+    merges: [{ ...mergeItem, id: "w-m", owner: "Mica", title: "Merge M", age: "12 min" }],
+    stuck: [{ ...stuck, id: "s-m", owner: "dock-tests", title: "Stuck S", age: "22 min" }],
+  };
+
+  assert.deepEqual(
+    orderedOf(snap).map((i) => i.id),
+    ["w-new", "w-m", "s-m", "w-old"],
+  );
+  const { todo } = makeController(snap, []);
+  const list = mountInApp(() => h(TodoList, { list: viewOf(todo), todo, paused: false }));
+  assert.match(list.find(".todo-card").text(), /New Q/);
+  const rows = list.findAll(".k-list .kit-row").map((row) => row.text());
+  assert.match(rows[0] ?? "", /Merge M.*12 min/s);
+  assert.match(rows[1] ?? "", /Stuck S.*22 min/s);
+  assert.match(rows[2] ?? "", /Old Q.*31 min/s);
+});
+
+test("stuck row shows owner coloured square and '<name> is stuck' without red mark or reason suffix", () => {
+  const stuckHarbor: TodoItem = {
+    ...stuck,
+    id: "s-harbor",
+    owner: "Harbor",
+    title: "Harbor needs a login",
+    age: "22 min",
+    kind: { kind: "Stuck", data: { reason: { kind: "Blocked" }, minutes: 22 } },
+  };
+  const snap: TodoSnapshot = { ...empty, stuck: [stuckHarbor] };
+  const list = mountInApp(() => h(TodoList, { list: snap, agents: fullAgents, paused: false }));
+  const row = list.find(".k-list .kit-row");
+
+  assert.equal(row.find(".kit-dot").exists(), true);
+  assert.equal(row.find(".kit-mark").exists(), false);
+  assert.match(row.text(), /Harbor is stuck/);
+  assert.doesNotMatch(row.text(), /Blocked|Waiting/);
 });

@@ -27,7 +27,8 @@ test("the first active question is the open card, the rest are rows below, and l
   );
   assert.equal(rows.length, 3);
   assert.match(rows[0] ?? "", /Keep the theme.*Harbor wants to merge/s);
-  assert.match(rows[1] ?? "", /dock-tests.*Meadow is stuck · Waiting 22m/s);
+  assert.match(rows[1] ?? "", /dock-tests.*Meadow is stuck/s);
+  assert.doesNotMatch(rows[1] ?? "", /Waiting/);
   assert.match(rows[2] ?? "", /1 for later/);
   assert.doesNotMatch(list.text(), /need you|Updated|Approve on your Mac|snoozed on Mac/);
 });
@@ -130,7 +131,7 @@ test.each(STUCK)("%s for %s minutes reads %s", (kind, minutes, text) => {
   assert.equal(stuckSign({ kind }), kind === "Error" ? "fail" : "stuck");
 });
 
-test("a stuck agent row and detail show why it is stuck with the matching severity mark", () => {
+test("a stuck agent detail shows why it is stuck with the matching severity mark, while list rows stay plain", () => {
   const errored: TodoItem = {
     ...stuck,
     id: "s-4",
@@ -139,10 +140,10 @@ test("a stuck agent row and detail show why it is stuck with the matching severi
   const list = listOf({ ...empty, stuck: [stuck, errored] });
   const rows = list.findAll(".kit-row");
 
-  assert.match(rows[0]?.text() ?? "", /Waiting 22m/);
-  assert.equal(rows[0]?.find(".kit-mark-stuck").exists(), true);
-  assert.match(rows[1]?.text() ?? "", /Error/);
-  assert.equal(rows[1]?.find(".kit-mark-fail").exists(), true);
+  assert.match(rows[0]?.text() ?? "", /Meadow is stuck/);
+  assert.equal(rows[0]?.find(".kit-mark").exists(), false);
+  assert.match(rows[1]?.text() ?? "", /Meadow is stuck/);
+  assert.equal(rows[1]?.find(".kit-mark").exists(), false);
   assert.equal(detailOf(stuck).find(".kit-mark-stuck").exists(), true);
   assert.equal(detailOf(errored).find(".kit-mark-fail").exists(), true);
 });

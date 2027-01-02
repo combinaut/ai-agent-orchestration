@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import KitEmpty from "#app/kit/KitEmpty.vue";
+import KitIcon from "#app/kit/KitIcon.vue";
 import KitMark from "#app/kit/KitMark.vue";
 import KitRow from "#app/kit/KitRow.vue";
 import KitSource from "#app/kit/KitSource.vue";
@@ -10,7 +11,7 @@ import TodoCalm from "#app/todo/TodoCalm.vue";
 import TodoCard from "#app/todo/TodoCard.vue";
 import TodoFrom from "#app/todo/TodoFrom.vue";
 import { useAnchor } from "#app/todo/useAnchor.ts";
-import { activeOf, emptyTitle, isStale, laterOf } from "#app/todo/words.ts";
+import { emptyTitle, heroOf, isStale, laterOf, restOf } from "#app/todo/words.ts";
 import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { PrsSnapshot } from "#app/types/PrsSnapshot.ts";
 import type { TodoItem } from "#app/types/TodoItem.ts";
@@ -34,12 +35,11 @@ const toggleLater = () => (todo ? todo.toggleLater() : (localLater.value = !loca
 
 const stale = computed(() => paused || isStale(list));
 const empty = computed(() => emptyTitle(list, paused));
-const active = computed(() => activeOf(list));
-const next = computed(() => active.value[0]);
-const rest = computed(() => [...active.value.slice(1), ...list.stuck]);
+const next = computed(() => heroOf(list));
+const rest = computed(() => restOf(list));
 const later = computed(() => laterOf(list));
 const offlineLine = computed(() => {
-  if (!stale.value || (!active.value.length && !later.value.length)) {
+  if (!stale.value || (!next.value && !rest.value.length && !later.value.length)) {
     return "";
   }
 
@@ -87,20 +87,30 @@ useMoves();
       @pick="emit('pick', next.id)"
     />
     <k-list v-if="rest.length" strong inset>
-      <kit-row
+      <k-list-item
         v-for="item in rest"
         :key="item.id"
         :data-move="item.id"
-        :title="item.title"
-        :after="item.age ?? undefined"
-        :selected="item.id === selected"
-        :stale="stale"
-        @pick="emit('pick', item.id)"
+        link
+        link-component="button"
+        :link-props="{ type: 'button', 'aria-current': item.id === selected ? 'true' : undefined }"
+        class="kit-row todo-item"
+        :class="{ 'kit-stale': stale }"
+        @click="emit('pick', item.id)"
       >
-        <template #text>
-          <todo-from :item="item" :band="bandFor(item, agents)" :stale="stale" in-row />
+        <template #inner>
+          <span class="todo-row">
+            <span class="todo-row-main">
+              <span class="todo-row-title">{{ item.title }}</span>
+              <todo-from :item="item" :band="bandFor(item, agents)" :stale="stale" in-row />
+            </span>
+            <span class="todo-row-end">
+              <span v-if="item.age" class="todo-row-age">{{ item.age }}</span>
+              <kit-icon name="go" class="todo-row-go" />
+            </span>
+          </span>
         </template>
-      </kit-row>
+      </k-list-item>
     </k-list>
     <todo-calm v-if="empty && !stale" :agents="agents" @agent="emit('agent', $event)" />
     <kit-empty

@@ -363,6 +363,49 @@ async function externalRemovalNoJump(page: Page, mac: LiveFixture) {
   assert.ok(Math.abs(afterBox.y - beforeBox.y) <= 2, `jumped ${beforeBox.y} -> ${afterBox.y}`);
 }
 
+const mid = (r: { top: number; height: number }) => r.top + r.height / 2;
+
+async function checkRowAgeCentred(page: Page, label: string) {
+  const boxes = await page.locator(".todo-item").evaluateAll((rows) =>
+    rows.map((row) => {
+      const box = (sel: string) => row.querySelector(sel)?.getBoundingClientRect().toJSON();
+      return {
+        btn: box("button"),
+        end: box(".todo-row-end"),
+        age: box(".todo-row-age"),
+        go: box(".todo-row-go"),
+      };
+    }),
+  );
+  assert.ok(boxes.length > 0, `${label}: no rows`);
+
+  for (const { btn, end, age, go } of boxes) {
+    assert.ok(btn && end && age && go, `${label}: missing part`);
+    assert.ok(Math.abs(mid(age) - mid(go)) <= 2, `${label}: age not aligned with arrow`);
+    assert.ok(age.right <= go.left + 1, `${label}: age overlaps arrow`);
+    assert.ok(Math.abs(mid(end) - mid(btn)) <= 2, `${label}: age+arrow not centred in row`);
+  }
+}
+
+async function ageBesideArrowCentred(page: Page) {
+  await page.locator(".todo-item").first().waitFor();
+
+  for (const width of [320, 430]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await page.setViewportSize({ width, height: 844 });
+    // oxlint-disable-next-line no-await-in-loop
+    assert.deepEqual(await cutOff(page), [], `cutoff at ${width}px`);
+    // oxlint-disable-next-line no-await-in-loop
+    await checkRowAgeCentred(page, `${width}px`);
+  }
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  assert.deepEqual(await cutOff(page), [], "cutoff at 200%");
+  await checkRowAgeCentred(page, "200%");
+}
+
 async function widthsTargetsAndCopy(page: Page) {
   await page.locator(".todo-card:not([inert]) .todo-btn-pick").waitFor();
 
@@ -397,7 +440,38 @@ const MERGE_AND_WRITE: TodoSnapshot = {
 const ONLY_LATER: TodoSnapshot = { ...emptyTodo, rev: 12, later: [LATER_WAKE, LATER_HOLD] };
 const MANY_SNAP: TodoSnapshot = { ...emptyTodo, rev: 20, questions: MANY_QUESTIONS };
 
+const MIXED_AGE_SNAP: TodoSnapshot = {
+  ...emptyTodo,
+  rev: 30,
+  questions: [
+    QUESTION,
+    {
+      ...WRITE_BACK,
+      id: "w-old-q",
+      title: "Which old export format can go when we ship?",
+      age: "31 min",
+    },
+  ],
+  merges: [{ ...MERGE, title: "Keep pinned walks at the top of the list", age: "12 min" }],
+  stuck: [
+    {
+      id: "s-dock",
+      owner: "Harbor",
+      title: "dock-tests needs a login it does not have",
+      text_on_mac: false,
+      age: "22 min",
+      reminder_due: false,
+      kind: { kind: "Stuck", data: { reason: { kind: "Blocked" }, minutes: 22 } },
+    },
+  ],
+};
+
 const CASES = [
+  {
+    name: "age stands beside arrow, on one line and centred in row at 320/430 px and 200%",
+    initial: MIXED_AGE_SNAP,
+    run: ageBesideArrowCentred,
+  },
   {
     name: "double tap sends once, shows sent immediately, and confirms arrival",
     initial: CONTRACT_SNAP,
