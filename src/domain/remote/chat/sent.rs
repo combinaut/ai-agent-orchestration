@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub(super) const FILES: usize = 16;
+pub(crate) const LARGE: u64 = 2 * MIB;
 pub(crate) const SOURCE_BYTES: u64 = 20 * MIB;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -25,7 +26,9 @@ pub(super) struct Delivery {
 
 #[derive(Deserialize)]
 pub(crate) struct Attachment {
+    #[serde(default)]
     pub path: PathBuf,
+    pub content_sha256: Option<String>,
     pub size: Option<u64>,
     media_type: Option<String>,
     image_width: Option<u32>,
@@ -56,4 +59,16 @@ impl Attachment {
             show,
         })
     }
+}
+
+#[derive(Deserialize, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChatShown {
+    pub lease: String,
+    pub epoch: u32,
+    pub generation: String,
+    pub item: String,
+    pub file: usize,
+    pub large: bool,
 }

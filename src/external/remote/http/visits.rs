@@ -2,6 +2,7 @@ pub(super) mod api;
 pub(super) mod chat;
 pub(super) mod message;
 pub(super) mod previews;
+pub(super) mod shown;
 pub(super) mod upload;
 
 use super::App;

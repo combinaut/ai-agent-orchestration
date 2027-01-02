@@ -1,5 +1,6 @@
 mod sharp;
 use super::*;
+use crate::domain::remote::message::MIB;
 #[cfg(test)]
 fn fixture() -> (tempfile::TempDir, Transfer) {
     use crate::domain::remote::DeviceId;
@@ -101,7 +102,7 @@ fn check_sizes(format: &str) {
         (10000, 5001, false),
     ] {
         let info = format!("format: {format}\npixelWidth: {w}\npixelHeight: {h}");
-        assert_eq!(dimensions(&info).is_some(), ok, "{info}");
+        assert_eq!(dimensions(&info, View::Upload).is_some(), ok, "{info}");
     }
 }
 
@@ -115,7 +116,17 @@ fn upload_skips_large_pixel_counts() {
         .output()
         .unwrap();
     assert!(result.status.success());
-    assert!(convert(&file, Instant::now(), &|| true).unwrap().is_none());
+    assert!(
+        convert(
+            &file.path,
+            &file.jpeg(),
+            View::Upload,
+            Instant::now(),
+            &|| true
+        )
+        .unwrap()
+        .is_none()
+    );
     assert!(file.path.exists() && !file.jpeg().exists());
 }
 
@@ -129,7 +140,17 @@ fn upload_pdf_first_page() {
         .output()
         .unwrap();
     assert!(result.status.success());
-    assert!(convert(&file, Instant::now(), &|| true).unwrap().is_some());
+    assert!(
+        convert(
+            &file.path,
+            &file.jpeg(),
+            View::Upload,
+            Instant::now(),
+            &|| true
+        )
+        .unwrap()
+        .is_some()
+    );
     assert!(fs::read(file.jpeg()).unwrap().starts_with(&[255, 216, 255]));
     let info = std::process::Command::new("/usr/bin/sips")
         .args(["-g", "pixelWidth"])
@@ -137,4 +158,34 @@ fn upload_pdf_first_page() {
         .output()
         .unwrap();
     assert!(String::from_utf8_lossy(&info.stdout).contains("pixelWidth: 1600"));
+}
+
+#[test]
+fn sent_pixels_and_bytes() {
+    for (format, max) in [
+        ("png", 24_000_000),
+        ("jpeg", 50_000_000),
+        ("heic", 50_000_000),
+    ] {
+        pixels(format, max);
+    }
+    for (view, limit, side) in [(View::Small, 192 * 1024, 704), (View::Large, 2 * MIB, 1600)] {
+        sizes(view, limit, side);
+    }
+}
+
+fn pixels(format: &str, max: u32) {
+    for pixels in [max, max + 1, 2 * max] {
+        let info = format!("format: {format}\npixelWidth: {pixels}\npixelHeight: 1");
+        assert_eq!(dimensions(&info, View::Small).is_some(), pixels == max);
+    }
+}
+
+fn sizes(view: View, limit: u64, side: u32) {
+    for n in [limit, limit + 1, 2 * limit] {
+        assert_eq!(view.fits(n), n == limit);
+    }
+    for n in [side, side + 1, side * 2] {
+        assert_eq!(view.resize(f64::from(n)), n > side);
+    }
 }

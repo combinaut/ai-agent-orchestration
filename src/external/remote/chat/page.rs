@@ -12,7 +12,7 @@ use std::{
 #[derive(PartialEq, Eq, Clone, Copy)]
 pub(super) struct Stamp {
     identity: u64,
-    generation: u64,
+    pub(super) generation: u64,
     len: u64,
     modified: SystemTime,
 }
@@ -23,7 +23,7 @@ pub(super) struct Capture {
 }
 
 impl Stamp {
-    fn from_file(file: &File, binding: u64, cached: Option<Self>) -> Option<Self> {
+    pub(super) fn from_file(file: &File, binding: u64, cached: Option<Self>) -> Option<Self> {
         let meta = file.metadata().ok()?;
         let identity = opaque(&format!("{}:{}:{}", binding, meta.dev(), meta.ino()));
         let generation = match cached.filter(|old| old.identity == identity) {
@@ -116,7 +116,7 @@ impl Source {
     }
 }
 
-fn boundary(file: &File, cursor: &str, generation: &str, len: u64) -> Option<u64> {
+pub(super) fn boundary(file: &File, cursor: &str, generation: &str, len: u64) -> Option<u64> {
     let (key, offset) = cursor.split_once(':')?;
     let offset = offset.parse::<u64>().ok()?;
     if key != generation || offset == 0 || offset > len {

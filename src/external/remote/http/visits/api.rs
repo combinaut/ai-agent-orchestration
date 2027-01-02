@@ -80,6 +80,7 @@ fn export_remote_types() {
     crate::domain::remote::chat::ChatEarlier::export_all(&config).unwrap();
     crate::domain::remote::message::ChatMissing::export_all(&config).unwrap();
     ChatSend::export_all(&config).unwrap();
+    crate::domain::remote::chat::sent::ChatShown::export_all(&config).unwrap();
     ChatSent::export_all(&config).unwrap();
     ChatIds::export_all(&config).unwrap();
     Safety::export_all(&config).unwrap();

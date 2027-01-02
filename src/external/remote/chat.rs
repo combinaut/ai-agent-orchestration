@@ -2,6 +2,7 @@ mod capture;
 mod mailbox;
 mod page;
 mod reconnect;
+pub(super) mod shown;
 mod source;
 mod succession;
 #[cfg(test)]

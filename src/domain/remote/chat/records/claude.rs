@@ -42,15 +42,21 @@ impl Record {
     }
 
     fn files(&mut self, delivery: Delivery, id: &Value) -> bool {
-        let mut cards = delivery
-            .attachments
-            .iter()
-            .filter_map(|a| a.card(&self.home));
-        let files: Vec<_> = cards.by_ref().take(FILES).collect();
+        let mut files = Vec::new();
+        for attachment in delivery.attachments {
+            if let Some(card) = attachment.card(&self.home) {
+                files.push(card);
+                self.sent.push(attachment);
+            }
+            if files.len() > FILES {
+                break;
+            }
+        }
         if files.is_empty() {
             return false;
         }
-        let more = cards.next().is_some();
+        let more = files.len() > FILES;
+        files.truncate(FILES);
         self.push(
             ChatKind::Files,
             delivery.caption.as_deref().unwrap_or_default(),
@@ -70,7 +76,7 @@ impl Record {
         kind: ChatKind,
         content: &Value,
         origin: &Value,
-        mut delivery: Option<Delivery>,
+        delivery: Option<Delivery>,
     ) {
         let blocks = content.as_array().map_or(&[][..], Vec::as_slice);
         let text = content
@@ -90,20 +96,23 @@ impl Record {
         if let Some(words) = content.as_str() {
             self.message(kind, words);
         } else {
-            for block in blocks.iter().take(64) {
-                if block["type"] == "tool_result"
-                    && block["is_error"] != true
-                    && let Some(files) = delivery.take()
-                    && self.files(files, &block["tool_use_id"])
-                {
-                    continue;
-                }
-                self.block(kind, block);
-            }
+            self.claude_blocks(kind, blocks, delivery);
             self.truncation(blocks);
         }
         if matches!(kind, Owner | Unknown) && self.items.len() == 1 && self.items[0].kind != Event {
             self.delivery = text.map(opaque);
+        }
+    }
+    fn claude_blocks(&mut self, kind: ChatKind, blocks: &[Value], mut delivery: Option<Delivery>) {
+        for block in blocks.iter().take(64) {
+            if block["type"] == "tool_result"
+                && block["is_error"] != true
+                && let Some(files) = delivery.take()
+                && self.files(files, &block["tool_use_id"])
+            {
+                continue;
+            }
+            self.block(kind, block);
         }
     }
 }

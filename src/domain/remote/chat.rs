@@ -1,6 +1,6 @@
 mod clean;
 mod records;
-mod sent;
+pub(crate) mod sent;
 pub(crate) use records::Record;
 use serde::{Deserialize, Serialize};
 
