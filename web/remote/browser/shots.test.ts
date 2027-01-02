@@ -264,15 +264,54 @@ async function reopen(page: Page) {
   await page.getByRole("button", { name: "Agents", exact: true }).tap();
   await page.locator(".kit-row button").first().tap();
 }
-async function stored(page: Page, mac: Mac) {
+async function stored(page: Page, mac: Mac, waits?: "busy" | "late") {
   await historyOf(page, mac, 1);
-  return page.evaluate(() => {
+  return page.evaluate((wait) => {
     const [row] = JSON.parse(localStorage.getItem("orch-messages") ?? "{}").messages;
     row.after = "outside";
+    if (wait) Object.assign(row, { state: "sent", waits: wait });
     localStorage.setItem("orch-messages", JSON.stringify({ messages: [row] }));
     return row.id as string;
-  });
+  }, waits);
 }
+async function waiting(page: Page, mac: Mac) {
+  const id = await stored(page, mac, "busy");
+  mac.chat.inbox.set(id, { waits: "busy" });
+  await reopen(page);
+  await page.getByText("Checking the landscape layout…").waitFor();
+  assert.equal(await page.locator(".chat-sent").count(), 1);
+  mac.chat.inbox.set(id, { waits: "late" });
+  await button(page, "Send again").waitFor();
+  assert.equal(await page.locator(".chat-sent").count(), 1);
+}
+
+const longWake =
+  (kind: "Event" | "Owner" | "Unknown", lines: number) => async (page: Page, mac: Mac) => {
+    const id = await stored(page, mac);
+    const wake = "orch inbox " + id;
+    const note =
+      "orch on this Mac: your user typed a message to this chat in their own paired orch app.";
+    const body = wake + (lines === 1 ? " " : "\n") + note;
+    const preview = lines === 1 ? body.slice(0, 64).trimEnd() + "…" : "2 watcher notices";
+    const text = kind === "Event" ? `Message from another session\n${preview}\n${body}` : body;
+    const mention = "Please explain\n" + wake;
+    mac.chat.send({
+      generation: "long",
+      items: [
+        { kind: "Owner", id: "mention", text: mention, call: null },
+        { kind, id: "wake", text, call: null },
+        { kind: "Agent", id: "reply", text: "After", call: null },
+      ],
+    });
+    await reopen(page);
+    await page.locator('[data-item="reply"]').waitFor();
+    assert.equal(
+      await page.locator('[data-item="mention"] + .chat-sent + [data-item="reply"]').count(),
+      1,
+    );
+    assert.equal(await page.getByText(mention).count(), 1);
+    assert.equal(await page.getByText(/orch on this Mac/).count(), 0);
+  };
 async function earlier(page: Page, mac: Mac) {
   const id = await stored(page, mac);
   const later = Array.from({ length: 36 }, (_, i) => ({
@@ -446,6 +485,11 @@ const cases: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await page.locator(".chat-sent").getByText("Sent", { exact: true }).waitFor();
     assert.equal(mac.chat.inbox.sends.length, 1);
   },
+  "waiting outside the loaded chat keeps Send again": waiting,
+  "long wake in a one-line Claude notice": longWake("Event", 1),
+  "long wake in a two-line Claude notice": longWake("Event", 2),
+  "long wake in Codex Owner text": longWake("Owner", 2),
+  "long wake in Codex Unknown text": longWake("Unknown", 1),
   "Claude wake between events appears with Earlier": earlier,
   "Codex wakes place plain words once after reload": codex,
   "local picture survives absent preview": localPhoto,

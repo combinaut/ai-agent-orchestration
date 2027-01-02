@@ -52,7 +52,7 @@ const openSteps = ref(new Set<string>());
 const talk = computed(() => chat.talk.value);
 const { outbox } = chat;
 const said = computed(() => outbox.kept.value.messages.filter(({ seat }) => seat === row.seat));
-const wakes = computed(() => new Map(said.value.map(({ id }) => ["orch inbox " + id, id])));
+const wakes = computed(() => new Set(said.value.map(({ id }) => id)));
 const blocks = computed(() => blocksOf(talk.value?.items ?? [], wakes.value));
 const isOld = computed(() => gone !== undefined || chat.isOld.value);
 const hasFailed = computed(() => chat.earlier.value === "failed" && gone === undefined);
@@ -112,7 +112,7 @@ function anchor({ id, after, state }: Message) {
   const wake = blocks.value.find((b) => b.wake === id);
   const block =
     wake ?? blocks.value.find((b) => b.id === after || b.steps?.some((step) => step.id === after));
-  return block?.id ?? (state === "read" || (state === "sent" && after) ? undefined : "");
+  return block?.id ?? (state === "read" ? undefined : "");
 }
 const saidBelow = computed(() => {
   const below = new Map<string, Message[]>();

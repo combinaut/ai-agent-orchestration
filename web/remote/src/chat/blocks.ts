@@ -25,18 +25,22 @@ const RUNS: Partial<Record<ChatKind, Run>> = {
   Event: "events",
 };
 
-function notice({ kind, text }: ChatItem) {
-  if (kind === "Event") {
-    return /^Message from [^\n]+\n(orch inbox [^\n]+)$/.exec(text.trim())?.[1];
+function wakeOf({ kind, text }: ChatItem, wakes: ReadonlySet<string>) {
+  if (kind !== "Event" && kind !== "Owner" && kind !== "Unknown") {
+    return undefined;
   }
-  return kind === "Owner" || kind === "Unknown" ? text.trim() : undefined;
+
+  const pattern = kind === "Event" ? /^orch inbox (\S+)/gm : /^orch inbox (\S+)/g;
+  for (const [, id] of text.matchAll(pattern)) {
+    if (id && wakes.has(id)) return id;
+  }
 }
 
-export function blocksOf(items: readonly ChatItem[], wakes?: ReadonlyMap<string, string>): Block[] {
+export function blocksOf(items: readonly ChatItem[], wakes?: ReadonlySet<string>): Block[] {
   const blocks: Block[] = [];
 
   for (const item of items) {
-    const wake = wakes?.get(notice(item) ?? "");
+    const wake = wakes && wakeOf(item, wakes);
     if (wake) {
       blocks.push({ id: item.id, item, wake });
       continue;
