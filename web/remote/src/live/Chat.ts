@@ -1,4 +1,11 @@
-import { hasRoom, isNext, type Talk, withEarlier, withLatest } from "#app/chat/talk.ts";
+import {
+  hasRoom,
+  isNext,
+  type Talk,
+  type Window,
+  withEarlier,
+  withLatest,
+} from "#app/chat/talk.ts";
 import { Gap } from "#app/live/Gap.ts";
 import { Late } from "#app/live/Late.ts";
 import { UNREADABLE } from "#app/live/pause.ts";
@@ -14,6 +21,8 @@ const RETRY_AFTER_MS = [1_500, 3_000, 6_000];
 const PACE_MS = 1_050;
 const PAGE_LIMIT_MS = 8_000;
 const EARLIER_RETRIES = 2;
+/** The generation of a page while the Mac has not read the log. */
+const UNREAD = "";
 const BUSY = "The Mac is busy.";
 const UNAVAILABLE = "The Mac cannot show this conversation.";
 
@@ -83,10 +92,10 @@ export class Chat {
   private readonly gap = new Gap({
     kept: () => this.talk.value,
     load: (before) => this.loadGap(before),
-    put: (page) => {
-      this.talk.value = withLatest(this.talk.value, page, !this.place.isFollowing);
-    },
+    put: (page) => this.put(page),
   });
+  /** The reader was away, and the Mac has sent no words since. */
+  private isBack = false;
   /** The Mac reads one earlier page at a time. */
   private reading: Promise<unknown> = Promise.resolve();
   /** The last known row of the kept conversation. */
@@ -135,6 +144,7 @@ export class Chat {
   rest() {
     if (this.isWatching) {
       this.isWatching = false;
+      this.isBack = true;
       this.stop();
       this.endNow();
       void this.ask();
@@ -168,6 +178,7 @@ export class Chat {
   /** The page is out of view. */
   leave() {
     this.unlease();
+    this.isBack = true;
     this.quiet.end();
     this.endNow();
   }
@@ -221,6 +232,28 @@ export class Chat {
     this.isLive.value = true;
     this.wasLive.value = true;
     this.proveWords(event.page);
+  }
+
+  private put(page: Window) {
+    if (this.isOver(page)) {
+      this.talk.value = undefined;
+      this.place = { isFollowing: true };
+    }
+
+    if (page.items.length > 0) {
+      this.isBack = false;
+    }
+
+    this.talk.value = withLatest(this.talk.value, page, !this.place.isFollowing);
+  }
+
+  /** The words belong to another conversation than this page, and nobody reads them. */
+  private isOver({ generation }: Window) {
+    return (
+      generation !== UNREAD &&
+      generation !== this.talk.value?.generation &&
+      (this.isBack || this.place.isFollowing)
+    );
   }
 
   /** An empty page proves no kept words. */
@@ -441,6 +474,7 @@ export class Chat {
     this.firstLate.end();
     this.quiet.end();
     this.isClosed = false;
+    this.isBack = false;
     this.agent = undefined;
     this.chosen = null;
     this.newest = undefined;

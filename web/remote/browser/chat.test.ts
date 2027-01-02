@@ -178,6 +178,27 @@ async function keepsPlaceOverTabs(page: Page) {
   });
 }
 
+const clearedAfter = (leave: (page: Page) => Promise<unknown>) => async (page: Page, mac: Mac) => {
+  await readUp(page);
+  mac.chat.page = {
+    ...mac.chat.page,
+    generation: "cleared",
+    items: [],
+    before: null,
+    status: "Cleared",
+  };
+  await leave(page);
+  await page.locator(".chat-now-first").waitFor();
+  assert.equal(await page.locator("[data-item]").count(), 0);
+};
+
+async function visitPrs(page: Page) {
+  await page.getByRole("button", { name: "PRs", exact: true }).tap();
+  await page.locator(".chat").waitFor({ state: "detached" });
+  await page.waitForTimeout(1_100);
+  await page.getByRole("button", { name: "Agents", exact: true }).tap();
+}
+
 /** The page comes in a little smaller. Here it stays so until `finish`. */
 async function holdComingIn(page: Page) {
   await page.evaluate(() => {
@@ -536,6 +557,11 @@ const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[]
   { name: "an event opens under the finger and stays", visit: holdsForEvents },
   { name: "a turn keeps the end and the place", visit: holdsForTurns },
   { name: "a return keeps the place", visit: holdsForReturns },
+  { name: "a cleared agent shows no words after another tab", visit: clearedAfter(visitPrs) },
+  {
+    name: "a cleared agent shows no words after another app",
+    visit: clearedAfter((page) => leaveAndReturn(page, 60_000)),
+  },
   { name: "another device finds no words", visit: clearsForAnotherDevice },
   { name: "another tab keeps the place", visit: keepsPlaceOverTabs },
   { name: "a page that comes in keeps the place", visit: keepsPlaceWhileComingIn },

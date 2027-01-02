@@ -369,7 +369,8 @@ test("an event without a row is damaged", () => {
   assert.notEqual(chat.trouble.value, undefined);
 });
 
-const unread = pageOf([], { generation: "binding", status: "Waiting" });
+const unread = pageOf([], { generation: "", status: "Waiting" });
+const cleared = pageOf([], { generation: "g2", status: "Cleared" });
 
 test.for([true, false])(
   "an empty page before the first read keeps the words, following: %s",
@@ -392,6 +393,52 @@ test.for([true, false])(
     assert.equal(ids(chat), "a b c");
   },
 );
+
+const ABSENCES: Record<string, (chat: Chat) => void> = {
+  "another tab"(chat) {
+    chat.rest();
+    chat.watch("work-1");
+  },
+  "another app": (chat) => chat.leave(),
+};
+
+test.for(Object.entries(ABSENCES))(
+  "a reader who returns from %s finds no words of a cleared agent",
+  ([, leave]) => {
+    const { chat, send } = watching();
+    send(eventOf(page("a")));
+    chat.place = { isFollowing: false };
+    leave(chat);
+    chat.lease("lease-2");
+    send(eventOf(unread, { lease: "lease-2" }));
+    assert.equal(ids(chat), "a");
+    send(eventOf(cleared, { lease: "lease-2" }));
+    assert.equal(ids(chat), "");
+    assert.equal(chat.place.isFollowing, true);
+  },
+);
+
+test("a reader who returns to another conversation finds its words", () => {
+  const { chat, send } = watching();
+  send(eventOf(page("a")));
+  chat.place = { isFollowing: false };
+  chat.leave();
+  chat.lease("lease-2");
+  send(eventOf({ ...page("b"), generation: "g2" }, { lease: "lease-2" }));
+  assert.equal(ids(chat), "b");
+  assert.equal(chat.talk.value?.behind, undefined);
+});
+
+test("a reader who stays keeps the words through a new stream", () => {
+  const { chat, send } = watching();
+  send(eventOf(page("a")));
+  chat.place = { isFollowing: false };
+  chat.unlease();
+  chat.lease("lease-2");
+  send(eventOf({ ...page("b"), generation: "g2" }, { lease: "lease-2" }));
+  assert.equal(ids(chat), "a");
+  assert.equal(chat.talk.value?.behind, "session");
+});
 
 test("a closed conversation is forgotten, and the pace stays", async () => {
   const { chat, sent, send } = watching();
@@ -519,7 +566,7 @@ test("nothing earlier is asked for without a proven page, for a gone agent or af
   await chat.loadEarlier(reader);
   send(eventOf(page("a")));
   chat.lease("lease-2");
-  send(eventOf({ ...page(), generation: "unread" }, { lease: "lease-2" }));
+  send(eventOf(unread, { lease: "lease-2" }));
   await chat.loadEarlier(reader);
   send(eventOf(page("a"), { lease: "lease-2" }));
   send(eventOf(page("a"), { lease: "lease-2", row: null }));
