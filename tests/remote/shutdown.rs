@@ -14,7 +14,7 @@ fn guide_asks_before_replacement_and_restores_on_quit() {
     g.key(b'\r');
     let prompt = g.wait("Enter accept");
     assert!(prompt.contains("Name of your device"));
-    assert!(prompt.contains("This name appears in the Safety list."));
+    assert!(prompt.contains("Choose a name you’ll recognize in the Safety list."));
     g.key(b'\r');
     let install = g.wait("Already there? Enter");
     assert!(install.contains("user@example.org"));

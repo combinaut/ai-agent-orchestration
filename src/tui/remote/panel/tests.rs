@@ -29,6 +29,7 @@ fn small_popup_keeps_the_address_and_timer() {
     let screen = text(&render(42, 10));
     assert!(screen.contains(URL));
     assert!(screen.contains("1:01"));
+    assert!(screen.contains("Create passkey"));
     assert!(!screen.contains(['▀', '▄', '█']));
 }
 

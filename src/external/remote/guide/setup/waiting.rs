@@ -9,17 +9,17 @@ pub(in crate::external::remote::guide) fn phone(ui: &mut Ui, login: &str) -> io:
     let (w, h) = ui.qr_size()?;
     let qr = scan(IOS, w, h);
     let action = if qr == IOS {
-        "Open this address on your device."
+        "On your device, open this link in Safari."
     } else {
-        "Scan this code with your device’s camera."
+        "On your device, open Camera and scan this code."
     };
     let ready = super::super::panel::check(ui, super::status)?;
     let hint = match ready {
         Ok(super::Status::Ready(id)) if id.phone => "",
-        _ => "\nCheck that Tailscale is connected.",
+        _ => "\nCheck that your device is connected to Tailscale.",
     };
     let body = format!(
-        "{action}\n{qr}\nInstall the app. Sign in with the same account as this Mac.\n{login}\nSwitch Tailscale on.{hint}"
+        "{action}\n{qr}\nInstall Tailscale and sign in as {login}.\nAllow the VPN and switch Tailscale on.{hint}\nOnce connected, press Enter on this Mac."
     );
     loop {
         ui.draw(

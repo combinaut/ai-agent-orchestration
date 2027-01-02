@@ -135,8 +135,8 @@ fn pairing(f: &mut Frame<'_>, url: &str, code: &str, seconds: u64) -> bool {
     let title = "3 of 3 · Pair your device";
     let area = frame(f, title, "b back");
     let timer = format!("{}:{:02} left", seconds / 60, seconds % 60);
-    let prompt = format!("Enter on your device\n{code}\n{timer}");
-    let fallback = format!("Open this address on your device\n{url}\n{prompt}");
+    let prompt = format!("Enter this code\n{code}\n{timer}\nTap Create passkey");
+    let fallback = format!("Open this link in Safari on your device\n{url}\n{prompt}");
     let Some(qr) = symbol(url) else {
         return message(f, title, &fallback, "b back");
     };
@@ -150,12 +150,12 @@ fn pairing(f: &mut Frame<'_>, url: &str, code: &str, seconds: u64) -> bool {
     }
     f.render_widget(url, Rect::new(area.x, area.y + height, area.width, 1));
     f.render_widget(
-        "Scan with your device",
+        "Scan with Camera",
         Rect::new(area.x + width + 3, area.y + height / 2 - 3, 21, 1),
     );
     f.render_widget(
         Paragraph::new(prompt),
-        Rect::new(area.x + width + 3, area.y + height / 2 - 1, 20, 3),
+        Rect::new(area.x + width + 3, area.y + height / 2 - 1, 20, 4),
     );
     true
 }

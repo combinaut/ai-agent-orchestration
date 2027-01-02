@@ -55,7 +55,7 @@ pub(in crate::external::remote::guide) fn name(
     let mut edit = previous.is_none();
     loop {
         if edit {
-            let hint = "This name appears in the Safety list.";
+            let hint = "Choose a name you’ll recognize in the Safety list.";
             let Some(value) = ui.entry("1 of 3 · Name of your device", hint, &initial, true)?
             else {
                 return Ok(None);
