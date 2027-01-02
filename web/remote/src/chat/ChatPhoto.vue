@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { photos } from "#app/chat/photos.ts";
+import { photoEdge, photos } from "#app/chat/photos.ts";
 import { useTemplateRef, watchEffect } from "vue";
 const { id } = defineProps<{ id: string }>();
 const canvas = useTemplateRef("canvas");
@@ -11,5 +11,11 @@ watchEffect(() => {
 });
 </script>
 <template>
-  <canvas v-if="photos.has(id)" ref="canvas" width="160" height="160" aria-hidden="true" />
+  <canvas
+    v-if="photos.has(id)"
+    ref="canvas"
+    :width="photoEdge"
+    :height="photoEdge"
+    aria-hidden="true"
+  />
 </template>

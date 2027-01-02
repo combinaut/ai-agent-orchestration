@@ -139,17 +139,20 @@ async function retryStopped(page: Page) {
   await page.locator(".chat-say-send:enabled").waitFor();
 }
 
-async function picture(page: Page) {
+async function picture(page: Page, width = 420, height = 300) {
   return Buffer.from(
-    await page.evaluate(() => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 420;
-      canvas.height = 300;
-      const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-      ctx.fillStyle = "#5194ab";
-      ctx.fillRect(0, 0, 420, 300);
-      return canvas.toDataURL("image/jpeg").split(",")[1] ?? "";
-    }),
+    await page.evaluate(
+      (size) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = size.width;
+        canvas.height = size.height;
+        const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+        ctx.fillStyle = "#5194ab";
+        ctx.fillRect(0, 0, size.width, size.height);
+        return canvas.toDataURL("image/jpeg").split(",")[1] ?? "";
+      },
+      { width, height },
+    ),
     "base64",
   );
 }
@@ -403,20 +406,44 @@ async function detail(page: Page, gone: boolean, preview: boolean) {
     await route.fulfill({ json: rows });
   });
 }
+async function sharpCanvas(page: Page, selector: string) {
+  const { pixels, required } = await page.locator(selector).evaluate((el: HTMLCanvasElement) => ({
+    pixels: Math.min(el.width, el.height),
+    required: el.getBoundingClientRect().width * devicePixelRatio,
+  }));
+  assert.ok(required > 0 && pixels >= required, `${selector}: ${pixels} < ${required}`);
+}
+
 async function localPhoto(page: Page) {
   await detail(page, false, false);
-  const jpeg = await picture(page);
+  const jpeg = await picture(page, 704, 324);
   await add(page).waitFor();
   await page
     .locator("input[type=file]")
     .last()
     .setInputFiles({ name: "Pier.jpg", mimeType: "image/jpeg", buffer: jpeg });
   await page.locator(".chat-say canvas").waitFor();
+  await page.locator(".chat-say-send:enabled").waitFor();
+  await sharpCanvas(page, ".chat-say canvas");
   const done = page.waitForResponse("**/api/chat/files");
   await send(page).tap();
   await done;
   await settled(page);
   assert.equal(await page.locator(".chat-files canvas").count(), 1);
+  await sharpCanvas(page, ".chat-files canvas");
+}
+
+async function macPhoto(page: Page, mac: Mac) {
+  const jpeg = Buffer.alloc(192 * 1024);
+  jpeg.set(await picture(page, 324, 704));
+  const calls = await previews(page, Promise.resolve(), jpeg);
+  await historyOf(page, mac, 1);
+  await page.locator(".chat-files canvas").waitFor();
+  await sharpCanvas(page, ".chat-files canvas");
+  assert.deepEqual(
+    calls.flatMap(({ large }) => (large === undefined ? [] : [large])),
+    [false],
+  );
 }
 async function keptPhoto(page: Page, mac: Mac) {
   const calls = await previews(page, Promise.resolve(), await picture(page));
@@ -776,9 +803,9 @@ const cases: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await add(page).waitFor();
     await page.evaluate(async () => {
       const source = document.createElement("canvas");
-      source.width = 320;
-      source.height = 160;
-      source.getContext("2d")?.fillRect(80, 0, 160, 160);
+      source.width = 648;
+      source.height = 324;
+      source.getContext("2d")?.fillRect(162, 0, 324, 324);
       const blob = await new Promise<Blob | null>((resolve) => source.toBlob(resolve));
       if (!blob) {
         throw new Error("no PNG");
@@ -791,7 +818,9 @@ const cases: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     });
     const alpha = await page
       .locator(".chat-item canvas")
-      .evaluate((el: HTMLCanvasElement) => el.getContext("2d")?.getImageData(5, 80, 1, 1).data[3]);
+      .evaluate(
+        (el: HTMLCanvasElement) => el.getContext("2d")?.getImageData(318, 162, 1, 1).data[3],
+      );
     assert.equal(alpha, 255);
   },
   "a finished photo is a thumbnail and a document shows its icon": async (page) => {
@@ -960,10 +989,14 @@ async function uploads(page: Page, look: string) {
 
 type Visit = (page: Page, mac: Mac) => Promise<void>;
 
-function runCase(browser: Browser, { look, width }: Pick<Setting, "look" | "width">, visit: Visit) {
+function runCase(
+  browser: Browser,
+  { look, width, scale }: Pick<Setting, "look" | "width" | "scale">,
+  visit: Visit,
+) {
   return onPhone(
     browser,
-    { look, width, signedIn: true, colorScheme: "dark" },
+    { look, width, scale, signedIn: true, colorScheme: "dark" },
     async (page, mac) => {
       await uploads(page, look);
       await open(page);
@@ -972,12 +1005,21 @@ function runCase(browser: Browser, { look, width }: Pick<Setting, "look" | "widt
   );
 }
 
+function sharpPhotos(run: (visit: Visit) => Promise<string[]>) {
+  for (const [name, visit] of Object.entries({ localPhoto, macPhoto })) {
+    test(`3x ${name} covers the displayed pixels`, async () => {
+      assert.deepEqual(await run(visit), []);
+    });
+  }
+}
+
 for (const look of ["ios", "android"] as const) {
   describe(look, () => {
     let browser: Browser;
     before(async () => void (browser = await LOOKS[look].engine.launch()));
     after(() => browser.close());
     const run = (visit: Visit, width = 393) => runCase(browser, { look, width }, visit);
+    sharpPhotos((visit) => runCase(browser, { look, width: 393, scale: 3 }, visit));
     test("two tabs send a single attachment draft once", async () => {
       await run(twoTabs);
     });

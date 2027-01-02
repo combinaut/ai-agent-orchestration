@@ -3,6 +3,11 @@ import { item } from "#test/chat/sample.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
+test.each(["Owner", "Unknown"] as const)("%s keeps a foreign inbox notice visible", (kind) => {
+  const notice = item("a", kind, "orch inbox foreign\nKeep this text");
+  assert.deepEqual(blocksOf([notice], new Set(["known"])), [{ id: "a", item: notice }]);
+});
+
 test("consecutive steps share one block and other items stand alone", () => {
   const blocks = blocksOf([
     item("a", "Owner"),

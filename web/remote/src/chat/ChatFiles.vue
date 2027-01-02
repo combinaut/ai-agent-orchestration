@@ -110,7 +110,7 @@ function image(item: Item, large: boolean, control: AbortController) {
   );
 }
 const valid = (blob: Blob, thumbnail: boolean) =>
-  blob.type === "image/jpeg" && blob.size <= (thumbnail ? 96 * 1024 : 2 * 1024 * 1024);
+  blob.type === "image/jpeg" && blob.size <= (thumbnail ? 192 * 1024 : 2 * 1024 * 1024);
 async function paint(response: Response, signal: AbortSignal, file?: string) {
   const blob = await response.blob();
   if (!valid(blob, !!file)) {

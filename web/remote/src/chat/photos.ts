@@ -2,6 +2,7 @@ import { shallowReactive } from "vue";
 import { MIB } from "#app/chat/upload.ts";
 
 export const photos = shallowReactive(new Map<string, HTMLCanvasElement>());
+export const photoEdge = 324;
 const waiting = new Map<string, File>();
 let decoding = false;
 
@@ -43,12 +44,22 @@ function render(id: string, file: File, bitmap: ImageBitmap) {
     return;
   }
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 160;
+  canvas.width = canvas.height = photoEdge;
   const { width, height } = bitmap;
   const edge = Math.min(width, height);
   canvas
     .getContext("2d")
-    ?.drawImage(bitmap, (width - edge) / 2, (height - edge) / 2, edge, edge, 0, 0, 160, 160);
+    ?.drawImage(
+      bitmap,
+      (width - edge) / 2,
+      (height - edge) / 2,
+      edge,
+      edge,
+      0,
+      0,
+      photoEdge,
+      photoEdge,
+    );
   const oldest = photos.keys().next().value;
   if (oldest && photos.size >= 4) {
     photos.delete(oldest);
