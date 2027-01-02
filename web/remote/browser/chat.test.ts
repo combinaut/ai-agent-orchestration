@@ -6,7 +6,7 @@ import { full } from "#test/agents/sample.ts";
 import { LINKS } from "#test/chat/links.ts";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Page, Route } from "playwright-core";
 
 const PAGE = ".kit-push-open .k-page";
 const UPRIGHT = { width: 390, height: 844 };
@@ -495,6 +495,64 @@ async function clearsForAnotherDevice(page: Page) {
   assert.equal(await page.locator(".kit-row button").count(), 0);
 }
 
+/** Holds each request to this path until `release`, which answers it with this status. */
+async function holdBack(page: Page, path: string, status: number) {
+  const held: Route[] = [];
+  await page.route(`**${path}`, (route) => void held.push(route));
+
+  return {
+    held,
+    release: () => Promise.all(held.splice(0).map((route) => route.fulfill({ status }))),
+  };
+}
+
+async function signsOutOnlyItself(page: Page) {
+  await page.getByRole("button", { name: /^More/ }).tap();
+  await page.getByRole("button", { name: /^Safety/ }).tap();
+  await settled(page);
+  const { held, release } = await holdBack(page, "/signout", 410);
+  await page.getByRole("button", { name: "Sign out" }).tap();
+  await until(() => held.length === 1);
+  await page.route("**/api/session", (route) =>
+    route.fulfill({ json: { signed_in: true, csrf: "t2", seconds_left: 300, device: "other" } }),
+  );
+  await page.route("**/api/chat", (route) => route.fulfill({ status: 410 }), { times: 1 });
+  const switched = page.waitForRequest("**/api/stream");
+  await page.getByRole("button", { name: "Agents", exact: true }).tap();
+  await page.locator(".kit-row button").first().tap();
+  await switched;
+  await release();
+  await page.waitForTimeout(500);
+  assert.equal(held.length, 0);
+  assert.equal(await page.getByRole("button", { name: "Agents", exact: true }).count(), 1);
+}
+
+async function clearsWithAnOpenGap(page: Page, mac: Mac) {
+  await openChat(page);
+  const { held, release } = await holdBack(page, "/api/chat/earlier", 409);
+  mac.chat.send({ items: [said("far")], before: "far" });
+  await until(() => held.length === 1);
+  mac.chat.send({ generation: "cleared", items: [], before: null, status: "Cleared" });
+  await page.locator("[data-item]").first().waitFor({ state: "detached" });
+  await release();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator("[data-item]").count(), 0);
+}
+
+async function until(isDone: () => boolean) {
+  for (let left = 100; left > 0 && !isDone(); left -= 1) {
+    // oxlint-disable-next-line no-await-in-loop
+    await new Promise((done) => setTimeout(done, 20));
+  }
+
+  assert.ok(isDone());
+}
+
+const REFUSALS = [
+  { name: "a late sign-out does not end another session", visit: signsOutOnlyItself },
+  { name: "a cleared agent stays empty when its gap is refused", visit: clearsWithAnOpenGap },
+];
+
 const SMALL_VIEWS = [
   { width: 844, height: 390 },
   { width: 667, height: 375 },
@@ -572,6 +630,18 @@ const CHECKS: { name: string; visit: (page: Page, mac: Mac) => Promise<void> }[]
   { name: "the bubbles turn dark", visit: turnsDark },
 ];
 
+function testRefusals(setting: Setting, browser: () => Browser) {
+  for (const { name, visit } of REFUSALS) {
+    test(name, async () => {
+      const faults = await onPhone(browser(), setting, visit);
+      assert.deepEqual(
+        faults.filter((fault) => !fault.includes("Failed to load resource")),
+        [],
+      );
+    });
+  }
+}
+
 for (const look of ["ios", "android"] as const) {
   describe(look, () => {
     let browser: Browser;
@@ -590,6 +660,8 @@ for (const look of ["ios", "android"] as const) {
         assert.deepEqual(faults, []);
       });
     }
+
+    testRefusals(setting, () => browser);
 
     for (const view of SMALL_VIEWS) {
       test(`the first words are followed after a scroll at ${view.width} px`, async () => {

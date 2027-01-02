@@ -1,4 +1,4 @@
-import { signIn, signOut } from "#app/session/passkey.ts";
+import { signIn } from "#app/session/passkey.ts";
 import { Session } from "#app/session/Session.ts";
 import { fakeMac, json, signedIn, signedOut } from "#test/fakeMac.ts";
 import assert from "node:assert/strict";
@@ -234,7 +234,7 @@ test("a sign-out and a refused passkey forget what waits", async () => {
     "/auth": [json(null, 403)],
   });
   vi.setSystemTime(Date.now() + 299_000);
-  await signOut(session);
+  await session.signOut();
   assert.equal(forget.mock.calls.length, 1);
   await assert.rejects(signIn(session));
   assert.equal(forget.mock.calls.length, 2);
@@ -265,4 +265,27 @@ test("a message is not sent again as another device", async () => {
   assert.equal((await session.post("/api/chat", {})).status, 410);
   await vi.advanceTimersByTimeAsync(0);
   assert.equal(mac.sent("/api/chat").length, 1);
+});
+
+test.each([
+  ["refused with an old token", 410],
+  ["taken", 200],
+])("a sign-out that is %s after a switch leaves the new session alone", async (_, status) => {
+  const late = Promise.withResolvers<Response>();
+  const { mac, session, clearData } = await open({
+    [CHECK]: [signedIn(60), ...Array.from({ length: 4 }, () => signedIn(50, "t-other", "other"))],
+    "/signout": [late.promise, json(null)],
+  });
+  const ending = session.signOut();
+  await session.check();
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(session.phase.value, "in");
+  late.resolve(json(null, status));
+  await ending;
+  assert.deepEqual(
+    mac.sent("/signout").map((call) => call.csrf),
+    ["t-in"],
+  );
+  assert.equal(mac.sent(CHECK).length, 3);
+  assert.equal(clearData.mock.calls.length, 1);
 });
