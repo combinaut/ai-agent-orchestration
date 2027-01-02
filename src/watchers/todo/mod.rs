@@ -23,6 +23,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
     panel::restore(&data, &mut new);
     alerts.extend(links::refresh(old, &mut new, now, &data, statuses));
     if !db.preview {
+        let names = submissions::recipients(&base);
         let _guard = watch::lock(&files.questions, ".answers")?;
         alerts.extend(submissions::collect(
             &base,
@@ -30,6 +31,7 @@ pub(super) fn scan(db: &mut Store, old: &State, paths: &Paths, now: i64) -> Resu
             &mut new,
             &files.state,
             &snapshot,
+            &names,
             now,
         )?);
         added(old, &mut new, &mut alerts);

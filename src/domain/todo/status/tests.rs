@@ -120,3 +120,38 @@ fn invalid_recommendation_retains_the_request_and_notifies_the_asker() {
     assert_eq!(visible, [ask]);
     assert_eq!(notes, [ask, "CI is green."]);
 }
+
+#[test]
+fn requests_inside_status_notes_stay_visible_with_a_correction() {
+    for request in [
+        "Please merge infra 890, CI is green.",
+        "Status: I need your OK to deploy to production",
+        "Merge yes given for 882, still need your yes for 890",
+    ] {
+        let input = format!("## Waits on the user\n- {request}");
+        let mut notices = Vec::new();
+        let rows = Source::inspect(&input, |s| notices.push(s.to_owned())).unwrap();
+        assert_eq!(rows, [request]);
+        assert_eq!(notices, [request]);
+    }
+}
+
+#[test]
+fn informal_bullets_get_corrections_and_keep_wrapped_text() {
+    for prefix in ["", "1) ", "+ ", "  - "] {
+        let input = format!("## Waits on the user\n{prefix}Please approve X\n  before release?");
+        let mut notices = Vec::new();
+        let rows = Source::inspect(&input, |s| notices.push(s.to_owned())).unwrap();
+        assert_eq!(rows, ["Please approve X before release?"]);
+        assert_eq!(notices, rows);
+    }
+}
+
+#[test]
+fn merge_choices_require_the_same_pull_number() {
+    let text = "Merge: Merge infra 890? | Why: Ready. [1: Yes] [2: Not now] [pick: 1] -> https://github.com/combinaut/infra/pull/890";
+    assert!(crate::domain::todo::question::parse(text).is_some());
+    let mismatch = text.replace("pull/890", "pull/891");
+    assert!(crate::domain::todo::question::parse(&mismatch).is_none());
+    assert_eq!(crate::domain::todo::choices(&mismatch), Vec::<&str>::new());
+}

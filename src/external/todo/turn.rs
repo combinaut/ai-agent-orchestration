@@ -12,10 +12,10 @@ fn marker(base: &Path, id: &str) -> PathBuf {
     base.join("watchers/todo-turns").join(name)
 }
 
-pub(crate) fn record(paths: &Paths, id: &str, event: &str) {
+pub(crate) fn record(paths: &Paths, id: &str, event: &str, prompt: &str) {
     let path = marker(&paths.claude.root().join("coordinator"), id);
     let turn = match event {
-        "UserPromptSubmit" => (jiff::Timestamp::now().as_second(), false),
+        "UserPromptSubmit" if human(prompt) => (jiff::Timestamp::now().as_second(), false),
         "Stop" | "StopFailure" => {
             let Some((at, false)) = read(&path) else {
                 return;
@@ -39,9 +39,43 @@ fn read(path: &Path) -> Option<(i64, bool)> {
 pub(crate) fn latest(base: &Path, owner: &str) -> Option<(i64, bool)> {
     let binding = watch::native::architect_binding(base, owner).ok()?;
     let id = binding["session_id"].as_str()?;
-    if binding["runtime"] != "codex" {
-        return read(&marker(base, id));
-    }
+    let chat = if binding["runtime"] == "codex" {
+        codex_turn(id)
+    } else {
+        read(&marker(base, id))
+    };
+    #[cfg(feature = "remote")]
+    let chat = chat.max(taken(id));
+    chat
+}
+
+#[cfg(feature = "remote")]
+fn taken(id: &str) -> Option<(i64, bool)> {
+    use rusqlite::{Connection, OpenFlags};
+    let file = Paths::from_env()
+        .ok()?
+        .orch
+        .state("remote")
+        .canonicalize()
+        .ok()?
+        .join("log.db");
+    let db = Connection::open_with_flags(
+        file,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .ok()?;
+    db.busy_timeout(std::time::Duration::ZERO).ok()?;
+    let at = db
+        .query_row(
+            "SELECT max(changed) FROM messages WHERE session=?1 AND state='read'",
+            [id],
+            |row| row.get::<_, i64>(0),
+        )
+        .ok()?;
+    Some((at, true))
+}
+
+fn codex_turn(id: &str) -> Option<(i64, bool)> {
     let home = std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
         .or_else(|| Some(Paths::from_env().ok()?.claude.home().join(".codex")))?;
@@ -90,9 +124,8 @@ fn last_prompt(tail: &[u8]) -> Option<(i64, bool)> {
         let payload = &row["payload"];
         match payload["type"].as_str() {
             Some("task_complete" | "turn_aborted") => ended = true,
+            Some("user_message") if !human(payload["message"].as_str()?) => ended = false,
             Some("user_message") => {
-                let text = payload["message"].as_str()?;
-                human(text).then_some(())?;
                 let at = row["timestamp"].as_str()?.parse::<jiff::Timestamp>().ok()?;
                 return Some((at.as_second(), ended));
             }
@@ -103,10 +136,21 @@ fn last_prompt(tail: &[u8]) -> Option<(i64, bool)> {
 }
 
 fn human(text: &str) -> bool {
-    let text = text.trim_start();
+    let text = text.trim();
     !text.is_empty()
+        && !text.contains(" [alert ")
         && ![
             "TODO ",
+            "todo: TODO ",
+            "orch inbox",
+            "orch remote take",
+            "/loop",
+            "Message Type:",
+            "System:",
+            "System note:",
+            "Still waiting on these questions?",
+            "workers: WORKER ",
+            "context: RECYCLE-",
             "[orch",
             "<",
             "## AGENTS.md",
@@ -117,14 +161,5 @@ fn human(text: &str) -> bool {
         .any(|prefix| text.starts_with(prefix))
 }
 
-#[test]
-fn codex_matches_the_end_of_the_latest_human_turn() {
-    let event=br#"{"timestamp":"2027-01-01T00:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"yes"}}"#;
-    let end = br#"{"type":"event_msg","payload":{"type":"task_complete"}}"#;
-    assert_eq!(last_prompt(event), Some((1_798_761_601, false)));
-    assert_eq!(
-        last_prompt(&[event.as_slice(), b"\n", end].concat()),
-        Some((1_798_761_601, true))
-    );
-    assert!(!human("TODO CHECK still waiting?"));
-}
+#[cfg(test)]
+mod tests;
