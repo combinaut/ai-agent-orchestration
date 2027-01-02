@@ -48,6 +48,14 @@ pub(super) fn router(app: App) -> Router {
         .route("/api/session", get(visits::api::session))
         .route("/api/activity", post(visits::api::activity))
         .route("/api/safety", get(visits::api::safety))
+        .route(
+            "/api/todo/answer",
+            post(visits::todo::answer).layer(DefaultBodyLimit::max(8192)),
+        )
+        .route(
+            "/api/todo/wake",
+            post(visits::todo::wake).layer(DefaultBodyLimit::max(8192)),
+        )
         .route("/api/chat", post(visits::chat::select))
         .route("/api/chat/earlier", post(visits::chat::earlier))
         .route("/api/stream", get(stream::open))

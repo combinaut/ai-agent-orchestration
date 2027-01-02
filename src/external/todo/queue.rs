@@ -12,34 +12,8 @@ use std::{
 
 pub(super) const CAP: usize = 200;
 
-fn stamp(at: f64) -> Option<String> {
-    let time = jiff::Timestamp::try_from(
-        SystemTime::UNIX_EPOCH.checked_add(Duration::try_from_secs_f64(at).ok()?)?,
-    )
-    .ok()?;
-    Some(
-        time.to_zoned_datetime(jiff::tz::TimeZone::system())
-            .strftime("%H:%M")
-            .to_string(),
-    )
-}
-
-fn description(record: &Value, labels: &Labels) -> Option<String> {
-    let stamp = stamp(record["at"].as_f64()?)?;
-    let reason = printable(record["failure"].as_str().unwrap_or_default());
-    let suffix = if reason.is_empty() {
-        String::new()
-    } else {
-        format!(" ({reason})")
-    };
-    let field = |key: &str| printable(record[key].as_str().unwrap_or_default());
-    Some(format!(
-        "Not delivered yet, queued {stamp}{suffix}: {}: {} = {}",
-        printable(labels.name(record["architect"].as_str().unwrap_or_default())),
-        field("text"),
-        field("answer")
-    ))
-}
+mod description;
+use description::description;
 
 impl Files {
     pub(super) fn records(&self) -> io::Result<Vec<Value>> {
@@ -55,7 +29,10 @@ impl Files {
                     .map_or(true, |p| p.extension().is_some_and(|s| s == "json"))
             })
             .take(CAP)
-            .map(|path| Ok(serde_json::from_slice(&fs::read(path?)?)?))
+            .map(|path| {
+                let raw = crate::external::watch::read(&path?, 65536).map_err(io::Error::other)?;
+                Ok(serde_json::from_str(&raw)?)
+            })
             .collect()
     }
 
@@ -103,6 +80,15 @@ impl Files {
     pub(super) fn remove(&self, row: &Row, answer: Option<&str>) -> Result<(), Error> {
         let _queue = answer.map(|_| self.queue_lock()).transpose()?;
         let _lock = state_lock(&self.state)?;
+        self.commit(row, answer, &serde_json::json!({"device":"Mac panel"}))
+    }
+
+    pub(super) fn commit(
+        &self,
+        row: &Row,
+        answer: Option<&str>,
+        origin: &Value,
+    ) -> Result<(), Error> {
         let mut saved = load(&self.state)?;
         let rows = saved.rows(&fs::read_to_string(&self.output)?);
         if answer.is_some() && rows.iter().any(|r| r.id == row.id && !r.answerable()) {
@@ -114,13 +100,13 @@ impl Files {
             );
         }
         if let Some(text) = answer {
-            self.enqueue(row, text)?;
+            self.enqueue(row, text, origin)?;
         }
         publish(&self.state, &serde_json::to_vec(&saved)?)?;
         publish(&self.output, remaining(&rows, &row.id).as_bytes())
     }
 
-    fn enqueue(&self, row: &Row, answer: &str) -> Result<(), Error> {
+    fn enqueue(&self, row: &Row, answer: &str, origin: &Value) -> Result<(), Error> {
         let owner = row.source.strip_suffix(".md").unwrap_or(&row.source);
         if owner.is_empty()
             || matches!(owner, "." | "..")
@@ -129,7 +115,8 @@ impl Files {
         {
             return Err(io::Error::other("invalid architect name").into());
         }
-        let raw = fs::read_to_string(self.status.join(&row.source)).unwrap_or_default();
+        let raw = crate::external::watch::read(&self.status.join(&row.source), 256 * 1024)
+            .unwrap_or_default();
         if row.generation.is_none()
             || !matches!(Source::parse(&row.source,&raw),Source::Read(items) if items.iter().any(|i|i.id==row.id))
         {
@@ -139,7 +126,7 @@ impl Files {
             .into());
         }
         self.check_capacity(row)?;
-        self.write_answer(owner, row, answer)
+        self.write_answer(owner, row, answer, origin)
     }
     fn check_capacity(&self, row: &Row) -> Result<(), Error> {
         let records = self.records()?;
@@ -158,7 +145,13 @@ impl Files {
         }
         Ok(())
     }
-    fn write_answer(&self, owner: &str, row: &Row, answer: &str) -> Result<(), Error> {
+    fn write_answer(
+        &self,
+        owner: &str,
+        row: &Row,
+        answer: &str,
+        origin: &Value,
+    ) -> Result<(), Error> {
         let key = format!("{:032x}{:032x}", random()?, random()?);
         let id = format!("todo-{:032x}", random()?);
         let at = SystemTime::UNIX_EPOCH
@@ -167,6 +160,7 @@ impl Files {
             .as_secs_f64();
         let record = serde_json::json!({
             "id": id,
+            "origin": origin,
             "key": key,
             "item_id": row.id,
             "generation": row.generation,

@@ -25,6 +25,7 @@ pub(crate) struct ReadPaths {
 pub(crate) struct ReadRows {
     pub inactive_sources: std::collections::BTreeSet<String>,
     pub open: Vec<Row>,
+    pub later: Vec<Row>,
     pub published: bool,
     pub due: HashSet<String>,
     pub snoozed: usize,
@@ -103,6 +104,13 @@ pub(crate) fn read_rows(paths: &ReadPaths, now: f64) -> Result<ReadRows, Error> 
     let rows = state.rows(&markdown);
     let hidden = read_hidden(&paths.hidden)?;
     let mut result = collect_visible(rows, &hidden, now);
+    result.open.retain(|row| {
+        if state.review.held(&row.id) {
+            result.later.push(row.clone());
+            return false;
+        }
+        true
+    });
     result.inactive_sources = state.presence.inactive_sources;
     Ok(result)
 }
@@ -119,7 +127,10 @@ fn collect_visible(rows: Vec<Row>, hidden: &Hidden, now: f64) -> ReadRows {
         }
         match hidden.visibility(row.wait(), now) {
             Visibility::Dismissed => {}
-            Visibility::Later(_) => out.snoozed += 1,
+            Visibility::Later(_) => {
+                out.snoozed += 1;
+                out.later.push(row);
+            }
             Visibility::Due => {
                 out.due.insert(row.id.clone());
                 out.open.push(row);

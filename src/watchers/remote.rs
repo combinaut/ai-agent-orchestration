@@ -147,6 +147,13 @@ impl AgentsHub {
         }
     }
 
+    pub(crate) fn refresh_todo(&self) {
+        if let Ok(mut state) = self.shared.state.lock() {
+            state.refresh_requested = true;
+            self.shared.wake.notify_one();
+        }
+    }
+
     fn fresh_or_request(&self) -> bool {
         let Ok(mut state) = self.shared.state.lock() else {
             return false;

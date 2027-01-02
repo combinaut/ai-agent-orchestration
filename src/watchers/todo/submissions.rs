@@ -63,6 +63,11 @@ impl Submission {
             "TODO ANSWER owner={owner} id={} architect={}: {} = {}",
             self.id, self.architect, self.text, self.answer
         ));
+        if let Some(device) = self.other.get("origin").and_then(|v| v["device"].as_str()) {
+            a.text.push_str(" (from ");
+            a.text.push_str(device);
+            a.text.push(')');
+        }
         a.owner = Some(owner.into());
         a
     }

@@ -1,3 +1,4 @@
+pub(crate) mod answer;
 mod project;
 mod types;
 
@@ -27,6 +28,9 @@ pub(crate) struct TodoSnapshot {
     pub merges: Vec<TodoItem>,
     pub questions: Vec<TodoItem>,
     pub stuck: Vec<TodoItem>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub later: Option<Vec<TodoItem>>,
     pub snoozed: usize,
     pub omitted: usize,
 }
@@ -74,6 +78,7 @@ pub(crate) fn unavailable(since_utc: u64) -> TodoSnapshot {
         merges: Vec::new(),
         questions: Vec::new(),
         stuck: Vec::new(),
+        later: None,
         snoozed: 0,
         omitted: 0,
     }
@@ -96,18 +101,38 @@ fn sent_bytes(text: &String) -> usize {
 }
 
 impl TodoSnapshot {
+    pub(crate) fn defer(&mut self, rows: &[Row], inputs: &TodoInputs<'_>) {
+        let room = MAX_TODO_ITEMS.saturating_sub(self.shown_count());
+        self.omitted += rows.len().saturating_sub(room);
+        self.later = Some(
+            rows.iter()
+                .take(room)
+                .map(|r| project::project_wait(r, inputs))
+                .collect(),
+        );
+        self.share_texts();
+    }
+
     pub(crate) fn shown_count(&self) -> usize {
-        self.merges.len() + self.questions.len() + self.stuck.len()
+        self.merges.len()
+            + self.questions.len()
+            + self.stuck.len()
+            + self.later.as_ref().map_or(0, Vec::len)
     }
 
     /// Gives the texts of the list, in its order, what is left of `MAX_TEXT_BYTES`.
     pub(crate) fn share_texts(&mut self) {
         let mut left = MAX_TEXT_BYTES;
         let lists = [&mut self.merges, &mut self.questions, &mut self.stuck];
-        for item in lists.into_iter().flatten() {
+        for item in lists
+            .into_iter()
+            .flatten()
+            .chain(self.later.iter_mut().flatten())
+        {
             let bytes = item.text.as_ref().map_or(0, sent_bytes);
             if bytes > left {
                 item.text = None;
+                item.answer = None;
                 item.text_on_mac = true;
             } else {
                 left -= bytes;
@@ -121,6 +146,7 @@ impl TodoSnapshot {
             && self.failures == other.failures
             && self.merges == other.merges
             && self.questions == other.questions
+            && self.later == other.later
             && self.stuck == other.stuck
             && self.snoozed == other.snoozed
             && self.omitted == other.omitted

@@ -83,10 +83,20 @@ impl Submission {
         message: &str,
         now: i64,
     ) -> Result<()> {
+        if self.other.contains_key("sending") {
+            return self.failure(
+                path,
+                Some("Delivery uncertain. Check the asking session before cancelling."),
+            );
+        }
+        self.other.insert("sending".into(), now.into());
+        watch::atomic(path, &serde_json::to_vec(self)?)?;
         if let Err(error) = watch::send(paths, alert, message) {
+            self.other.remove("sending");
             self.failure(path, Some(&format!("delivery failed: {error}")))?;
             return Err(error);
         }
+        self.other.remove("sending");
         self.other.remove("failure");
         self.delivered_at = Some(now.into());
         watch::atomic(path, &serde_json::to_vec(self)?)?;
@@ -94,6 +104,12 @@ impl Submission {
     }
 
     pub(super) fn refresh(&mut self, path: &Path, reason: Option<&str>) -> Result<()> {
+        if self.other.contains_key("sending") {
+            return self.failure(
+                path,
+                Some("Delivery uncertain. Check the asking session before cancelling."),
+            );
+        }
         if reason.is_none()
             && self
                 .reason()
