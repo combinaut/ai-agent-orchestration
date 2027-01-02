@@ -113,9 +113,12 @@ impl Hidden {
             return Visibility::Dismissed;
         }
         match self.later.get(&key) {
+            Some(&0.0) => Visibility::Open,
             Some(&until) if now < until => Visibility::Later(until),
             Some(_) => Visibility::Due,
-            None => Visibility::Open,
+            None => super::question::later(wait.text)
+                .filter(|t| *t > now)
+                .map_or(Visibility::Open, Visibility::Later),
         }
     }
 
@@ -129,6 +132,8 @@ impl Hidden {
     pub fn remind(&mut self, wait: Wait<'_>, until: Option<f64>) {
         if let Some(time) = until {
             self.later.insert(wait.key(), time);
+        } else if super::question::later(wait.text).is_some() {
+            self.later.insert(wait.key(), 0.0);
         } else {
             self.later.remove(&wait.key());
         }

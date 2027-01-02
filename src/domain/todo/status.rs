@@ -46,6 +46,10 @@ impl Source {
     }
 
     pub(crate) fn waits(content: &str) -> Option<Vec<String>> {
+        Self::inspect(content, |_| {})
+    }
+
+    pub(crate) fn inspect(content: &str, mut notify: impl FnMut(&str)) -> Option<Vec<String>> {
         let mut fenced = false;
         let mut parking = false;
         let mut waits = false;
@@ -60,10 +64,16 @@ impl Source {
                 continue;
             }
             parking |= parked(line);
-            if let Some(text) = bullet(line, &mut waits) {
+            let text = bullet(line, &mut waits);
+            section_seen |= waits;
+            let Some(text) = text else { continue };
+            let note = super::question::note(&text);
+            if note || super::question::malformed(&text) {
+                notify(&text);
+            }
+            if !note {
                 items.push(text);
             }
-            section_seen |= waits;
         }
         (!parking || section_seen).then_some(items)
     }
@@ -94,7 +104,13 @@ fn bullet(line: &str, waits: &mut bool) -> Option<String> {
     }
     let body = line
         .strip_prefix("- ")
-        .or_else(|| line.strip_prefix("* "))?;
+        .or_else(|| line.strip_prefix("* "))
+        .or_else(|| {
+            line.split_once(". ")
+                .filter(|(n, _)| n.parse::<u16>().is_ok())
+                .map(|(_, body)| body)
+        })
+        .or_else(|| line.contains('?').then_some(line))?;
     let text = body
         .split(space)
         .filter(|s| !s.is_empty())

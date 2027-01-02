@@ -17,7 +17,9 @@ impl Item {
         if store.flagged.contains(&row.id) {
             text.insert_str(0, "reminder: ");
         }
-        if let Some(t) = later {
+        if later == Some(f64::MAX) {
+            text.push_str("  (for later)");
+        } else if let Some(t) = later {
             let _ = write!(text, "  (back at {})", date(t, "%H:%M"));
         }
         Self {

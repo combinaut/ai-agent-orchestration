@@ -26,6 +26,25 @@ struct Session {
 }
 
 impl Files {
+    fn active(&self, text: &str) -> Vec<Row> {
+        let saved = load(&self.state).unwrap_or_default();
+        let mut rows = saved.rows(text);
+        let now = crate::external::popup::now();
+        let hidden = self.output.with_file_name("user-todo-state.json");
+        let view = fs::read(hidden)
+            .ok()
+            .and_then(|data| serde_json::from_slice::<crate::todo::Hidden>(&data).ok())
+            .unwrap_or_default();
+        rows.retain(|r| {
+            !saved.review.held(&r.id)
+                && !matches!(
+                    view.visibility(r.wait(), now),
+                    crate::todo::Visibility::Later(_)
+                )
+        });
+        rows
+    }
+
     pub(crate) fn follow(&self, config: &Config, pane: Option<String>) -> Result<(), Error> {
         let mut term = Terminal::enter()?;
         let mut session = Session {
@@ -40,7 +59,7 @@ impl Files {
         let mut count = None;
         loop {
             let text = fs::read_to_string(&self.output).unwrap_or_default();
-            let rows = load(&self.state).unwrap_or_default().rows(&text);
+            let rows = self.active(&text);
             if let Some(id) = pane.as_ref().filter(|_| count != Some(rows.len())) {
                 jump::report(&session.herdr, id, rows.len());
                 count = Some(rows.len());

@@ -74,7 +74,8 @@ impl Store {
 
     pub(crate) fn rows(&mut self) -> Result<Vec<(Row, Option<f64>)>, Error> {
         let markdown = fs::read_to_string(&self.files.output).unwrap_or_default();
-        let rows = load(&self.files.state)?.rows(&markdown);
+        let state = load(&self.files.state)?;
+        let rows = state.rows(&markdown);
         let hidden = self.hidden()?;
         let mut result = vec![];
         let mut seen = HashSet::new();
@@ -91,6 +92,11 @@ impl Store {
                     self.expire(&row, time)?;
                     None
                 }
+            };
+            let later = if state.review.held(&row.id) {
+                Some(f64::MAX)
+            } else {
+                later
             };
             result.push((row, later));
         }

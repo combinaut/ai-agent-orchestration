@@ -152,3 +152,24 @@ fn replacements_every_twenty_hours_preserve_live_time() {
     }
     panic!("wait never expired");
 }
+
+#[test]
+fn chat_turn_holds_only_older_asks_until_keep() {
+    let mut review = Review::default();
+    let q = wait("question", 10);
+    review.prompt(&q, 9, true);
+    assert!(!review.held(&q.id));
+    review.prompt(&q, 12, false);
+    assert!(review.held(&q.id));
+    assert!(!review.due(&q, 13));
+    review.prompt(&q, 12, true);
+    assert!(review.due(&q, 14));
+    delivered(&mut review, std::slice::from_ref(&q), 14);
+    assert!(!review.due(&q, 15));
+    assert!(review.keep(&q, 16));
+    review.prompt(&q, 12, true);
+    assert!(!review.held(&q.id));
+    review.prompt(&q, 18, true);
+    assert!(review.held(&q.id));
+    assert!(review.due(&q, 19));
+}

@@ -2,6 +2,9 @@ use super::follow::{Row, printable, visible_heading};
 use crate::domain::agents::{architect::Names, name_format::NameFormat, start::valid_name};
 
 pub(crate) fn label(text: &str) -> String {
+    if let Some(q) = super::question::parse(text) {
+        return printable(&format!("{} {} (pick {})", q.title, q.why, q.pick));
+    }
     let text = printable(text);
     let Some((body, target)) = text.rsplit_once("->") else {
         return text;
@@ -33,7 +36,6 @@ pub(crate) fn raw_owner<'a>(row: &'a Row, format: &NameFormat) -> &'a str {
         .unwrap_or(wait.owner)
 }
 
-#[cfg(any(feature = "remote", test))]
 pub(crate) fn strip_target(text: &str) -> &str {
     text.rsplit_once(" -> ")
         .map_or(text, |(body, _)| body.trim_end())
