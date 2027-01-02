@@ -92,7 +92,7 @@ async function send() {
       @retry="retry"
     />
     <div class="chat-say-box kit-glass">
-      <chat-add v-if="uploads.available.value && !gone" @pick="pick" />
+      <chat-add v-if="uploads.available.value" :class="{ invisible: gone }" @pick="pick" />
       <chat-field
         @pick="pick"
         v-model="text"
