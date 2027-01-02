@@ -63,7 +63,13 @@ impl Options {
             return Ok(super::open("remote"));
         }
         let paths = Paths::from_env().map_err(io::Error::other)?;
-        let state = paths.orch.state("remote");
+        self.dispatch(paths.orch.state("remote"))
+    }
+
+    fn dispatch(self, state: PathBuf) -> io::Result<ExitCode> {
+        if !matches!(self.action, Some(Action::Take { .. } | Action::Off)) {
+            remote::expire_uploads(&state);
+        }
         match self.action {
             None if self.popup && super::interactive() => remote::panel(state)?,
             None if self.popup => {
@@ -95,7 +101,7 @@ impl Options {
         }
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
-            .max_blocking_threads(2)
+            .max_blocking_threads(4)
             .build()?;
         if !self.local {
             if !io::stdout().is_terminal() {
@@ -137,9 +143,13 @@ fn lock_out(state: PathBuf, name: &DeviceName) -> io::Result<()> {
 }
 
 fn off(state: PathBuf) -> io::Result<()> {
+    let (off, retained) = remote::off(state)?;
+    if retained {
+        println!("Files taken by agents stay for up to 24 hours after pickup.");
+    }
     println!(
         "{}",
-        match remote::off(state)? {
+        match off {
             remote::Off::Already => "The server is off already.",
             remote::Off::Stopped => "The server is off. All sessions ended.",
             remote::Off::Killed => "The server did not answer and was killed. All sessions ended.",

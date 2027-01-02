@@ -11,7 +11,7 @@ impl Log {
         let device = device.uuid().to_string();
         self.mailbox(|db| {
             super::delivery::expire(db, now)?;
-            super::prune(db, now)?;
+            super::delivery::prune(db, now)?;
             ids.iter().map(|id| one(db, &device, id, now)).collect()
         })
     }
@@ -67,4 +67,18 @@ fn decode(r: &rusqlite::Row<'_>, id: &str, now: i64) -> Result<ChatSent> {
         waits,
         at_utc: r.get(4)?,
     })
+}
+
+pub(super) fn room(db: &Transaction<'_>, role: i64) -> Result<bool> {
+    let sql = "SELECT count(*)<16 AND count(*) FILTER(WHERE role=?1)<4
+             FROM messages WHERE state='waiting'";
+    let allowed = db.query_row(sql, [role], |r| r.get(0))?;
+    if allowed {
+        db.execute(
+            "DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE state!='waiting'
+             ORDER BY changed,rowid LIMIT max(0,(SELECT count(*) FROM messages)-999))",
+            [],
+        )?;
+    }
+    Ok(allowed)
 }

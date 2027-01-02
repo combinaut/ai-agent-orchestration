@@ -74,13 +74,14 @@ fn begin(
     )?;
     let (app, log) = application(folder, site)?;
     let result = run(ui, folder, runtime, listener, &app, &approved);
-    shutdown(&app, log);
+    runtime.block_on(shutdown(&app, log));
     result.map_err(Error::Io)
 }
 
 pub(super) fn application(folder: &Folder, site: Site) -> Result<(App, Arc<Log>), Error> {
     let (rp, host) = webauthn(&site.origin)?;
     let log = Arc::new(Log::new(folder.clone(), MAX_PAGES));
+    log.start_uploads();
     let devices = DeviceFile::new(folder.clone(), host);
     let (auth, _) = Auth::new(rp, devices, log.clone(), None, clock::now())?;
     let stay = configured_stay().map_err(io::Error::other)?;

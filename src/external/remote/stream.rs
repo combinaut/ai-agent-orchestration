@@ -25,11 +25,16 @@ use tower_sessions::Session;
 pub(super) const STREAM_MAX: Duration = Duration::from_secs(60);
 pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Marks a connection that carries a stream: `server.rs` gives it 55 s after the first 10 s.
 #[derive(Clone, Default)]
-pub(super) struct StreamFlag(Arc<AtomicBool>);
+pub(super) struct StreamFlag(Arc<AtomicBool>, Arc<AtomicBool>);
 
 impl StreamFlag {
+    pub(super) fn upload(&self) {
+        self.1.store(true, Ordering::Release);
+    }
+    pub(super) fn uploading(&self) -> bool {
+        self.1.load(Ordering::Acquire)
+    }
     pub(super) fn mark(&self) {
         self.0.store(true, Ordering::Release);
     }

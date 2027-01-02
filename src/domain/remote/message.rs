@@ -10,6 +10,9 @@ pub(crate) struct ChatSend {
     pub id: String,
     pub text: String,
     pub again: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
+    pub files: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -76,10 +79,56 @@ pub(crate) fn valid_id(id: &str) -> bool {
     })
 }
 
+#[derive(Serialize, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub(crate) struct ChatMissing {
+    pub missing: Vec<String>,
+}
+
+pub(crate) const MIB: u64 = 1024 * 1024;
+
+pub(crate) fn allowance(
+    files: u64,
+    used: u64,
+    reserved: u64,
+    free: u64,
+    preview: bool,
+) -> Option<bool> {
+    let fits = |extra| {
+        files + 1 + extra <= 128
+            && used + reserved + extra * 2 * MIB <= 4096 * MIB
+            && free >= 2048 * MIB + reserved + extra * 2 * MIB
+    };
+    fits(0).then(|| preview && fits(1))
+}
+
+pub(crate) fn extension(name: &str) -> Option<&str> {
+    let (_, ext) = name.rsplit_once('.')?;
+    ((1..128).contains(&ext.len()) && ext.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(ext)
+}
+
+pub(crate) fn previewable(ext: &str) -> bool {
+    matches!(
+        ext,
+        "heic" | "heif" | "png" | "jpg" | "jpeg" | "webp" | "gif" | "pdf"
+    )
+}
+
+pub(crate) fn suffix(name: &str) -> String {
+    extension(name).unwrap_or("bin").to_ascii_lowercase()
+}
+
 impl ChatSend {
     pub(crate) fn valid(&self) -> bool {
         valid_id(&self.id)
-            && (1..=4096).contains(&self.text.trim().len())
+            && self.text.trim().len() <= 4096
+            && (!self.text.trim().is_empty() || !self.files.is_empty())
+            && self.files.len() <= 4
+            && self
+                .files
+                .iter()
+                .enumerate()
+                .all(|(i, id)| valid_id(id) && !self.files[..i].contains(id))
             && self
                 .text
                 .chars()

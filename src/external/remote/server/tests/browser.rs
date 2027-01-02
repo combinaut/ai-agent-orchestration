@@ -22,6 +22,7 @@ pub(super) struct Own {
 
 pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
     let runtime = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(4)
         .enable_all()
         .build()
         .unwrap();
@@ -48,9 +49,7 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
         };
         let router = http::router(app);
         let server = tokio::spawn(accept(listener, router));
-        tokio::task::spawn_blocking(move || test(addr, &own))
-            .await
-            .unwrap();
+        client(move || test(addr, &own)).await;
         server.abort();
         follow.abort();
         agents.stop();
@@ -172,4 +171,16 @@ pub(super) fn status(response: &str) -> &str {
 
 pub(super) fn json_body(response: &str) -> Value {
     serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+pub(super) async fn client(test: impl FnOnce() + Send + 'static) {
+    let runtime = tokio::runtime::Handle::current();
+    let (done, wait) = tokio::sync::oneshot::channel();
+    let thread = std::thread::spawn(move || {
+        let _guard = runtime.enter();
+        test();
+        let _ = done.send(());
+    });
+    let _ = wait.await;
+    thread.join().unwrap();
 }

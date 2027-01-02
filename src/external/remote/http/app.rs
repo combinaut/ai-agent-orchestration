@@ -19,7 +19,9 @@ pub(in crate::external::remote) struct App {
     pub(super) progress: Arc<std::sync::Mutex<super::Progress>>,
     pub(in crate::external::remote) site: Arc<Site>,
     pub(in crate::external::remote) auth: Arc<Auth>,
+    pub(in crate::external::remote) previews: Jobs,
     pub(super) jobs: Jobs,
+    pub(super) media_rates: Arc<std::sync::Mutex<super::visits::message::Rates>>,
     pub(super) rates: Arc<std::sync::Mutex<super::visits::message::Rates>>,
     pub(in crate::external::remote) sessions: Store,
     pub(in crate::external::remote) agents: AgentsHub,
@@ -100,7 +102,9 @@ impl App {
             chat: crate::external::remote::chat::Hub::default(),
             site: Arc::new(site),
             auth: Arc::new(auth),
+            previews: Jobs::default(),
             jobs: Jobs::default(),
+            media_rates: Arc::default(),
             rates: Arc::default(),
             sessions: Store::default(),
             agents,
@@ -119,7 +123,7 @@ impl App {
         let app = self.clone();
         let mut inbox = mailbox::Mailbox::default();
         let worker = crate::watchers::remote::mailbox::start(move || inbox.tick(&app));
-        with_mailbox(worker, async move {
+        mailbox::with_mailbox(worker, async move {
             tokio::select! {()=self.chat.follow(self.auth.clone(),self.sessions.clone())=>(),()=self.sessions_loop(stay)=>()}
         })
     }
@@ -179,22 +183,4 @@ fn collect_agents(
         Ok((snap, raw)) => (Ok(snap), Some(raw)),
         Err(err) => (Err(err), None),
     }
-}
-
-fn with_mailbox(
-    worker: io::Result<std::sync::mpsc::SyncSender<()>>,
-    follow: impl Future<Output = ()>,
-) -> io::Result<impl Future<Output = ()>> {
-    let stop = worker.map_err(|e| io::Error::other(format!("cannot start mailbox: {e}")))?;
-    Ok(async move {
-        let _stop = stop;
-        follow.await;
-    })
-}
-
-#[test]
-fn mailbox_failure_stops_startup_before_polling() {
-    let result = with_mailbox(Err(io::Error::other("full")), std::future::pending());
-    let error = result.err().unwrap();
-    assert_eq!(error.to_string(), "cannot start mailbox: full");
 }

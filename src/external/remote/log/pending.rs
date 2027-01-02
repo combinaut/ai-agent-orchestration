@@ -19,13 +19,18 @@ fn devices(folder: &Folder) -> io::Result<Vec<DeviceId>> {
 
 impl Log {
     pub(in crate::external::remote) fn sign_out(&self, id: DeviceId) -> io::Result<()> {
-        if self.write(Event::SignedOut(id)).is_ok() {
-            return Ok(());
-        }
-        self.defer_cancellation(id)
+        self.cancel_writer(id);
+        self.end_device(id, Event::SignedOut)
     }
 
-    pub(in crate::external::remote) fn defer_cancellation(&self, id: DeviceId) -> io::Result<()> {
+    pub(in crate::external::remote) fn locked_out(&self, id: DeviceId) -> io::Result<()> {
+        self.end_device(id, Event::LockedOut)
+    }
+
+    fn end_device(&self, id: DeviceId, event: fn(DeviceId) -> Event) -> io::Result<()> {
+        if self.write(event(id)).is_ok() {
+            return Ok(());
+        }
         let _guard = lock(&self.folder)?;
         let mut pending = devices(&self.folder)?;
         if pending.contains(&id) {

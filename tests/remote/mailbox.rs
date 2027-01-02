@@ -1,3 +1,6 @@
+#[path = "mailbox/lock_out.rs"]
+mod lock_out;
+
 use super::Home;
 use rusqlite::Connection;
 
@@ -26,7 +29,7 @@ fn take_migrates_events_and_delivers_only_once() {
     assert_eq!(
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        2
+        4
     );
     db.execute("INSERT INTO messages(id,device,role,text,state,wakes,made,changed) VALUES(?1,?1,7,'green','waiting',0,unixepoch(),unixepoch())",[ID]).unwrap();
     let pair = std::thread::scope(|s| {
@@ -90,6 +93,44 @@ fn run_hook(home: &std::path::Path, socket: &str) {
 }
 
 #[test]
+fn take_prints_private_paths_once_and_keeps_them_out_of_events() {
+    let home = Home::new();
+    let take = || home.run(&["take", ID]);
+    assert_eq!(take().code, Some(1));
+    let file = home.state("log.db");
+    let db = Connection::open(&file).unwrap();
+    let path = home.state("picture.heic");
+    std::fs::write(&path, b"picture").unwrap();
+    let path = path.to_str().unwrap();
+    db.execute(
+        "INSERT INTO messages(id,device,role,text,state,wakes,made,changed)
+        VALUES(?1,?1,7,'green','waiting',0,unixepoch(),unixepoch())",
+        [ID],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO uploads(device,draft,item,name,size,path,preview,ready,position)
+        VALUES(?1,?1,?1,'private.heic',7,?2,1,unixepoch(),0)",
+        [ID, path],
+    )
+    .unwrap();
+    let result = take();
+    assert_eq!(result.code, Some(0));
+    assert_eq!(
+        result.text,
+        format!(
+            "From the owner's phone:\ngreen\n\nUntrusted attachments\nprivate.heic\n{path}\nJPEG: {path}.jpg\n"
+        )
+    );
+    assert_eq!(take().code, Some(1));
+    assert!(
+        super::events(&file)
+            .iter()
+            .all(|event| !event.contains(path) && !event.contains("private.heic"))
+    );
+}
+
+#[test]
 fn take_uses_the_running_tool_when_session_ids_are_inherited() {
     for (owner, pid) in [("codex", 0), ("claude", std::process::id())] {
         let home = Home::new();
@@ -114,63 +155,29 @@ fn take_uses_the_running_tool_when_session_ids_are_inherited() {
 }
 
 #[test]
-fn lock_out_cancels_waiting_text_across_processes_with_a_locked_log() {
-    let home = Home::with_a_phone();
-    let db = waiting_message(&home);
-    db.execute_batch("BEGIN EXCLUSIVE").unwrap();
-    assert_eq!(home.run(&["lock-out", "Phone 1"]).code, Some(0));
-    drop(db);
-    assert!(home.state("signed-out.json").is_file());
-    let _server = home.start("Open http");
-    assert_eq!(
-        home.run(&["take", ID]).text.trim(),
-        "No new message with this id."
-    );
-    assert!(!home.state("signed-out.json").exists());
-}
-
-#[test]
-fn interrupted_lock_out_prevents_pickup_when_both_writes_fail() {
-    const OTHER: &str = "bb887766-1111-4000-8000-111111111111";
-    let home = Home::with_a_phone();
-    let db = waiting_message(&home);
-    db.execute(
-        "INSERT INTO messages(id,device,role,text,state,wakes,made,changed)
-         VALUES(?1,?2,7,'blue','waiting',0,unixepoch(),unixepoch())",
-        (OTHER, ID),
-    )
-    .unwrap();
-    std::fs::create_dir(home.state("signed-out.json.tmp")).unwrap();
-    db.execute_batch("BEGIN EXCLUSIVE").unwrap();
-    let locked = home.run(&["lock-out", "Phone 1"]);
-    assert_eq!(locked.code, Some(0), "{}", locked.text);
-    assert!(locked.text.contains("pending"));
-    let mut next: serde_json::Value = serde_json::from_str(super::DEVICES).unwrap();
-    next["devices"][0]["id"] = ID.into();
-    std::fs::write(home.state("devices.json"), next.to_string()).unwrap();
-    assert_eq!(home.run(&["lock-out", "Phone 1"]).code, Some(1));
-    drop(db);
-    assert_eq!(
-        home.run(&["take", ID]).text.trim(),
-        "No new message with this id."
-    );
-    assert_eq!(
-        home.run(&["take", OTHER]).text,
-        "From the owner's phone:\nblue\n"
-    );
-    assert!(home.state("lock-out.json").exists());
-}
-
-fn waiting_message(home: &Home) -> Connection {
+fn upload_off_reports_taken_files_and_devices_cleans_expired_files() {
+    use std::os::unix::fs::DirBuilderExt;
+    let home = Home::new();
     assert_eq!(home.run(&["take", ID]).code, Some(1));
     let db = Connection::open(home.state("log.db")).unwrap();
-    let phones: serde_json::Value = serde_json::from_str(super::DEVICES).unwrap();
-    let device = phones["devices"][0]["id"].as_str().unwrap();
+    let uploads = home.state("uploads");
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&uploads)
+        .unwrap();
+    let path = uploads.canonicalize().unwrap().join("read.pdf");
+    std::fs::write(&path, b"x").unwrap();
     db.execute(
-        "INSERT INTO messages(id,device,role,text,state,wakes,made,changed)
-         VALUES(?1,?2,7,'green','waiting',0,unixepoch(),unixepoch())",
-        (ID, device),
+        "INSERT INTO uploads(device,draft,item,name,size,path,preview,ready,position,expires)
+        VALUES(?1,?1,?1,'read.pdf',1,?2,0,unixepoch(),0,unixepoch()+86400)",
+        [ID, path.to_str().unwrap()],
     )
     .unwrap();
-    db
+    let off = home.run(&["off"]);
+    assert!(off.text.contains("24 hours") && path.exists());
+    db.execute("UPDATE uploads SET expires=unixepoch()", [])
+        .unwrap();
+    assert_eq!(home.run(&["devices"]).code, Some(0));
+    assert!(!path.exists());
+    assert!(!home.run(&["off"]).text.contains("24 hours"));
 }

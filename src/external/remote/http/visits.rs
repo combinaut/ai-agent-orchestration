@@ -1,6 +1,8 @@
 pub(super) mod api;
 pub(super) mod chat;
 pub(super) mod message;
+pub(super) mod previews;
+pub(super) mod upload;
 
 use super::App;
 use crate::{

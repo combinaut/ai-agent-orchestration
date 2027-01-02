@@ -68,6 +68,7 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     let (webauthn, host) = webauthn(&site.origin)?;
     let devices = DeviceFile::new(folder.clone(), host);
     let log = Arc::new(Log::new(folder.clone(), MAX_PAGES));
+    log.start_uploads();
     let (auth, code) = auth::Auth::new(webauthn, devices, log.clone(), options.add, clock::now())?;
     let sessions = Store::open(folder, stay, &auth.paired().unwrap_or_default());
     let app = http::App::new(site, auth, sessions);
@@ -82,11 +83,12 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     let server = tokio::spawn(accept(listener, http::router(app.clone())));
     stop.recv().await;
     server.abort();
-    shutdown(&app, log);
+    shutdown(&app, log).await;
     Ok(())
 }
 
-pub(super) fn shutdown(app: &http::App, log: Arc<Log>) {
+pub(super) async fn shutdown(app: &http::App, log: Arc<Log>) {
+    log.stop_uploads().await;
     app.agents.stop();
     app.sessions.close();
     log.write_stopped();
@@ -108,7 +110,7 @@ pub(super) async fn accept(listener: TcpListener, app: Router) {
         }
         let router = app.clone();
         tokio::spawn(async move {
-            let _permit = permit;
+            let router = router.layer(Extension(Arc::new(permit)));
             serve_connection(stream, router).await;
         });
     }
@@ -122,7 +124,9 @@ async fn serve_connection(stream: TcpStream, router: Router) {
     if timeout(Duration::from_secs(10), &mut conn).await.is_ok() {
         return;
     }
-    if flag.is_marked() {
+    if flag.uploading() {
+        let _ = timeout(Duration::from_secs(1805), conn).await;
+    } else if flag.is_marked() {
         let _ = timeout(Duration::from_secs(55), conn).await;
     }
 }

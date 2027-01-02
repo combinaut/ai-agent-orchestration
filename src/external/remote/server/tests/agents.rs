@@ -59,7 +59,7 @@ fn build_own(
     (own, hub)
 }
 
-fn run_agents(
+pub(super) fn run_agents(
     source: Source,
     stream_max: Duration,
     test: impl FnOnce(SocketAddr, &Own) + Send + 'static,
@@ -82,6 +82,7 @@ fn run_multi(
     test: impl FnOnce(SocketAddr, &Own) + Send + 'static,
 ) {
     let runtime = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(4)
         .enable_all()
         .build()
         .unwrap();
@@ -92,9 +93,7 @@ fn run_multi(
         let (own, hub) = build_own(addr, &home, source, stream_max);
         let follow = tokio::spawn(own.app.clone().follow(|| None).unwrap());
         let server = tokio::spawn(accept(listener, http::router(own.app.clone())));
-        tokio::task::spawn_blocking(move || test(addr, &own))
-            .await
-            .unwrap();
+        browser::client(move || test(addr, &own)).await;
         server.abort();
         follow.abort();
         hub.stop();

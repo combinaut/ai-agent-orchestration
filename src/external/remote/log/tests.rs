@@ -81,7 +81,7 @@ fn written_events_cannot_be_changed() {
 
 #[test]
 fn full_log_refuses_events_and_stays_small() {
-    let home = home(8);
+    let home = home(11);
     let write = || home.log.write(Event::SignedIn(id())).is_ok();
     let written = (0..2000).take_while(|_| write()).count();
     assert!((100..1000).contains(&written), "{written}");
@@ -90,7 +90,7 @@ fn full_log_refuses_events_and_stays_small() {
     }
     assert_eq!(events(&home.path).len(), written);
     let size = home.path.join(FILE).metadata().unwrap().len();
-    assert!(size <= 8 * u64::from(PAGE_BYTES), "{size}");
+    assert!(size <= 11 * u64::from(PAGE_BYTES), "{size}");
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn second_writer_waits_for_a_moment_only() {
 
 #[test]
 fn a_look_shows_the_newest_events_and_the_fill_level() {
-    let home = home(8);
+    let home = home(11);
     home.log.write(Event::Started).unwrap();
     let first = home.log.read().unwrap();
     assert_eq!(first.entries.len(), 1);

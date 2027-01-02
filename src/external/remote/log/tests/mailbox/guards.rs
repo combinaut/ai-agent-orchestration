@@ -101,7 +101,7 @@ fn damaged_sign_out_cancels_waiting_messages_once() {
 
 #[test]
 fn full_log_keeps_status_and_wake_queries_available_after_sign_out() {
-    let h = home(8);
+    let h = home(11);
     h.log.send(id(), &body(1), 1, || Ok(7)).unwrap();
     while h.log.write(Event::SignedIn(id())).is_ok() {}
     h.log.sign_out(id()).unwrap();

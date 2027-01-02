@@ -1,4 +1,4 @@
-use super::{Error, Log, MessageEvent, OptionalExtension, Transaction, audit, finish, prune};
+use super::{Error, Log, MessageEvent, OptionalExtension, Transaction, audit, finish};
 use crate::domain::remote::message::Waiting;
 use rusqlite::params;
 
@@ -38,7 +38,8 @@ impl Log {
     }
 
     pub(in crate::external::remote) fn ended(&self, id: &str, now: i64) -> Result<(), Error> {
-        self.mailbox(|db| finish(db, id, "ended", now, true))
+        self.mailbox(|db| finish(db, id, "ended", now, true))?;
+        self.sweep(now, false)
     }
 
     pub(in crate::external::remote) fn claim(
@@ -76,12 +77,14 @@ impl Log {
     ) -> Result<Option<String>, Error> {
         self.mailbox(|db| {
             expire(db, now)?;
+            self.expired(db, now)?;
             let select = "SELECT text FROM messages WHERE id=?1 AND state='waiting'
                           AND (?2 IS NULL OR session IS NULL OR session=?2)";
-            let text = db
+            let mut text = db
                 .query_row(select, (id, caller), |r| r.get::<_, String>(0))
                 .optional()?;
-            if text.is_some() {
+            if let Some(words) = &mut text {
+                super::uploads::claim::append(db, id, words)?;
                 let update = "UPDATE messages SET state='read',text=NULL,changed=?2,
                               session=coalesce(?3,session) WHERE id=?1";
                 db.execute(update, (id, now, caller))?;
@@ -90,4 +93,11 @@ impl Log {
             Ok(text)
         })
     }
+}
+pub(super) fn prune(db: &Transaction<'_>, now: i64) -> rusqlite::Result<()> {
+    db.execute(
+        "DELETE FROM messages WHERE state!='waiting' AND changed<=?1-604800",
+        [now],
+    )?;
+    Ok(())
 }

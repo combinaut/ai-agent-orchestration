@@ -29,6 +29,18 @@ impl Jobs {
         start(permit, work).await
     }
 
+    pub(super) async fn run_soon<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, StatusCode> {
+        let place = self.0.clone().acquire_owned();
+        let permit = tokio::time::timeout(std::time::Duration::from_secs(1), place)
+            .await
+            .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        start(permit, work).await
+    }
+
     /// Waits for a place instead of refusing.
     pub(super) async fn run_later<T: Send + 'static>(
         &self,
@@ -97,6 +109,27 @@ mod tests {
             assert!(!later.is_finished());
             first.0.send(()).unwrap();
             assert_eq!(later.await.unwrap(), Ok(7));
+            second.0.send(()).unwrap();
+            assert_eq!(second.1.await.unwrap(), Ok(true));
+        });
+    }
+
+    #[test]
+    fn busy_admission_times_out_without_starting_work() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let jobs = Jobs::default();
+            let (first, second) = (hold(&jobs), hold(&jobs));
+            free_places(&jobs, 0).await;
+            assert_eq!(
+                jobs.run_soon(|| 7).await,
+                Err(StatusCode::TOO_MANY_REQUESTS)
+            );
+            first.0.send(()).unwrap();
+            assert_eq!(jobs.run_soon(|| 7).await, Ok(7));
             second.0.send(()).unwrap();
             assert_eq!(second.1.await.unwrap(), Ok(true));
         });

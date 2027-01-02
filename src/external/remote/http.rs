@@ -9,7 +9,7 @@ use super::{
 };
 pub(super) use app::App;
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{DefaultBodyLimit, Request as HttpRequest, State},
     http::{HeaderMap, Method, StatusCode},
     middleware::{Next, from_fn_with_state},
@@ -17,6 +17,8 @@ use axum::{
     routing::{get, post},
 };
 pub(super) use progress::Progress;
+use std::sync::Arc;
+use tokio::sync::OwnedSemaphorePermit;
 use tower_sessions::{Expiry, Session, SessionManagerLayer, cookie::SameSite};
 
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; manifest-src 'self'; img-src 'self'";
@@ -48,6 +50,9 @@ pub(super) fn router(app: App) -> Router {
         .route("/api/activity", post(visits::api::activity))
         .route("/api/safety", get(visits::api::safety))
         .route("/api/chat", post(visits::chat::select))
+        .route("/api/chat/upload", post(visits::upload::handle))
+        .route("/api/chat/files", post(visits::previews::files))
+        .route("/api/chat/preview", post(visits::previews::image))
         .route("/api/chat/send", post(visits::message::send))
         .route("/api/chat/sent", post(visits::message::sent))
         .route("/api/chat/earlier", post(visits::chat::earlier))
@@ -149,6 +154,7 @@ async fn authenticate(
 /// Succeeds for a browser that is not signed in.
 async fn sign_out(
     State(app): State<App>,
+    Extension(permit): Extension<Arc<OwnedSemaphorePermit>>,
     session: Session,
     headers: HeaderMap,
 ) -> Result<Json<()>, StatusCode> {
@@ -167,6 +173,12 @@ async fn sign_out(
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
         kept.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
     };
-    jobs.run_later(end).await??;
+    let cleanup = tokio::spawn(async move {
+        let _permit = permit;
+        jobs.run_later(end).await?
+    });
+    cleanup
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)??;
     Ok(Json(()))
 }

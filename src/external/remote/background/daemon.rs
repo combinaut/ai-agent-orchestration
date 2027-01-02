@@ -49,7 +49,7 @@ fn start(folder: &Folder, bytes: &[u8]) -> io::Result<()> {
     control.abort();
     server.abort();
     follow.abort();
-    server::shutdown(&app, log);
+    runtime.block_on(server::shutdown(&app, log));
     drop(entered);
     runtime.shutdown_background();
     result

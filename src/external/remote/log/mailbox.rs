@@ -1,5 +1,8 @@
 mod delivery;
 mod query;
+#[cfg(test)]
+mod testing;
+use super::uploads;
 use super::{DeviceId, Error, Log, Transaction, clock};
 use crate::domain::remote::MessageEvent;
 use crate::domain::remote::message::{ChatSend, ChatSent};
@@ -42,12 +45,12 @@ fn finish(db: &Transaction<'_>, id: &str, why: &str, now: i64, record: bool) -> 
 }
 
 pub(super) fn cancel(db: &Transaction<'_>, device: Option<DeviceId>, record: bool) -> Result<()> {
+    let device = device.map(|d| d.uuid().to_string());
+    uploads::discard_drafts(db, device.as_deref())?;
     let mut query =
         db.prepare("SELECT id FROM messages WHERE state='waiting' AND (?1 IS NULL OR device=?1)")?;
     let ids = query
-        .query_map([device.map(|d| d.uuid().to_string())], |r| {
-            r.get::<_, String>(0)
-        })?
+        .query_map([device], |r| r.get::<_, String>(0))?
         .collect::<Result<Vec<_>>>()?;
     for id in ids {
         finish(db, &id, "signed_out", clock::seconds(), record)?;
@@ -55,6 +58,11 @@ pub(super) fn cancel(db: &Transaction<'_>, device: Option<DeviceId>, record: boo
     Ok(())
 }
 
+#[derive(Debug)]
+pub(in crate::external::remote) enum Refusal {
+    Status(Code),
+    Missing(crate::domain::remote::message::ChatMissing),
+}
 impl Log {
     pub(super) fn mailbox<T>(
         &self,
@@ -88,19 +96,15 @@ impl Log {
         })?
     }
 
-    pub(in crate::external::remote) fn cancel_all(&self) -> std::result::Result<(), Error> {
-        self.mailbox(|db| cancel(db, None, true))
-    }
-
-    pub(in crate::external::remote) fn send(
+    pub(in crate::external::remote) fn submit(
         &self,
         device: DeviceId,
         body: &ChatSend,
         now: i64,
         target: impl FnOnce() -> std::result::Result<u64, Code>,
-    ) -> std::result::Result<ChatSent, Code> {
+    ) -> std::result::Result<ChatSent, Refusal> {
         self.mailbox(|db| accept(db, device, body, now, target))
-            .map_err(|_| Code::SERVICE_UNAVAILABLE)?
+            .map_err(|_| Refusal::Status(Code::SERVICE_UNAVAILABLE))?
     }
 }
 
@@ -110,27 +114,29 @@ fn accept(
     body: &ChatSend,
     now: i64,
     target: impl FnOnce() -> std::result::Result<u64, Code>,
-) -> Result<std::result::Result<ChatSent, Code>> {
+) -> Result<std::result::Result<ChatSent, Refusal>> {
     delivery::expire(db, now)?;
-    prune(db, now)?;
+    delivery::prune(db, now)?;
     let device = device.uuid().to_string();
-    let digest = Sha256::digest(body.text.trim().as_bytes());
+    let digest = digest(body);
     let sql = "SELECT device=?2 AND digest=?3 FROM messages WHERE id=?1";
-    let args = (&body.id, &device, digest.as_slice());
     let known = db
-        .query_row(sql, args, |r| r.get::<_, bool>(0))
+        .query_row(sql, (&body.id, &device, digest.as_slice()), |r| {
+            r.get::<_, bool>(0)
+        })
         .optional()?;
     if known == Some(false) {
-        return Ok(Err(Code::UNPROCESSABLE_ENTITY));
+        return Ok(Err(Refusal::Status(Code::UNPROCESSABLE_ENTITY)));
     }
     if known.is_none() {
         let role = match target() {
             Ok(role) => role.cast_signed(),
-            Err(code) => return Ok(Err(code)),
+            Err(code) => return Ok(Err(Refusal::Status(code))),
         };
-        if !room(db, role)? {
-            return Ok(Err(Code::TOO_MANY_REQUESTS));
+        if let Some(err) = validate(db, &device, body, role, now)? {
+            return Ok(Err(err));
         }
+        uploads::claim::claim(db, &device, body)?;
         insert(db, &device, role, body, digest.as_slice(), now)?;
     } else if body.again {
         db.execute(
@@ -140,6 +146,32 @@ fn accept(
         )?;
     }
     query::one(db, &device, &body.id, now).map(Ok)
+}
+
+fn digest(body: &ChatSend) -> [u8; 32] {
+    let mut hash = Sha256::new();
+    hash.update(body.text.trim().as_bytes());
+    for id in &body.files {
+        hash.update([0]);
+        hash.update(id);
+    }
+    hash.finalize().into()
+}
+
+fn validate(
+    db: &Transaction<'_>,
+    device: &str,
+    body: &ChatSend,
+    role: i64,
+    now: i64,
+) -> Result<Option<Refusal>> {
+    let missing = uploads::claim::missing(db, device, body, now)?;
+    if !missing.is_empty() {
+        return Ok(Some(Refusal::Missing(
+            crate::domain::remote::message::ChatMissing { missing },
+        )));
+    }
+    Ok((!query::room(db, role)?).then_some(Refusal::Status(Code::TOO_MANY_REQUESTS)))
 }
 
 fn insert(
@@ -156,26 +188,4 @@ fn insert(
         params![body.id, device, role, body.text.trim(), digest, now],
     )?;
     audit(db, &body.id, MessageEvent::Sent, now)
-}
-
-fn room(db: &Transaction<'_>, role: i64) -> Result<bool> {
-    let sql = "SELECT count(*)<16 AND count(*) FILTER(WHERE role=?1)<4
-             FROM messages WHERE state='waiting'";
-    let allowed = db.query_row(sql, [role], |r| r.get(0))?;
-    if allowed {
-        db.execute(
-            "DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE state!='waiting'
-             ORDER BY changed,rowid LIMIT max(0,(SELECT count(*) FROM messages)-999))",
-            [],
-        )?;
-    }
-    Ok(allowed)
-}
-
-fn prune(db: &Transaction<'_>, now: i64) -> Result<()> {
-    db.execute(
-        "DELETE FROM messages WHERE state!='waiting' AND changed<=?1-604800",
-        [now],
-    )?;
-    Ok(())
 }
