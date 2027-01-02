@@ -1,9 +1,10 @@
+use crate::external::inbox::db::{private, refuse};
 use rustix::fs::{Mode, OFlags};
 use std::{
     fs::{self, DirBuilder, File, Metadata, OpenOptions},
     io::{self, Read, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 const PRIVATE_FILE: u32 = 0o600;
@@ -31,20 +32,6 @@ impl Identity {
 /// A folder that only its owner can open, holding files that only their owner can open.
 #[derive(Clone)]
 pub(super) struct Folder(PathBuf);
-
-fn refuse(path: &Path, reason: &str) -> io::Error {
-    io::Error::other(format!("{}: {reason}", path.display()))
-}
-
-fn private(path: &Path, meta: &Metadata) -> io::Result<()> {
-    if meta.uid() != rustix::process::geteuid().as_raw() {
-        return Err(refuse(path, "belongs to another user"));
-    }
-    if meta.mode() & 0o077 != 0 {
-        return Err(refuse(path, "other users have access"));
-    }
-    Ok(())
-}
 
 impl Folder {
     pub(super) fn open(path: PathBuf) -> io::Result<Self> {
@@ -126,6 +113,7 @@ impl Folder {
 mod tests {
     use super::*;
     use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::Path;
 
     fn mode(path: &Path) -> u32 {
         path.metadata().unwrap().mode() & 0o777

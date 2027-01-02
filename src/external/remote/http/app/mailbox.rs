@@ -81,10 +81,16 @@ fn wake(app: &App, paths: &Paths, row: &Waiting, now: i64, agent: &Binding) -> b
     let Ok(Some(peer)) = app.chat.routes.route(paths, agent) else {
         return false;
     };
-    if !log.claim(row, &agent.session, now).unwrap_or(false) {
+    let Some(text) = crate::external::remote::peers::notice(&row.id, row.wakes + 1) else {
+        return false;
+    };
+    if !log
+        .claim_wake(row, &agent.session, now, &text)
+        .unwrap_or(false)
+    {
         return false;
     }
-    if peer.send(paths, &row.id, row.wakes + 1) {
+    if peer.deliver(paths, &text) {
         let _ = log.woken(row, clock::seconds());
     }
     true

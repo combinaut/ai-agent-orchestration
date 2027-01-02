@@ -1,18 +1,9 @@
-use super::{Error, Log, MessageEvent, OptionalExtension, Transaction, audit, finish, prune};
+use super::{Error, Log, MessageEvent, audit, finish, prune};
 use crate::domain::remote::message::Waiting;
+pub(super) use crate::external::inbox::db::expire;
+use crate::external::{inbox::db, native_message};
 use rusqlite::params;
-
-pub(super) fn expire(db: &Transaction<'_>, now: i64) -> rusqlite::Result<()> {
-    let mut query =
-        db.prepare("SELECT id FROM messages WHERE state='waiting' AND made<=?1-86400")?;
-    let ids = query
-        .query_map([now], |r| r.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    for id in ids {
-        finish(db, &id, "expired", now, true)?;
-    }
-    Ok(())
-}
+use sha2::{Digest, Sha256};
 
 impl Log {
     pub(in crate::external::remote) fn waiting(&self, now: i64) -> Result<Vec<Waiting>, Error> {
@@ -41,11 +32,27 @@ impl Log {
         self.mailbox(|db| finish(db, id, "ended", now, true))
     }
 
+    #[cfg(test)]
     pub(in crate::external::remote) fn claim(
         &self,
         row: &Waiting,
         session: &str,
         now: i64,
+    ) -> Result<bool, Error> {
+        self.claim_wake(
+            row,
+            session,
+            now,
+            &crate::external::remote::peers::notice(&row.id, row.wakes + 1).unwrap(),
+        )
+    }
+
+    pub(in crate::external::remote) fn claim_wake(
+        &self,
+        row: &Waiting,
+        session: &str,
+        now: i64,
+        wake: &str,
     ) -> Result<bool, Error> {
         self.mailbox(|db| {
             let won = db.execute(
@@ -54,6 +61,9 @@ impl Log {
                 params![row.id, session, now, row.wakes, row.round],
             )? == 1;
 
+            if won {
+                remember(db, row, wake)?;
+            }
             Ok(won)
         })
     }
@@ -74,20 +84,23 @@ impl Log {
         caller: Option<&str>,
         now: i64,
     ) -> Result<Option<String>, Error> {
-        self.mailbox(|db| {
-            expire(db, now)?;
-            let select = "SELECT text FROM messages WHERE id=?1 AND state='waiting'
-                          AND (?2 IS NULL OR session IS NULL OR session=?2)";
-            let text = db
-                .query_row(select, (id, caller), |r| r.get::<_, String>(0))
-                .optional()?;
-            if text.is_some() {
-                let update = "UPDATE messages SET state='read',text=NULL,changed=?2,
-                              session=coalesce(?3,session) WHERE id=?1";
-                db.execute(update, (id, now, caller))?;
-                audit(db, id, MessageEvent::Read, now)?;
-            }
-            Ok(text)
-        })
+        self.mailbox(|db| db::take(db, id, caller, now))
     }
+}
+
+fn remember(db: &rusqlite::Transaction<'_>, row: &Waiting, wake: &str) -> rusqlite::Result<()> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS wakes(
+        digest BLOB PRIMARY KEY,id TEXT NOT NULL,attempt INTEGER NOT NULL, UNIQUE(id,attempt)
+    ) STRICT;
+    CREATE TRIGGER IF NOT EXISTS forget_wakes AFTER UPDATE OF state,round,session ON messages
+    WHEN NEW.state!='waiting' OR NEW.round!=OLD.round OR NEW.session IS NOT OLD.session
+    BEGIN DELETE FROM wakes WHERE id=OLD.id; END;",
+    )?;
+    let digest = Sha256::digest(native_message::watcher_message(wake).as_bytes());
+    db.execute(
+        "INSERT OR REPLACE INTO wakes(digest,id,attempt) VALUES(?1,?2,?3)",
+        (digest.as_slice(), &row.id, row.wakes + 1),
+    )?;
+    Ok(())
 }

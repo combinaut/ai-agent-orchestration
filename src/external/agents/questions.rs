@@ -59,9 +59,6 @@ fn questions(input: &Value) -> Vec<String> {
 }
 
 pub(crate) fn hook() -> Result<()> {
-    let Some(pane) = env::var("HERDR_PANE_ID").ok().filter(|p| valid_pane(p)) else {
-        return Ok(());
-    };
     let mut data = Vec::new();
     io::stdin().take(256 * 1024).read_to_end(&mut data)?;
     let input: Value = serde_json::from_slice(&data)?;
@@ -70,8 +67,14 @@ pub(crate) fn hook() -> Result<()> {
         return Ok(());
     }
     let paths = Paths::from_env().map_err(|e| io::Error::other(e.to_string()))?;
-    let path = state(&paths, &pane);
     let event = text(&input, "hook_event_name");
+    if event == "UserPromptSubmit" {
+        crate::external::inbox::submit(&paths, id, text(&input, "prompt"));
+    }
+    let Some(pane) = env::var("HERDR_PANE_ID").ok().filter(|p| valid_pane(p)) else {
+        return Ok(());
+    };
+    let path = state(&paths, &pane);
     if event == "SessionStart" {
         match input["source"].as_str() {
             Some("clear") => {

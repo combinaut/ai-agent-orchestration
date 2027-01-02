@@ -4,7 +4,7 @@ use serde_json::json;
 use std::io::{self, Write};
 use std::sync::LazyLock;
 
-fn watcher_message(text: &str) -> String {
+pub(super) fn watcher_message(text: &str) -> String {
     static TAG: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r"(?i)<(/?cross-session-message)").ok());
     let Some(tag) = TAG.as_ref() else {
