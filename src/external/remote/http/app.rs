@@ -182,10 +182,8 @@ impl App {
 
 fn mailbox_started<T>(worker: io::Result<T>, mut faults: impl io::Write) -> Option<T> {
     if let Err(error) = &worker {
-        let _ = writeln!(
-            faults,
-            "orch: cannot start mailbox ({error}), restart to deliver queued messages"
-        );
+        let hint = "restart to deliver queued messages";
+        let _ = writeln!(faults, "orch: cannot start mailbox ({error}), {hint}");
     }
     worker.ok()
 }
