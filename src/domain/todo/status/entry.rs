@@ -2,6 +2,7 @@ use super::space;
 
 pub(super) struct Entry {
     text: String,
+    heading: usize,
     informal: bool,
     indent: usize,
 }
@@ -9,11 +10,10 @@ pub(super) struct Entry {
 impl Entry {
     fn continue_with(&mut self, text: &str, indent: usize, bullet: bool) {
         if bullet && text.contains('?') && self.text.ends_with(':') && !self.text.contains('?') {
-            self.text.clear();
+            self.heading = self.text.len();
             self.indent = indent;
-        } else {
-            self.text.push(' ');
         }
+        self.text.push(' ');
         self.text.push_str(text);
         self.informal = true;
     }
@@ -56,6 +56,7 @@ pub(super) fn append(entries: &mut Vec<Entry>, line: &str) {
         entry.continue_with(&text, indent, body.is_some());
         return;
     }
+    let (heading, text) = with_heading(entries.last(), indent, text);
     let informal = indented
         || body.is_none()
         || trimmed.starts_with("+ ")
@@ -64,9 +65,20 @@ pub(super) fn append(entries: &mut Vec<Entry>, line: &str) {
             .is_some_and(|(n, _)| n.parse::<u16>().is_ok());
     entries.push(Entry {
         text,
+        heading,
         informal,
         indent,
     });
+}
+
+fn with_heading(previous: Option<&Entry>, indent: usize, text: String) -> (usize, String) {
+    let Some(entry) = previous.filter(|entry| entry.heading > 0 && entry.indent == indent) else {
+        return (0, text);
+    };
+    (
+        entry.heading,
+        format!("{} {text}", &entry.text[..entry.heading]),
+    )
 }
 
 fn bullet(line: &str) -> Option<&str> {
