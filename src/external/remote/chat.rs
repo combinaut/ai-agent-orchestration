@@ -46,7 +46,7 @@ struct State {
     phones: HashMap<DeviceId, Phone>,
     sources: HashMap<String, Source>,
     refreshed: Option<Instant>,
-    cache: HashMap<u64, page::Capture>,
+    cache: HashMap<u64, capture::Cached>,
     ends: Vec<Event>,
     earlier: watch::HistoryRate,
     fetching: HashSet<(u64, String)>,

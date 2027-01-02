@@ -28,6 +28,7 @@ pub(crate) struct ChatEvent {
     pub epoch: u32,
     pub agent: String,
     pub row: Option<String>,
+    pub can_send: bool,
     pub page: ChatPage,
 }
 

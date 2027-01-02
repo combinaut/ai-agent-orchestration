@@ -5,7 +5,16 @@ use super::{
     Arc, Auth, ChatEvent, ChatPage, DeviceId, Duration, Event, HashSet, Hub, Result, STALE, Source,
     State, Target, chat, page,
 };
-use crate::external::remote::store::Store;
+use crate::{
+    external::remote::{peers, store::Store},
+    paths::Paths,
+};
+
+pub(super) struct Cached {
+    pub stamp: Option<page::Stamp>,
+    page: ChatPage,
+    can_send: bool,
+}
 
 impl Hub {
     pub(in crate::external::remote) async fn follow(&self, auth: Arc<Auth>, store: Store) {
@@ -60,7 +69,7 @@ impl Hub {
         Ok(work)
     }
 
-    fn store(&self, source: &Source, capture: Option<page::Capture>) -> Result<()> {
+    fn store(&self, source: &Source, capture: Option<page::Capture>, can_send: bool) -> Result<()> {
         let mut state = self.lock()?;
         let b = &source.binding;
         if state.source(&b.agent)? != source || !state.active().contains(&b.generation) {
@@ -80,7 +89,15 @@ impl Hub {
             next.page = old.page.clone();
             next.page.status = b.status().into();
         }
-        state.cache.insert(b.generation, next);
+        let page::Capture { stamp, page } = next;
+        state.cache.insert(
+            b.generation,
+            Cached {
+                stamp,
+                page,
+                can_send,
+            },
+        );
         Ok(())
     }
 
@@ -93,6 +110,7 @@ impl Hub {
             lease: phone.lease.clone(),
             epoch: phone.epoch,
             agent: t.selected.clone(),
+            can_send: state.can_send(t),
             row,
             page,
         })
@@ -100,6 +118,14 @@ impl Hub {
 }
 
 impl State {
+    pub(super) fn can_send(&self, t: &Target) -> bool {
+        !self.ambiguous.contains(&t.role)
+            && self
+                .destination(t)
+                .is_ok_and(|s| s.binding.generation == t.generation)
+            && self.cache.get(&t.generation).is_some_and(|c| c.can_send)
+    }
+
     fn conversation(&self, t: &Target) -> (Option<String>, ChatPage) {
         let destination = self.destination(t);
         if let Ok(source) = destination
@@ -154,9 +180,17 @@ impl Hub {
         } else {
             work.logs
         };
+        let paths = Paths::from_env().ok();
         for (source, stamp) in logs {
-            let capture = source.read(None, stamp);
-            let _ = self.store(&source, capture);
+            self.refresh(paths.as_ref(), &source, stamp);
         }
+    }
+
+    fn refresh(&self, paths: Option<&Paths>, source: &Source, stamp: Option<page::Stamp>) {
+        let capture = source.read(None, stamp);
+        let can_send = paths
+            .and_then(|p| peers::route(p, &source.binding))
+            .is_some();
+        let _ = self.store(source, capture, can_send);
     }
 }
