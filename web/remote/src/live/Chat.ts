@@ -57,6 +57,8 @@ export class Chat {
   readonly status = ref("");
   /** The row of the agent that is shown now. Null when the agent is gone. */
   readonly row = ref<string | null>();
+  /** Whether the Mac can bring messages to the agent. An older Mac does not say it. */
+  readonly canSend = ref<boolean>();
   /** The newest page belongs to the open stream and to this agent. */
   readonly isLive = ref(false);
   readonly trouble = ref<Trouble>();
@@ -237,6 +239,7 @@ export class Chat {
     this.isAsking = false;
     this.retries = 0;
     this.trouble.value = undefined;
+    this.noteReach(event.can_send);
     this.newest = event.page.items.length === 0 ? this.newest : event.page;
     this.row.value = event.row;
     this.agent = event.row ?? this.agent;
@@ -245,6 +248,14 @@ export class Chat {
     this.isLive.value = true;
     this.wasLive.value = true;
     this.proveWords(event.page);
+  }
+
+  private noteReach(canSend?: boolean) {
+    if (canSend && !this.canSend.value && this.seat) {
+      this.outbox.reach(this.seat);
+    }
+
+    this.canSend.value = canSend;
   }
 
   private put(page: Window) {
@@ -488,6 +499,7 @@ export class Chat {
     this.talk.value = undefined;
     this.status.value = "";
     this.row.value = undefined;
+    this.canSend.value = undefined;
     this.trouble.value = undefined;
     this.place = { isFollowing: true };
   }

@@ -286,6 +286,20 @@
     background: var(--kit-card);
   }
 
+  .chat-say-notice.chat-say-calm {
+    @apply text-(--kit-soft);
+  }
+
+  /* The line is as high as the empty box. */
+  .chat-say-off .chat-say-notice {
+    @apply mb-0 flex w-auto items-center justify-center bg-transparent px-0 text-center text-balance;
+    min-height: calc(max(2.75rem, 44px) + 0.75rem);
+  }
+
+  .chat-foot:has(.chat-say-off)::before {
+    background: linear-gradient(transparent, var(--kit-ground) var(--gap));
+  }
+
   /* One row with room for a button before the field and one before Send. */
   .chat-say-box {
     @apply flex items-end gap-1.5 rounded-[1.75rem] p-1.5;

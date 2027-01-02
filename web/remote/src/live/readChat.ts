@@ -35,6 +35,7 @@ export function readChat(text: string): ChatEvent | undefined {
       Number.isInteger(event.epoch) &&
       isTextOrNull(event.row) &&
       isTextOrNull(before) &&
+      ["undefined", "boolean"].includes(typeof event.can_send) &&
       items.every(isItem);
 
     return isWhole ? event : undefined;

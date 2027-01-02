@@ -241,6 +241,23 @@ test("a message stands below the last words until it is read", async () => {
   assert.doesNotMatch(app.find(".kit-push").text(), /stop|interrupt/i);
 });
 
+test("one line stands for the box while the agent gets no messages", async () => {
+  const { app, tell } = await openChat();
+  const line = () => app.find(".chat-say [role=status]");
+  await tell({});
+  await app.find(".chat-say textarea").setValue("Half a tho");
+  const { element } = line();
+  await tell({ can_send: false });
+  assert.equal(app.find(".chat-say textarea").exists(), false);
+  assert.equal(app.find(".chat-say button").exists(), false);
+  assert.equal(line().text(), "This agent can't get messages from this app yet.");
+  assert.equal(line().element, element);
+  await tell({ can_send: true });
+  assert.equal(line().text(), "");
+  const field = app.find<HTMLTextAreaElement>(".chat-say textarea");
+  assert.equal(field.element.value, "Half a tho");
+});
+
 test.for([false, true])("the menu opens the facts of the agent, wide: %s", async (wide) => {
   const { app } = await openChat(wide);
   await app.find(".chat-more").trigger("click");

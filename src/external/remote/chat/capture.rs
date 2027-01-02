@@ -94,6 +94,7 @@ impl Hub {
             epoch: phone.epoch,
             agent: t.selected.clone(),
             row,
+            can_send: None,
             page,
         })
     }
