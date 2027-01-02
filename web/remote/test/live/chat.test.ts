@@ -549,8 +549,6 @@ test("an earlier page for words that went on is dropped without a word", async (
   assert.equal(chat.earlier.value, "idle");
 });
 
-const far = (before: string, ...names: string[]) => eventOf({ ...page(...names), before });
-
 test.for([true, false])("a busy agent loses no words, follows the end: %s", async (isFollowing) => {
   const { chat, sent, send } = watching([
     204,
@@ -559,8 +557,8 @@ test.for([true, false])("a busy agent loses no words, follows the end: %s", asyn
   ]);
   send(eventOf(page("x", "a")));
   chat.place = { isFollowing };
-  send(far("p7", "y"));
-  send(far("p7", "y", "z"));
+  send(olderPage("p7", "y"));
+  send(olderPage("p7", "y", "z"));
   assert.equal(ids(chat), "x a");
   await wait(0);
   assert.equal(ids(chat), "x a b c d y z");
@@ -573,7 +571,7 @@ test("a gap of more than three pages starts anew with what was read", async () =
   const pages = ["r", "q", "p", "o"].map((name, at) => olderPage(`p${9 - at}`, name));
   const { chat, sent, send } = watching([204, ...pages]);
   send(eventOf(page("a")));
-  send(far("p20", "z"));
+  send(olderPage("p20", "z"));
   await wait(0);
   assert.equal(ids(chat), "p q r z");
   assert.equal(chat.talk.value?.before, "p7");
@@ -623,4 +621,36 @@ test("only a page that has stopped trying recovers", async () => {
     agent: "work-1",
     seat: "seat-1",
   });
+});
+
+const quiet = (before: string | null) => eventOf(pageOf([], { before }));
+
+test("an empty page after the unread one brings the cursor to the words", async () => {
+  const { chat, send } = watching([204, olderPage(null, "a")]);
+  send(eventOf(unread));
+  send(quiet("p1"));
+  await chat.loadEarlier(reader);
+  assert.equal(ids(chat), "a");
+});
+
+test("a conversation without words says so after eight seconds, until they come", async () => {
+  const { chat, sent, send } = watching();
+  send(eventOf(unread));
+  await wait(7_900);
+  assert.equal(chat.isQuiet.value, false);
+  await wait(100);
+  assert.equal(chat.isQuiet.value, true);
+  send(quiet(null));
+  chat.unlease();
+  chat.lease("lease-2");
+  assert.equal(chat.isQuiet.value, true);
+
+  chat.tryAgain();
+  assert.equal(chat.isQuiet.value, false);
+  assert.equal(chat.isLoading.value, true);
+  await wait(8_000);
+  assert.equal(chat.isQuiet.value, true);
+  assert.equal(sent.length, 3);
+  send(eventOf(page("a"), { lease: "lease-2", epoch: 2 }));
+  assert.equal(chat.isQuiet.value, false);
 });

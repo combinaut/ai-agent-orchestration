@@ -53,11 +53,12 @@
       @apply font-semibold;
     }
 
-    /* Words decide the least width of a column, and only a word wider than this breaks. */
+    /* The most width that the words of a cell take. */
     & :is(th, td) > div {
       @apply max-w-[min(18rem,75cqw)] wrap-break-word;
     }
 
+    /* The least width of a cell with a long text. */
     & .chat-long > div {
       @apply min-w-[min(9rem,60cqw)];
     }
@@ -185,6 +186,23 @@
 
   .chat-now {
     @apply flex flex-wrap items-center gap-x-3;
+  }
+
+  /* The first spinner stands in the middle of the free page. */
+  .k-page:has(.chat-now-first) {
+    @apply flex flex-col;
+
+    & > .kit-detail-head {
+      @apply flow-root;
+    }
+  }
+
+  .chat:has(> .chat-now-first) {
+    @apply flex flex-auto flex-col;
+  }
+
+  .chat-now-first {
+    @apply m-auto;
   }
 
   .chat-now-line {
