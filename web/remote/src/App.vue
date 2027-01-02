@@ -18,6 +18,7 @@ const live: Live = new Live({
   check: () => session.check(),
   lock: () => session.lock(),
   post: (path, body) => session.post(path, body),
+  isConfirmed: () => session.isConfirmed.value,
 });
 const session: Session = new Session({
   clear: () => live.clear(),

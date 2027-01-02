@@ -213,6 +213,81 @@ async function hidesWordsUntilTheUnlock(page: Page, mac: Mac) {
   assertSame(await lookAfter(page, ROW), old);
 }
 
+const words = (page: Page) => page.locator("[data-item^=a]").count();
+
+async function waitsForTheMac(page: Page, mac: Mac) {
+  await openFirst(page, mac);
+  await read(page);
+  const old = await lookAfter(page);
+  await goBack(page);
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/api/session", async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
+  mac.chat.isSlow = true;
+  await leaveAndReturn(page, 60_000);
+  assert.deepEqual((await lookAfter(page, ROW)).ids, []);
+  await settled(page);
+  answer.resolve();
+  await item(page, "a299").waitFor({ state: "attached" });
+  assertSame(await lookAfter(page), old);
+}
+
+async function staysHiddenOffline(page: Page, mac: Mac) {
+  await openFirst(page, mac);
+  await goBack(page);
+  await page.route(/api\/(session|stream)/, (route) => route.abort());
+  await leaveAndReturn(page, 60_000);
+  await lookAfter(page, ROW);
+  await page.waitForTimeout(1_000);
+  assert.equal(await words(page), 0);
+}
+
+async function keepsNeighboursApart(page: Page, mac: Mac) {
+  const { coordinator } = full;
+  assert.ok(coordinator);
+  const neighbours = ["Ann", "Bob"].map((name) =>
+    Object.assign(structuredClone(coordinator), { id: name, seat: "same", name }),
+  );
+  const tell = (rev: number, others: typeof neighbours) =>
+    mac.chat.tell(
+      "agents",
+      JSON.stringify({ ...full, rev, coordinator: null, groups: [], others }),
+    );
+  await tab(page, "Agents").tap();
+  await page.locator(ROW).first().waitFor();
+  tell(98, neighbours);
+  await page.locator(ROW).nth(1).getByText("Bob").waitFor();
+  await openFirst(page, mac);
+  await goBack(page);
+  tell(99, neighbours.slice(1));
+  await page.locator(ROW).first().getByText("Bob").waitFor();
+  mac.chat.isSlow = true;
+  assert.deepEqual((await lookAfter(page, ROW)).ids, []);
+}
+
+async function dropsTheGapOfAClearedOne(page: Page, mac: Mac) {
+  await openFirst(page, mac);
+  await goBack(page);
+  const [asked, answer] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  await page.route("**/api/chat/earlier", async (route) => {
+    asked.resolve();
+    await answer.promise;
+    await route.fulfill({ status: 409 });
+  });
+  mac.chat.startLog(logOf("a", 500), 50);
+  await page.locator(ROW).first().tap();
+  await asked.promise;
+  mac.chat.send({ generation: "cleared", items: [], before: null });
+  await page.locator(".chat-now-first").waitFor();
+  const answered = page.waitForResponse("**/api/chat/earlier");
+  answer.resolve();
+  await answered;
+  await page.waitForTimeout(300);
+  assert.equal(await words(page), 0);
+}
+
 /** Eight chats are kept, and none of them asks for anything while the list is open. */
 async function costsNothingWhileClosed(page: Page, mac: Mac) {
   await openFirst(page, mac);
@@ -250,9 +325,16 @@ const CHECKS: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
   ),
   "another conversation replaces the kept words": replacesAnotherConversation,
   "a successor shows the kept words": goesOnWithASuccessor,
+  "kept words wait for the word of the Mac": waitsForTheMac,
+  "kept words stay hidden without a network": staysHiddenOffline,
+  "a neighbour in the seat gets no kept words": keepsNeighboursApart,
+  "a cleared agent takes the gap with it": dropsTheGapOfAClearedOne,
   "a lock hides the words until the unlock": hidesWordsUntilTheUnlock,
   "a kept chat costs nothing while it is closed": costsNothingWhileClosed,
 };
+
+/** The busy answer of the fake Mac, and the requests that a test stops. */
+const EXPECTED = /status of (429|409)|api\/(session|stream)|ERR_FAILED|Failed to load resource/;
 
 for (const look of ["ios", "android"] as const) {
   describe(look, { concurrency: 3 }, () => {
@@ -268,7 +350,7 @@ for (const look of ["ios", "android"] as const) {
       test(name, async () => {
         const faults = await onPhone(browser, setting, visit);
         assert.deepEqual(
-          faults.filter((fault) => !fault.includes("status of 429")),
+          faults.filter((fault) => !EXPECTED.test(fault)),
           [],
         );
       });

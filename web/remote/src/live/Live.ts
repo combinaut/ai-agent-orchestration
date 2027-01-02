@@ -21,6 +21,7 @@ interface Hooks {
   check: () => Promise<unknown>;
   lock: () => void;
   post: (path: string, body: unknown) => Promise<Response>;
+  isConfirmed: () => boolean;
 }
 
 /** Holds the newest snapshot of each live screen and the one stream that brings them. */

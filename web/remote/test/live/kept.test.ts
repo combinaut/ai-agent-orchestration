@@ -110,6 +110,7 @@ afterEach(() => void vi.useRealTimers());
 function comeBack() {
   const asked: ChatSelection[] = [];
   const chat = new Chat({
+    isConfirmed: () => true,
     lock() {},
     post(_, body) {
       asked.push(body as ChatSelection);
@@ -228,7 +229,7 @@ test.each([
     path === "/api/chat/earlier"
       ? answer.promise
       : Promise.resolve(new Response(null, { status: 204 }));
-  const chat = new Chat({ lock() {}, post });
+  const chat = new Chat({ lock() {}, post, isConfirmed: () => true });
   chat.watch("work-1");
   chat.lease("lease-1");
   chat.receive(JSON.stringify(eventOf(pageOf([item("a")], { before: "p0" }))));
@@ -245,4 +246,27 @@ test.each([
   await vi.advanceTimersByTimeAsync(0);
   assert.equal(vi.getTimerCount(), 0);
   await loading;
+});
+
+const post = () => Promise.resolve(new Response(null, { status: 204 }));
+
+test("kept words wait for a confirmed session", () => {
+  let isConfirmed = true;
+  const chat = new Chat({ lock() {}, post, isConfirmed: () => isConfirmed });
+  chat.watch("work-1", "s1");
+  chat.lease("lease-1");
+  chat.receive(JSON.stringify(eventOf(pageOf([item("a")]))));
+  const place = { isFollowing: false };
+  chat.place = place;
+  chat.close();
+  chat.leave();
+  isConfirmed = false;
+  chat.watch("work-1", "s1");
+  assert.equal(chat.talk.value, undefined);
+  chat.lease("lease-2");
+  assert.equal(chat.talk.value, undefined);
+  isConfirmed = true;
+  chat.lease("lease-3");
+  assert.equal(ids(chat), "a");
+  assert.equal(chat.place, place);
 });

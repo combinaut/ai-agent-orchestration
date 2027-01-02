@@ -15,6 +15,7 @@ function open(answer: Answer = "in") {
   const newest = fakeStreams();
   const lock = vi.fn<() => void>();
   const live = new Live({
+    isConfirmed: () => true,
     check: () => Promise.resolve(answer),
     lock,
     post: () => Promise.resolve(new Response(null, { status: 204 })),

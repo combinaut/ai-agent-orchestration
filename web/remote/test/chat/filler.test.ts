@@ -9,7 +9,11 @@ afterEach(() => void vi.useRealTimers());
 function reading() {
   const page = document.createElement("div");
   const stop = new AbortController();
-  const chat = new Chat({ post: () => Promise.reject(new Error("unused")), lock: () => undefined });
+  const chat = new Chat({
+    post: () => Promise.reject(new Error("unused")),
+    lock: () => undefined,
+    isConfirmed: () => true,
+  });
   chat.place = { isFollowing: false };
   const filler = new Filler({ chat, page, near: () => undefined, signal: stop.signal });
   let isStill = false;

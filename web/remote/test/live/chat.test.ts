@@ -14,6 +14,7 @@ function open(answers: (number | ChatEvent)[] = []) {
   const sent: [string, unknown][] = [];
   const lock = vi.fn<() => void>();
   const chat = new Chat({
+    isConfirmed: () => true,
     lock,
     post(path, body) {
       sent.push([path, body]);

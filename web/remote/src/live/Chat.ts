@@ -31,6 +31,8 @@ const UNAVAILABLE = "The Mac cannot show this conversation.";
 interface Hooks {
   post: (path: string, body: unknown) => Promise<Response>;
   lock: () => void;
+  /** The Mac has confirmed the session since the page came into view. */
+  isConfirmed: () => boolean;
 }
 
 /** `isOver` says that the page has stopped trying. */
@@ -169,6 +171,10 @@ export class Chat {
     this.leaseId = id;
     this.epoch = 0;
     this.askedAt = -Infinity;
+
+    if (this.isWatching && this.agent && !this.talk.value) {
+      this.takeBack(this.agent, this.seat);
+    }
 
     if (this.isWatching) {
       this.quiet.wait();
@@ -507,7 +513,7 @@ export class Chat {
   }
 
   private takeBack(agent: string, seat?: string) {
-    const chat = this.kept.take({ agent, seat });
+    const chat = this.hooks.isConfirmed() ? this.kept.take({ agent, seat }) : undefined;
 
     if (chat) {
       this.isBack = true;
