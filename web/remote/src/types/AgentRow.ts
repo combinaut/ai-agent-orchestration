@@ -5,6 +5,6 @@ import type { Role } from "./Role";
 
 export type AgentRow = { id: string, 
 /**
- * The same for each agent that follows another in its role.
+ * A hash of workspace and role, and for a worker of its name, or its pane without one.
  */
 seat: string, name: string, task?: string, role: Role, owner_name: string | null, state: AgentState, family: AiFamily, model: string | null, band: number, };

@@ -72,7 +72,7 @@ export class Chat {
       !this.isProven.value &&
       (this.late.isOn.value || this.trouble.value !== undefined),
   );
-  /** The first words are still to come, and no stream was lost since the agent was opened. */
+  /** The first words are still to come. A lost stream or a long wait ends it until the next try. */
   readonly isLoading = computed(
     () => !this.talk.value?.items.length && this.row.value !== null && !this.firstLate.isOn.value,
   );
@@ -247,7 +247,7 @@ export class Chat {
     this.talk.value = withLatest(this.talk.value, page, !this.place.isFollowing);
   }
 
-  /** The words belong to another conversation than this page, and nobody reads them. */
+  /** The words belong to another conversation, and the reader was away or follows the end. */
   private isOver({ generation }: Window) {
     return (
       generation !== UNREAD &&

@@ -118,18 +118,38 @@ export class Session {
     }
   }
 
-  /** Gets a new token once when the Mac calls the token old. */
+  /** Gets a new token once when the Mac calls the token old, for the session that asked. */
   async post(path: string, body: unknown): Promise<Response> {
-    const { visit } = this;
+    const { generation, visit } = this;
     const response = await this.send(path, body);
 
-    if (response.status !== TOKEN_IS_OLD || (visit !== this.visit && !this.asking)) {
+    if (
+      response.status !== TOKEN_IS_OLD ||
+      generation !== this.generation ||
+      (visit !== this.visit && !this.asking)
+    ) {
       return response;
     }
 
     const before = this.phase.value;
 
     return (await this.check()) === before ? this.send(path, body) : response;
+  }
+
+  /** Ends only the session that it began in. */
+  async signOut() {
+    const { generation } = this;
+    const response = await this.post("/signout", null);
+
+    if (generation !== this.generation) {
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error("refused");
+    }
+
+    this.lock();
   }
 
   /** A person uses the page. The Mac hears of it now, or when the pause since the last report is over. */

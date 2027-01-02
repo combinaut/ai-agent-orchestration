@@ -625,6 +625,16 @@ test("a gap of more than three pages starts anew with what was read", async () =
   assert.equal(sent.length, 4);
 });
 
+test("a cleared conversation takes its open gap with it", async () => {
+  const { chat, send } = watching([204, 409]);
+  send(eventOf(page("a")));
+  send(olderPage("p7", "z"));
+  assert.equal(ids(chat), "a");
+  send(eventOf(cleared));
+  await wait(0);
+  assert.equal(ids(chat), "");
+});
+
 test("a window without news changes nothing", () => {
   const { chat, send } = watching();
   send(eventOf(page("a", "b")));
