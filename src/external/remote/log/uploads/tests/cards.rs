@@ -106,3 +106,24 @@ fn preview_agent_gets_an_extra_jpeg_only_for_heif_photos() {
         );
     }
 }
+
+#[test]
+fn thumbnail_route_accepts_192_kib_and_rejects_one_byte_more() {
+    let (_home, log) = home();
+    let item = key(1);
+    ready(&log, item.clone());
+    let now = clock::seconds();
+    log.send(item.device, &message(), now, || Ok(7)).unwrap();
+    let mut bytes = vec![255; 192 * 1024];
+    bytes[1] = 216;
+    *bytes.last_mut().unwrap() = 217;
+    log.mailbox(|db| save(db, &item, &bytes)).unwrap();
+    assert_eq!(
+        log.picture(&item, false, now).unwrap().unwrap().len(),
+        bytes.len()
+    );
+    bytes.insert(3, 0);
+    log.mailbox(|db| db.execute("UPDATE cards SET thumb=?1", [&bytes]))
+        .unwrap();
+    assert!(log.picture(&item, false, now).unwrap().is_none());
+}

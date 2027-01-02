@@ -7,7 +7,7 @@ use rusqlite::{OptionalExtension, Result, params};
 use serde::Serialize;
 use std::{fs, io::Read, os::unix::fs::OpenOptionsExt, path::Path};
 
-pub(in crate::external::remote) const SMALL: u64 = 96 * 1024;
+pub(in crate::external::remote) const SMALL: u64 = 192 * 1024;
 
 pub(super) fn migrate(db: &Transaction<'_>) -> Result<()> {
     db.execute_batch(
@@ -103,9 +103,9 @@ impl Log {
         now: i64,
     ) -> std::result::Result<Option<Vec<u8>>, Error> {
         let source = if large {
-            "CASE WHEN u.preview THEN u.path END"
+            "CASE WHEN u.preview THEN u.path END".to_owned()
         } else {
-            "CASE WHEN length(c.thumb)<=98304 THEN c.thumb END"
+            format!("CASE WHEN length(c.thumb)<={SMALL} THEN c.thumb END")
         };
         let sql = format!("SELECT {source} {JOIN} AND c.item=?4");
         let value = self.mailbox(|db| {

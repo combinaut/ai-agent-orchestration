@@ -1,3 +1,4 @@
+mod thumbnail;
 use super::{Duration, MIB, Transfer};
 use std::{
     fs,
@@ -12,12 +13,16 @@ static CONVERTER: Mutex<()> = Mutex::new(());
 
 pub(super) fn make(file: &Transfer, live: impl Fn() -> bool) -> Option<Vec<u8>> {
     let _permit = CONVERTER.try_lock().ok()?;
+    render(file, live)
+}
+
+fn render(file: &Transfer, live: impl Fn() -> bool) -> Option<Vec<u8>> {
     let start = Instant::now();
     let jpeg = file.jpeg();
-    if convert(file, start, &live).is_ok_and(|ok| ok)
+    if let Ok(Some(source)) = convert(file, start, &live)
         && jpeg.metadata().is_ok_and(|m| valid_size(m.len()))
         && fs::set_permissions(&jpeg, fs::Permissions::from_mode(0o600)).is_ok()
-        && let Ok(bytes) = thumbnail(file, start, &live)
+        && let Ok(bytes) = thumbnail::make(file, &source, start, &live)
     {
         return Some(bytes);
     }
@@ -25,36 +30,47 @@ pub(super) fn make(file: &Transfer, live: impl Fn() -> bool) -> Option<Vec<u8>> 
     None
 }
 
-fn convert(file: &Transfer, start: Instant, live: &impl Fn() -> bool) -> io::Result<bool> {
+struct Source {
+    width: f64,
+    height: f64,
+    pdf: bool,
+}
+
+fn convert(
+    file: &Transfer,
+    start: Instant,
+    live: &impl Fn() -> bool,
+) -> io::Result<Option<Source>> {
     let mut info = tempfile::tempfile()?;
     let probe = Exec::cmd("/usr/bin/sips")
         .args(["-g", "format", "-g", "pixelWidth", "-g", "pixelHeight"])
         .arg(&file.path)
         .stdout(info.try_clone()?);
     if !run(probe, start, live)? {
-        return Ok(false);
+        return Ok(None);
     }
     info.rewind()?;
     let mut output = String::new();
     info.take(8192).read_to_string(&mut output)?;
-    let Some(resize) = resize_to_fit(&output) else {
-        return Ok(false);
+    let Some(source) = dimensions(&output) else {
+        return Ok(None);
     };
     let mut job = Exec::cmd("/usr/bin/sips").args(["-s", "format", "jpeg"]);
-    if resize {
+    if source.pdf || source.width.max(source.height) > 1600.0 {
         job = job.args(["-Z", "1600"]);
     }
-    run(
+    let converted = run(
         job.arg(&file.path)
             .arg("--out")
             .arg(file.jpeg())
             .stdout(Redirection::Null),
         start,
         live,
-    )
+    )?;
+    Ok(converted.then_some(source))
 }
 
-fn resize_to_fit(output: &str) -> Option<bool> {
+fn dimensions(output: &str) -> Option<Source> {
     let format = output
         .lines()
         .find_map(|l| l.trim().strip_prefix("format:"))?
@@ -80,9 +96,11 @@ fn resize_to_fit(output: &str) -> Option<bool> {
     };
     let width = value("pixelWidth:")?;
     let height = value("pixelHeight:")?;
-    (1.0..=limit)
-        .contains(&(width * height))
-        .then_some(format == "pdf" || width.max(height) > 1600.0)
+    (1.0..=limit).contains(&(width * height)).then_some(Source {
+        width,
+        height,
+        pdf: format == "pdf",
+    })
 }
 
 fn run(job: Exec, start: Instant, live: &impl Fn() -> bool) -> io::Result<bool> {
@@ -110,31 +128,6 @@ fn in_time(elapsed: Duration) -> bool {
 }
 fn valid_size(bytes: u64) -> bool {
     (1..=2 * MIB).contains(&bytes)
-}
-
-fn thumbnail(file: &Transfer, start: Instant, live: &impl Fn() -> bool) -> io::Result<Vec<u8>> {
-    use crate::external::remote::log::cards::SMALL;
-    let folder = tempfile::tempdir()?;
-    let path = folder.path().join("small.jpg");
-    let job = Exec::cmd("/usr/bin/sips")
-        .args([
-            "-Z",
-            "256",
-            "-s",
-            "format",
-            "jpeg",
-            "-s",
-            "formatOptions",
-            "65",
-        ])
-        .arg(file.jpeg())
-        .arg("--out")
-        .arg(&path)
-        .stdout(Redirection::Null);
-    if !run(job, start, live)? || fs::metadata(&path)?.len() > SMALL {
-        return Err(io::Error::other("thumbnail unavailable"));
-    }
-    fs::read(path)
 }
 
 #[cfg(test)]
