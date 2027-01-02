@@ -138,3 +138,6 @@ pub(super) fn lines(mut text: &str) -> impl Iterator<Item = &str> {
         Some(line)
     })
 }
+
+#[cfg(test)]
+mod tests;
