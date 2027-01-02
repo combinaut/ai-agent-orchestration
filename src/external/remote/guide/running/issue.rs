@@ -19,7 +19,7 @@ pub(in crate::external::remote::guide) fn issue(
         let Some(name) = name(ui, folder, login, previous.take())? else {
             return Ok(None);
         };
-        match first_code(ui, app, folder, name) {
+        match first_code(ui, app, folder, &name) {
             Ok(pair) => return Ok(pair),
             Err(e) if e.kind() == io::ErrorKind::Interrupted => return Err(e),
             Err(e) => ui.retry(&e.to_string())?,
@@ -31,7 +31,7 @@ fn first_code(
     ui: &mut Ui,
     app: &mut Window<'_>,
     folder: &Folder,
-    name: DeviceName,
+    name: &DeviceName,
 ) -> io::Result<Option<Pair>> {
     loop {
         match start(app, folder, name.clone()) {

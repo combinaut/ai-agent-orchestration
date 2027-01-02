@@ -55,15 +55,24 @@ struct Panel {
 }
 
 impl Panel {
+    fn device_name(
+        &self,
+        ui: &mut Ui,
+        page: &Page,
+        previous: Option<&crate::domain::remote::DeviceName>,
+    ) -> io::Result<Option<Action>> {
+        Ok(running::name(ui, &self.folder, &page.login, previous)?.map(Action::Add))
+    }
+
     fn add(
         mut self,
         ui: &mut Ui,
         pending: &mut Option<Key>,
-        name: crate::domain::remote::DeviceName,
+        name: &crate::domain::remote::DeviceName,
     ) -> io::Result<Self> {
         loop {
             let action = Action::Add(name.clone());
-            let (panel, result) = work(ui, pending, move || {
+            let (panel, result) = work(ui, pending, true, move || {
                 let result = self.apply(action);
                 (self, result)
             })?;
@@ -124,8 +133,8 @@ impl Panel {
             self.disconnect();
             return phones::live(&self.folder, view);
         }
-        if view.progress.signed() {
-            self.current = None;
+        if view.progress.signed() && self.current.take().is_some() {
+            self.notice = crate::tui::remote::HOME_SCREEN.into();
         }
         let (Some(pair), Some(window)) = (&mut self.current, &self.window) else {
             return self.list(view);

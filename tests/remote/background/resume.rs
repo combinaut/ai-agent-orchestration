@@ -1,9 +1,14 @@
 use super::*;
 
-fn expired(args: &[&str], paused: bool) {
+fn ready() -> Home {
     let home = setup();
     fs::write(home.state("health"), "Ready").unwrap();
     fs::set_permissions(home.state("health"), fs::Permissions::from_mode(0o600)).unwrap();
+    home
+}
+
+fn expired(args: &[&str], paused: bool) {
+    let home = ready();
     let (mut guide, mut peer, _lock) = connect(&home, args);
     if !args.is_empty() {
         assert_eq!(request(&mut peer), "View");
@@ -60,9 +65,7 @@ fn paused_attached_guide_keeps_the_name_for_enter() {
 
 #[test]
 fn pairing_starts_only_after_the_device_setup_step() {
-    let home = setup();
-    fs::write(home.state("health"), "Ready").unwrap();
-    fs::set_permissions(home.state("health"), fs::Permissions::from_mode(0o600)).unwrap();
+    let home = ready();
     let (mut panel, mut peer, _lock) = service(&home);
     assert_eq!(request(&mut peer), "View");
     reply(&mut peer, "Waiting", None);
@@ -91,4 +94,46 @@ fn pairing_starts_only_after_the_device_setup_step() {
     panel.key(b'q');
     assert_eq!(panel.end(), Some(0));
     assert!(home.state("background.json").exists());
+}
+
+fn registered() -> (Home, Guide, UnixStream, fs::File) {
+    let home = ready();
+    let (mut panel, mut peer, lock) = service(&home);
+    assert_eq!(request(&mut peer), "View");
+    reply(&mut peer, "Waiting", None);
+    panel.wait("a add a device");
+    panel.key(b'a');
+    panel.wait("1 of 3");
+    panel.key(b'\r');
+    panel.wait("2 of 3");
+    panel.key(b'\r');
+    assert_eq!(request(&mut peer), "View");
+    reply(&mut peer, "Waiting", None);
+    assert_eq!(request(&mut peer)["Issue"], "My device");
+    reply(&mut peer, "Waiting", Some("sample"));
+    assert_eq!(request(&mut peer), "View");
+    reply(&mut peer, "Registered", None);
+    panel.wait("Add to Home Screen");
+    assert_eq!(request(&mut peer), "View");
+    (home, panel, peer, lock)
+}
+
+#[test]
+fn signed_in_popup_keeps_the_home_screen_hint() {
+    let (_home, mut panel, mut peer, _lock) = registered();
+    reply(&mut peer, "Signed", None);
+    let screen = panel.wait("a add a device");
+    assert!(screen.contains("Add to Home Screen"));
+}
+
+#[test]
+fn escape_during_pairing_poll_returns_to_list() {
+    let (_home, mut panel, mut peer, _lock) = registered();
+    panel.key(27);
+    reply(&mut peer, "Registered", None);
+    assert_eq!(request(&mut peer), "Cancel");
+    reply(&mut peer, "Waiting", None);
+    assert_eq!(request(&mut peer), "View");
+    reply(&mut peer, "Waiting", None);
+    panel.wait("a add a device");
 }

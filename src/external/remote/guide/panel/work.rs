@@ -7,9 +7,10 @@ use std::sync::{
 
 const CHANGE_LIMIT: Duration = Duration::from_secs(60);
 
-fn listen(ui: &mut Ui, pending: &mut Option<Key>) -> io::Result<()> {
-    match ui.key()? {
-        Some(Key::Char('q')) => return Err(io::ErrorKind::Interrupted.into()),
+fn listen(ui: &mut Ui, pending: &mut Option<Key>, pairing: bool) -> io::Result<()> {
+    match ui.read_key()? {
+        Some(Key::Esc) if pairing => *pending = Some(Key::Esc),
+        Some(Key::Esc | Key::Char('q')) => return Err(io::ErrorKind::Interrupted.into()),
         Some(key @ (Key::Char('s' | 'a' | 'b' | 'x' | 'r') | Key::Up | Key::Down))
             if pending.is_none() =>
         {
@@ -23,6 +24,7 @@ fn listen(ui: &mut Ui, pending: &mut Option<Key>) -> io::Result<()> {
 pub(super) fn work<T: Send + 'static>(
     ui: &mut Ui,
     pending: &mut Option<Key>,
+    pairing: bool,
     task: impl FnOnce() -> T + Send + 'static,
 ) -> io::Result<T> {
     let receive = spawn(ui.stop.clone(), task)?;
@@ -34,7 +36,7 @@ pub(super) fn work<T: Send + 'static>(
             }
             Err(mpsc::TryRecvError::Empty) => {}
         }
-        if let Err(error) = listen(ui, pending) {
+        if let Err(error) = listen(ui, pending, pairing) {
             ui.stop.store(true, Ordering::Relaxed);
             let _ = receive.recv_timeout(Duration::from_millis(50));
             return Err(error);
@@ -69,7 +71,7 @@ pub(super) fn change<T: Send + 'static>(
         match receive.try_recv() {
             Ok(result) => return Ok(result),
             Err(mpsc::TryRecvError::Disconnected) => break,
-            Err(mpsc::TryRecvError::Empty) => display = listen(ui, pending),
+            Err(mpsc::TryRecvError::Empty) => display = listen(ui, pending, false),
         }
     }
     let result = receive
@@ -91,12 +93,17 @@ pub(in crate::external::remote::guide) fn check<T: Send + 'static>(
     if !ui.popup {
         return Ok(task());
     }
-    work(ui, &mut None, task)
+    work(ui, &mut None, false, task)
 }
 
-pub(super) fn until(ui: &mut Ui, pending: &mut Option<Key>, next: Instant) -> io::Result<()> {
+pub(super) fn until(
+    ui: &mut Ui,
+    pending: &mut Option<Key>,
+    next: Instant,
+    pairing: bool,
+) -> io::Result<()> {
     while Instant::now() < next {
-        listen(ui, pending)?;
+        listen(ui, pending, pairing)?;
     }
     Ok(())
 }

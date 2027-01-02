@@ -46,7 +46,7 @@ fn prompt(app: &View, current: &Pair, w: u16, h: u16) -> String {
     let p = app.progress;
     let seconds = app.remaining;
     if p.passkey() {
-        crate::tui::remote::SAVED.into()
+        crate::tui::remote::saved()
     } else if seconds == 0 {
         Problem::Expired.text()
     } else {
@@ -74,7 +74,13 @@ fn running(
         .ok_or_else(|| io::Error::other(Problem::Log(&path.to_string_lossy()).text()))?;
     let line = paired.map_or_else(
         || "Open this address on your device.".into(),
-        |name| format!("✔ {} paired and signed in", name.as_str()),
+        |name| {
+            format!(
+                "✔ {} paired and signed in\n{}",
+                name.as_str(),
+                crate::tui::remote::HOME_SCREEN
+            )
+        },
     );
     let url = &app.origin;
     let (note, keys) = if attached {
@@ -136,7 +142,7 @@ fn action(
 ) -> io::Result<()> {
     match (key, current.as_ref()) {
         (Some(Key::Char('a')), None) if count < 8 => {
-            *current = issue(ui, app, folder, &view.login, None)?
+            *current = issue(ui, app, folder, &view.login, None)?;
         }
         (Some(key @ (Key::Char('b') | Key::Esc)), Some(active)) => {
             app.ask(Request::Cancel)?;

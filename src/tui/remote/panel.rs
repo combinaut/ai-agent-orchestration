@@ -45,7 +45,7 @@ impl Page {
             ..Self::default()
         };
         if saved {
-            page.note = super::SAVED.into();
+            page.note = super::saved();
         } else if seconds == 0 {
             page.note = "Finish on your device, or go back to try again.".into();
         } else {

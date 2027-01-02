@@ -75,7 +75,12 @@ pub(crate) fn scan(url: &str, width: u16, height: u16) -> String {
         .unwrap_or_else(|| url.into())
 }
 
-pub(crate) const SAVED: &str = "Passkey saved. Sign in on your device.\nTo keep orch handy, open it in Safari.\nTap Share, then Add to Home Screen.";
+pub(crate) const HOME_SCREEN: &str =
+    "To keep orch handy, open it in Safari.\nTap Share, then Add to Home Screen.";
+
+pub(crate) fn saved() -> String {
+    format!("Passkey saved. Sign in on your device.\n{HOME_SCREEN}")
+}
 
 pub(crate) fn pair(url: &str, code: &str, width: u16, height: u16) -> String {
     let image = scan(url, width, height);

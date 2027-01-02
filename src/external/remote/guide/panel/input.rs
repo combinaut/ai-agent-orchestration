@@ -20,7 +20,7 @@ impl Panel {
         let mut pending = None;
         loop {
             let next = Instant::now() + TICK;
-            let (panel, page) = super::work(ui, &mut pending, move || {
+            let (panel, page) = super::work(ui, &mut pending, self.current.is_some(), move || {
                 let result = self.poll();
                 (self, result)
             })?;
@@ -29,7 +29,7 @@ impl Panel {
                 Ok(page) => page,
                 Err(error) => {
                     ui.message("Cannot read Remote", &error.to_string(), "q close")?;
-                    super::work::until(ui, &mut pending, next)?;
+                    super::work::until(ui, &mut pending, next, self.current.is_some())?;
                     continue;
                 }
             };
@@ -42,7 +42,7 @@ impl Panel {
                     self = self.run(ui, &mut pending, action)?;
                 }
             }
-            super::work::until(ui, &mut pending, next)?;
+            super::work::until(ui, &mut pending, next, self.current.is_some())?;
         }
     }
 
@@ -51,9 +51,9 @@ impl Panel {
             Action::Start(_) => "Starting Remote…",
             Action::Stop(_) => "Switching off…",
             Action::Remove(_) => "Locking out the device…",
-            Action::Add(name) => return self.add(ui, pending, name),
+            Action::Add(name) => return self.add(ui, pending, &name),
             Action::Back(_) => {
-                return super::work(ui, pending, move || self.execute(action));
+                return super::work(ui, pending, false, move || self.execute(action));
             }
         };
         super::work::change(ui, pending, message, move || self.execute(action))
@@ -80,9 +80,7 @@ impl Panel {
             if page.mode == Mode::Ready
                 && let Some(name) = self.resume.take()
             {
-                return Ok(
-                    running::name(ui, &self.folder, &page.login, Some(&name))?.map(Action::Add)
-                );
+                return self.device_name(ui, page, Some(&name));
             }
             ui.show(page, *selected)?;
             let key = if let Some(key) = pending.take() {
@@ -143,9 +141,7 @@ impl Panel {
                     LockOut::begin(self.folder.clone(), &phone.name).map_err(io::Error::other)?;
                 Ok(Some(Action::Remove(change)))
             }
-            Key::Char('a') if page.mode == Mode::Ready => {
-                Ok(running::name(ui, &self.folder, &page.login, None)?.map(Action::Add))
-            }
+            Key::Char('a') if page.mode == Mode::Ready => self.device_name(ui, page, None),
             Key::Char('b') if self.current.is_some() => Ok(Some(Action::Back(true))),
             _ => Ok(None),
         }
