@@ -45,12 +45,12 @@ fn finish(db: &Transaction<'_>, id: &str, why: &str, now: i64, record: bool) -> 
 }
 
 pub(super) fn cancel(db: &Transaction<'_>, device: Option<DeviceId>, record: bool) -> Result<()> {
+    let device = device.map(|d| d.uuid().to_string());
+    uploads::discard_drafts(db, device.as_deref())?;
     let mut query =
         db.prepare("SELECT id FROM messages WHERE state='waiting' AND (?1 IS NULL OR device=?1)")?;
     let ids = query
-        .query_map([device.map(|d| d.uuid().to_string())], |r| {
-            r.get::<_, String>(0)
-        })?
+        .query_map([device], |r| r.get::<_, String>(0))?
         .collect::<Result<Vec<_>>>()?;
     for id in ids {
         finish(db, &id, "signed_out", clock::seconds(), record)?;

@@ -47,7 +47,7 @@ struct Active {
     cancel: tokio::sync::watch::Sender<bool>,
     size: u64,
     preview: bool,
-    part: PathBuf,
+    path: PathBuf,
 }
 
 #[derive(Default)]
@@ -161,4 +161,12 @@ fn existing(
         }
         _ => Ok(Ok(Start::Ready(size))),
     }
+}
+
+pub(super) fn discard_drafts(db: &Transaction<'_>, device: Option<&str>) -> Result<()> {
+    db.execute(
+        "UPDATE uploads SET expires=0 WHERE position IS NULL AND device=?1",
+        [device],
+    )?;
+    Ok(())
 }

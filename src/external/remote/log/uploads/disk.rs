@@ -44,7 +44,7 @@ pub(super) fn begin(
         size,
         preview,
         cancel: signal,
-        part: path.with_extension("part"),
+        path: path.clone(),
     });
     Ok(Transfer {
         log: log.clone(),
@@ -131,11 +131,24 @@ impl Transfer {
     pub(in crate::external::remote) fn close(&self) -> std::result::Result<(), Code> {
         fs::rename(self.part(), &self.path).map_err(|_| FULL)
     }
+    fn check_device(&self) -> std::result::Result<(), Code> {
+        let devices =
+            crate::external::remote::devices::DeviceFile::of_any_host(self.log.folder.clone());
+        let paired = devices.load().map_err(|_| BUSY)?;
+        paired
+            .iter()
+            .any(|d| d.id == self.key.device)
+            .then_some(())
+            .ok_or(Code::UNAUTHORIZED)
+    }
     pub(in crate::external::remote) fn publish(mut self) -> std::result::Result<u64, Code> {
         self.log
             .mailbox(|db| {
                 if self.cancelled() {
-                    return Ok(false);
+                    return Ok(Err(Code::CONFLICT));
+                }
+                if let Err(status) = self.check_device() {
+                    return Ok(Err(status));
                 }
                 let sql =
                     "INSERT INTO uploads(device,draft,item,name,size,path,preview,ready,expires)
@@ -153,11 +166,9 @@ impl Transfer {
                         clock::seconds()
                     ],
                 )?;
-                Ok(true)
+                Ok(Ok(()))
             })
-            .map_err(|_| BUSY)?
-            .then_some(())
-            .ok_or(Code::CONFLICT)?;
+            .map_err(|_| BUSY)??;
         self.saved = true;
         Ok(self.size)
     }

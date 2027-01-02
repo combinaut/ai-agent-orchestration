@@ -171,10 +171,11 @@ impl Writer {
         if self.start.elapsed() >= TOTAL {
             return Err(TIMEOUT);
         }
+        live(&self.app, self.id, self.device, false)?;
         if self.closed.is_closed() || file.cancelled() {
             return Err(Code::CONFLICT);
         }
-        live(&self.app, self.id, self.device, false)
+        Ok(())
     }
 }
 

@@ -99,8 +99,8 @@ impl Log {
             add(&events, event)?;
             events.commit()
         })?;
-        if cleanup {
-            self.sweep(clock::seconds(), false)?;
+        if cleanup && let Err(error) = self.sweep(clock::seconds(), false) {
+            eprintln!("orch: could not clear expired phone files: {error}");
         }
         Ok(())
     }

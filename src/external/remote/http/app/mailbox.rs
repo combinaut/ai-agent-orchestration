@@ -21,7 +21,7 @@ impl Mailbox {
         if self
             .swept
             .is_none_or(|t| t.elapsed() >= Duration::from_secs(600))
-            && app.auth.log.sweep(now, false).is_ok()
+            && app.auth.log.sweep(now, true).is_ok()
         {
             self.swept = Some(Instant::now());
         }

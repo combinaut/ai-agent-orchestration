@@ -16,6 +16,14 @@ impl Log {
         }
     }
 
+    pub(in crate::external::remote::log) fn cancel_writer(&self, device: super::DeviceId) {
+        if let Ok(slots) = self.uploads.active.lock()
+            && let Some(slot) = slots.iter().find(|s| s.key.device == device)
+        {
+            slot.cancel.send_replace(true);
+        }
+    }
+
     pub(in crate::external::remote) async fn stop_uploads(&self) {
         self.uploads.disabled.store(true, super::Ordering::Release);
         let Ok(parts) = self.uploads.active.lock().map(|slots| {
@@ -23,7 +31,7 @@ impl Log {
                 .iter()
                 .map(|slot| {
                     slot.cancel.send_replace(true);
-                    slot.part.clone()
+                    slot.path.with_extension("part")
                 })
                 .collect::<Vec<_>>()
         }) else {
@@ -49,11 +57,11 @@ impl Log {
     pub(in crate::external::remote) fn sweep(
         &self,
         now: i64,
-        restart: bool,
+        include_orphans: bool,
     ) -> std::result::Result<(), super::super::Error> {
         self.mailbox(|db| {
             Self::expired(db, now)?;
-            if restart {
+            if include_orphans {
                 self.orphans(db)?;
             }
             Ok(())
@@ -63,6 +71,17 @@ impl Log {
     fn orphans(&self, db: &Transaction<'_>) -> Result<()> {
         let dir = self.directory().map_err(failure)?;
         let mut keep = HashSet::new();
+        for slot in self
+            .uploads
+            .active
+            .lock()
+            .map_err(|_| rusqlite::Error::InvalidQuery)?
+            .iter()
+        {
+            keep.insert(slot.path.clone());
+            keep.insert(slot.path.with_extension("part"));
+            keep.insert(slot.path.with_extension("heic.jpg"));
+        }
         let mut query = db.prepare("SELECT path,preview FROM uploads")?;
         let mut rows = query.query([])?;
         while let Some(row) = rows.next()? {

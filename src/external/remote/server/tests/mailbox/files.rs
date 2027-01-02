@@ -114,3 +114,22 @@ fn upload_marks_the_connection_for_the_long_deadline() {
         assert!(flag.uploading());
     });
 }
+
+#[test]
+fn upload_session_lock_keeps_the_draft() {
+    run(|addr, own| {
+        let mut phone = Browser::signed_in(addr, own);
+        phone.reload();
+        assert_eq!(status(&upload(&phone, "upload", "abc")), "200");
+        let dir = own.app.auth.log.directory().unwrap();
+        let path = std::fs::read_dir(dir)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        stale::age(own, 301);
+        assert_eq!(status(&phone.get("api/safety")), "401");
+        assert_eq!(std::fs::read(path).unwrap(), b"abc");
+    });
+}

@@ -7,7 +7,7 @@ use super::{
     kept,
     log::{Log, MAX_PAGES},
 };
-use crate::domain::remote::{DeviceName, Event};
+use crate::domain::remote::DeviceName;
 use std::{fs::File, io, path::PathBuf, sync::Arc};
 
 pub(crate) fn expire_uploads(state: &std::path::Path) {
@@ -69,7 +69,7 @@ impl LockOut {
         let id = serde_json::from_slice(&bytes).map_err(io::Error::from)?;
         DeviceFile::of_any_host(self.folder.clone()).remove(id)?;
         crate::external::publish::remove_if_exists(&self.folder.path(PENDING))?;
-        let _ = Log::new(self.folder.clone(), MAX_PAGES).write(Event::LockedOut(id));
+        let _ = Log::new(self.folder.clone(), MAX_PAGES).locked_out(id);
         Ok(())
     }
 }

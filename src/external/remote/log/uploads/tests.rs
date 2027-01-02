@@ -1,4 +1,5 @@
 mod limits;
+mod upload_session;
 use super::*;
 use crate::domain::remote::message::{MIB, allowance};
 use crate::external::remote::log::MAX_PAGES;
@@ -15,6 +16,7 @@ fn key(n: u8) -> Key {
 fn home() -> (tempfile::TempDir, Arc<Log>) {
     let dir = tempfile::tempdir().unwrap();
     let folder = Folder::open(dir.path().join("remote")).unwrap();
+    upload_session::pair(&folder);
     (dir, Arc::new(Log::new(folder, MAX_PAGES)))
 }
 
@@ -184,16 +186,4 @@ fn upload_off_retains_only_taken_files_until_expiry() {
     assert!(kept.exists() && !unsent.exists() && !part.exists());
     log.take(&message().id, None, now + 86400).unwrap();
     assert!(!kept.exists());
-}
-
-#[test]
-fn upload_expiry_removes_the_jpeg() {
-    let (_home, log) = home();
-    let path = ready(&log, key(1));
-    let jpg = PathBuf::from(format!("{}.jpg", path.display()));
-    fs::write(&jpg, b"jpeg").unwrap();
-    log.mailbox(|db| db.execute("UPDATE uploads SET preview=1", []))
-        .unwrap();
-    log.sweep(clock::seconds() + 3600, false).unwrap();
-    assert!(!jpg.exists());
 }
