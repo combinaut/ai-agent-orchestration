@@ -44,9 +44,9 @@ impl Page {
             ..Self::default()
         };
         if saved {
-            page.note = "Passkey saved. Sign in on your phone.".into();
+            page.note = "Passkey saved. Sign in on your device.".into();
         } else if seconds == 0 {
-            page.note = "Finish on your phone, or go back to try again.".into();
+            page.note = "Finish on your device, or go back to try again.".into();
         } else {
             page.pairing = Some((code.into(), seconds));
         }
@@ -55,7 +55,7 @@ impl Page {
 
     fn keys(&self) -> String {
         let keys = match self.mode {
-            Mode::Ready => "space switch off · a add a phone",
+            Mode::Ready => "space switch off · a add a device",
             Mode::Unavailable => "space switch off · r restart",
             Mode::Off => "space switch on",
             Mode::Foreground => "",
@@ -79,7 +79,7 @@ impl Page {
             Mode::Ready | Mode::Foreground => "Remote is on",
             Mode::Unavailable => "Remote needs attention",
             Mode::Off => "Remote is off",
-            Mode::Adding => "Add a phone",
+            Mode::Adding => "Add a device",
         };
         let mut body = format!("{}\n{}\n", self.address, self.note);
         for (i, phone) in self.phones.iter().enumerate() {
@@ -87,7 +87,7 @@ impl Page {
             let _ = write!(body, "\n{arrow} {}   {}", phone.name.as_str(), phone.detail);
         }
         if self.phones.is_empty() && self.mode == Mode::Ready {
-            body.push_str("\nNo phones paired.");
+            body.push_str("\nNo devices paired.");
         }
         message(f, title, &body, &self.keys())
     }
@@ -126,10 +126,10 @@ fn message(f: &mut Frame<'_>, title: &str, body: &str, keys: &str) -> bool {
 }
 
 fn pairing(f: &mut Frame<'_>, url: &str, code: &str, seconds: u64) -> bool {
-    let title = "Add a phone";
+    let title = "Add a device";
     let area = frame(f, title, "b back");
     let timer = format!("{}:{:02} left", seconds / 60, seconds % 60);
-    let prompt = format!("Enter on your phone\n{code}\n{timer}");
+    let prompt = format!("Enter on your device\n{code}\n{timer}");
     let fallback = format!("Open this address\n{url}\n{prompt}");
     let Some(qr) = symbol(url) else {
         return message(f, title, &fallback, "b back");

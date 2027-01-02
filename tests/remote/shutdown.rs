@@ -13,7 +13,7 @@ fn guide_asks_before_replacement_and_restores_on_quit() {
     assert_eq!(fs::read_to_string(home.state("proxy")).unwrap(), "old\n");
     g.key(b'\r');
     let prompt = g.wait("Enter accept");
-    assert!(prompt.contains("Name of your phone"));
+    assert!(prompt.contains("Name of your device"));
     assert!(prompt.contains("This name appears in the Safety list."));
     g.key(b'\r');
     g.wait("new code");

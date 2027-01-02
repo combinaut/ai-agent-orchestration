@@ -48,7 +48,7 @@ fn release_without_remote_restores_the_route_and_keeps_phones() {
     );
     assert!(
         String::from_utf8_lossy(&out.stdout)
-            .contains("The phone app is not part of this release and is now off.")
+            .contains("The remote app is not part of this release and is now off.")
     );
     removed(&home);
     super::manage(&home, "on");

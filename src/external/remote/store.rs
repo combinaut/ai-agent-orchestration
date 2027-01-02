@@ -53,7 +53,7 @@ fn load(folder: &Folder, sessions: &mut Sessions, now: Stamp) -> io::Result<()> 
 }
 
 impl Store {
-    /// Takes the kept sessions of paired devices. Without a usable file every phone is signed out.
+    /// Takes the kept sessions of paired devices. Without a usable file every device is signed out.
     pub(super) fn open(folder: Folder, stay: Stay, paired: &[DeviceId]) -> Self {
         Self::open_at(folder, stay, paired, Stamp::now())
     }
@@ -62,7 +62,7 @@ impl Store {
         let mut sessions = Sessions::default();
         sessions.set_stay(stay);
         if let Err(e) = load(&folder, &mut sessions, now) {
-            eprintln!("Every phone has to sign in again: {e}");
+            eprintln!("Sign in again on each device: {e}");
         }
         sessions.sweep(paired, clock::now());
         sessions.mark_changed();

@@ -39,9 +39,9 @@ impl Offer {
             .join(super::PAUSED_PHONE);
         if paused.is_file() {
             let notice = if cfg!(feature = "remote") {
-                "The phone app is off because of an update. Run orch remote on to turn it back on."
+                "The remote app is off because of an update. Run orch remote on to turn it back on."
             } else {
-                "The phone app is off because of an update. Install a build with phone support, then run orch remote on."
+                "The remote app is off because of an update. Install a build with remote support, then run orch remote on."
             };
             let mut lines = vec![notice.to_owned()];
             lines.extend(self.notice);

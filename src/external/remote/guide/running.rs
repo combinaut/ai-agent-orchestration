@@ -23,7 +23,7 @@ fn pairing(ui: &mut Ui, app: &View, attached: bool, current: &Pair, back: bool) 
     let p = app.progress;
     let seconds = app.remaining;
     let body = if p.passkey() {
-        "Passkey saved. Sign in on your phone.".into()
+        "Passkey saved. Sign in on your device.".into()
     } else if seconds == 0 {
         Problem::Expired.text()
     } else {
@@ -44,7 +44,7 @@ fn pairing(ui: &mut Ui, app: &View, attached: bool, current: &Pair, back: bool) 
     let hint = hint(app, current, p);
     let body = format!("{body}\n{status}\n{hint}");
     ui.draw(
-        "Pair your phone",
+        "Pair your device",
         &body,
         &format!(
             "{}{}q {}   Esc quit",
@@ -68,7 +68,7 @@ fn running(
         .percent
         .ok_or_else(|| io::Error::other(Problem::Log(&path.to_string_lossy()).text()))?;
     let line = paired.map_or_else(
-        || "Open this address on your phone.".into(),
+        || "Open this address on your device.".into(),
         |name| format!("✔ {} paired and signed in", name.as_str()),
     );
     let url = &app.origin;
@@ -84,7 +84,7 @@ fn running(
         )
     };
     let body = format!(
-        "✔ {url}\n{line}\n{count} of 8 devices · log {percent}% full\n\n{note}\nLost a phone? Find its name with orch remote devices.\nReplace NAME in orch remote lock-out \"NAME\"."
+        "✔ {url}\n{line}\n{count} of 8 devices · log {percent}% full\n\n{note}\nLost a device? Find its name with orch remote devices.\nReplace NAME in orch remote lock-out \"NAME\"."
     );
     ui.draw("Remote is on", &body, keys)
 }

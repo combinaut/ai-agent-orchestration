@@ -8,19 +8,19 @@ pub(super) fn phone(ui: &mut Ui, login: &str, again: bool) -> io::Result<()> {
     let (w, h) = ui.qr_size()?;
     let qr = scan(IOS, w, h);
     let action = if qr == IOS {
-        "Open this address on your phone."
+        "Open this address on your device."
     } else {
         "Scan this with the camera."
     };
     let hint = if again {
         Problem::Phone.text()
     } else {
-        "Waiting for your phone…".into()
+        "Waiting for your device…".into()
     };
     let body = format!(
-        "✔ Tailscale on this Mac\n✔ Signed in as {login}\n● Tailscale on your phone\n{action} Install the app, same account.\n{qr}\n{hint}"
+        "✔ Tailscale on this Mac\n✔ Signed in as {login}\n● Tailscale on your device\n{action} Install the app, same account.\n{qr}\n{hint}"
     );
-    ui.draw("Your phone, connected to orch", &body, "Esc quit")?;
+    ui.draw("Connect your device to orch", &body, "Esc quit")?;
     ui.wait(Instant::now() + POLL).map(drop)
 }
 

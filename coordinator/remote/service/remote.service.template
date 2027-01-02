@@ -1,6 +1,6 @@
 # Managed by orch remote
 [Unit]
-Description=Orch private phone app
+Description=Orch private remote app
 
 [Service]
 ExecStart="@EXE@" remote background

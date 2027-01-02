@@ -192,6 +192,6 @@ fn update_check_explains_interrupted_phone_shutdown() {
     fs::write(state.join("update-paused.json"), "{}").unwrap();
     let check = kit.run("check", true);
     let output = String::from_utf8_lossy(&check.stdout);
-    assert!(output.contains("phone app is off because of an update"));
+    assert!(output.contains("remote app is off because of an update"));
     assert!(output.contains("orch remote on"));
 }

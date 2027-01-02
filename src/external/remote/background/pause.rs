@@ -23,7 +23,7 @@ pub(crate) struct Pause {
 impl Pause {
     pub(crate) fn update(state: PathBuf) -> io::Result<Option<Self>> {
         Self::begin(state, PAUSED_PHONE).map_err(|_| {
-            io::Error::other("Could not stop the phone app for the update. Check orch remote status before retrying.")
+            io::Error::other("Could not stop the remote app for the update. Check orch remote status before retrying.")
         })
     }
 
@@ -77,7 +77,7 @@ impl Pause {
         match self.enable().and_then(|()| self.job.start_at(launcher)) {
             Ok(()) => error,
             Err(_) => io::Error::other(format!(
-                "{error}. To restart the phone app, run orch remote on."
+                "{error}. To restart the remote app, run orch remote on."
             )),
         }
     }

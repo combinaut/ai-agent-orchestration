@@ -9,7 +9,7 @@ use std::{
 enum Action {
     /// Keep sharing after closing the window and logging back in.
     On,
-    /// Show the address, phones and last fault.
+    /// Show the address, devices and last fault.
     Status,
     #[command(hide = true)]
     Background,
@@ -73,7 +73,7 @@ impl Options {
                 println!("Background sharing enabled. Check orch remote status.");
             }
             Some(Action::Status) => {
-                println!("{}\nPhones:", remote::background::summary(state.clone())?);
+                println!("{}\nDevices:", remote::background::summary(state.clone())?);
                 list(state)?;
             }
             Some(Action::Background) => remote::background::run(state)?,

@@ -10,7 +10,7 @@ pub(in crate::external::remote::guide) fn issue(
     app: &Window<'_>,
     back: bool,
 ) -> io::Result<Option<Pair>> {
-    let mut initial = "iPhone".to_owned();
+    let mut initial = "My device".to_owned();
     loop {
         let Some(name) = name(ui, &initial, back)? else {
             return Ok(None);
@@ -49,7 +49,7 @@ pub(in crate::external::remote::guide) fn name(
     let mut initial = initial.to_owned();
     loop {
         let hint = "This name appears in the Safety list.";
-        let Some(value) = ui.entry("Name of your phone", hint, &initial, back)? else {
+        let Some(value) = ui.entry("Name of your device", hint, &initial, back)? else {
             return Ok(None);
         };
         initial = value;

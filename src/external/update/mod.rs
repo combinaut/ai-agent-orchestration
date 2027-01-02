@@ -179,7 +179,7 @@ fn complete(
     #[cfg(feature = "remote")]
     if phone::restart(&binary).is_err() {
         progress(
-            "Orch was updated but the phone app is off, so run orch remote on to turn it back on.",
+            "Orch was updated but the remote app is off, so run orch remote on to turn it back on.",
         );
     }
     finish_refresh(&binary, &release.tag_name, progress)?;

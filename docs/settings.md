@@ -42,4 +42,4 @@ See [watchers](watchers.md) for service settings and the [Bash guard](bash-guard
 
 ## Remote
 
-In `[remote]`, `stay_signed_in` sets how long a phone stays signed in to `orch remote` without use. Choose `"5 minutes"`, `"1 hour"`, `"12 hours"`, `"7 days"` or `"30 days"` (the default). Any other value is an error. A shorter time counts at once for phones that are signed in, a longer one from their next use on. A restart of `orch remote` keeps phones signed in. Sign out, `orch remote lock-out NAME` and `orch remote off` end their sessions. Builds without `orch remote` check the setting and do not use it.
+In `[remote]`, `stay_signed_in` sets how long a device stays signed in to `orch remote` without use. Choose `"5 minutes"`, `"1 hour"`, `"12 hours"`, `"7 days"` or `"30 days"` (the default). Any other value is an error. A shorter time counts at once for devices that are signed in, a longer one from their next use on. A restart of `orch remote` keeps devices signed in. Sign out, `orch remote lock-out NAME` and `orch remote off` end their sessions. Builds without `orch remote` check the setting and do not use it.

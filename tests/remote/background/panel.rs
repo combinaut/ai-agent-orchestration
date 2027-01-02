@@ -68,7 +68,7 @@ fn pair_and_remove() {
     panel.key(b'x');
     panel.wait("Lock out Phone 1?");
     panel.key(b'y');
-    panel.wait("No phones");
+    panel.wait("No devices");
     assert!(!signed_in(&home, cookie));
     panel.key(b'q');
     assert_eq!(panel.end(), Some(0));

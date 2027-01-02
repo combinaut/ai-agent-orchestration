@@ -34,11 +34,11 @@ pub(crate) enum Problem<'a> {
 impl Problem<'_> {
     pub(crate) fn text(&self) -> String {
         match self {
-            Self::Phone => "Your phone is not connected. Open Tailscale on the phone, switch it on, then scan again.".into(),
+            Self::Phone => "Open Tailscale on your device, switch it on, then scan again.".into(),
             Self::Port(port) => format!("Another program uses port {port}. Close it, then press r to try again."),
             Self::Replace(url) => format!("This Mac already shares {url} at this address. orch can replace it and put it back when you switch off. Replace it?"),
             Self::Unknown => "This address is public or has a setup orch does not know. orch changes nothing. Check Tailscale Serve and try again.".into(),
-            Self::Login(login) => format!("A device signed in as someone else tried to connect. Sign in on the phone as {login}."),
+            Self::Login(login) => format!("On the device you want to pair, sign in to Tailscale as {login}."),
             Self::Https => "HTTPS is still off. Click Enable HTTPS on the page in your browser.".into(),
             Self::Changed => "This Mac has a new name. Old pairings no longer work. Remove them and pair again?".into(),
             Self::Expired => "This code no longer works. Press n for a new one.".into(),
@@ -78,10 +78,10 @@ pub(crate) fn pair(url: &str, code: &str, width: u16, height: u16) -> String {
     let image = scan(url, width, height);
     if image == url {
         return format!(
-            "1 Open this address on your phone.\n{url}\n2 Type this on the phone:\n    {code}"
+            "1 Open this address on your device.\n{url}\n2 Enter this on your device:\n    {code}"
         );
     }
-    format!("1 Scan this code.\n{image}\n2 Type this on the phone:\n    {code}")
+    format!("1 Scan this code.\n{image}\n2 Enter this on your device:\n    {code}")
 }
 
 #[cfg(test)]

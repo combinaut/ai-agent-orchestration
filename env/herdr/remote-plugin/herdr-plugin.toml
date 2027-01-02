@@ -2,7 +2,7 @@ id = "combinaut.remote"
 name = "Remote"
 version = "1.0.0"
 min_herdr_version = "0.9.0"
-description = "Connect a phone or stop sharing."
+description = "Connect a device or stop sharing."
 platforms = ["linux", "macos"]
 
 [[panes]]

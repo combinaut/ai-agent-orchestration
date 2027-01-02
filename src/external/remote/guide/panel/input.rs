@@ -50,7 +50,7 @@ impl Panel {
         let message = match action {
             Action::Start(_) => "Starting Remote…",
             Action::Stop(_) => "Switching off…",
-            Action::Remove(_) => "Locking out phone…",
+            Action::Remove(_) => "Locking out the device…",
             Action::Add(_) | Action::Back => {
                 return super::work(ui, pending, move || self.execute(action));
             }
@@ -113,7 +113,7 @@ impl Panel {
     ) -> io::Result<Option<Action>> {
         match key {
             Key::Char(' ') if matches!(page.mode, Mode::Ready | Mode::Unavailable) => {
-                if !ui.ask("Switch off? Phones must sign in again.")? {
+                if !ui.ask("Switch off? Devices must sign in again.")? {
                     return Ok(None);
                 }
                 Ok(Some(Action::Stop(SwitchOff::begin(self.folder.clone())?)))
@@ -135,7 +135,7 @@ impl Panel {
                 Ok(Some(Action::Remove(change)))
             }
             Key::Char('a') if page.mode == Mode::Ready => {
-                Ok(running::name(ui, "iPhone", true)?.map(Action::Add))
+                Ok(running::name(ui, "My device", true)?.map(Action::Add))
             }
             Key::Char('b') if self.current.is_some() => Ok(Some(Action::Back)),
             _ => Ok(None),
