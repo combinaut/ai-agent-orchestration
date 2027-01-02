@@ -43,11 +43,12 @@ const lookAfter = (page: Page, selector?: string, at = 0) =>
       const items = [...box.querySelectorAll<HTMLElement>("[data-item]")];
       const first = items.find((one) => one.getBoundingClientRect().bottom > room.top + 120);
       const ids = items.map(({ dataset }) => dataset["item"] ?? "");
+      const tops = items.map((one) => (one.getBoundingClientRect().top - room.top) / scale);
 
       return {
         ids,
-        first: first?.dataset["item"],
-        top: ((first?.getBoundingClientRect().top ?? 0) - room.top) / scale,
+        tops,
+        first: first ? items.indexOf(first) : -1,
         left: box.scrollHeight - box.clientHeight - box.scrollTop,
         hasFirstSpinner: box.querySelector(".chat-now-first") !== null,
       };
@@ -60,8 +61,8 @@ type Look = Awaited<ReturnType<typeof lookAfter>>;
 /** The words of `old` stand at their place. */
 function assertSame(now: Look, old: Look) {
   assert.deepEqual(now.ids, old.ids);
-  assert.equal(now.first, old.first);
-  assert.ok(Math.abs(now.top - old.top) <= 1.5, `${old.top} became ${now.top}`);
+  const [top, oldTop] = [now.tops[old.first] ?? NaN, old.tops[old.first] ?? NaN];
+  assert.ok(Math.abs(top - oldTop) <= 1.5, `${oldTop} became ${top}`);
   assert.equal(now.hasFirstSpinner, false);
 }
 
