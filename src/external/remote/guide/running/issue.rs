@@ -76,7 +76,7 @@ pub(in crate::external::remote::guide) fn name(
         let Some(value) = prompt(ui, &initial, edit, hint)? else {
             return Ok(None);
         };
-        initial = value;
+        value.trim().clone_into(&mut initial);
         let name = match initial.parse::<DeviceName>() {
             Ok(name) => name,
             Err(e) => {

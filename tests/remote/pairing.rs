@@ -45,3 +45,17 @@ fn narrow_guide_shows_links_for_both_steps() {
     guide.key(b'\r');
     guide.wait("https://mac.demo.ts.net/pair");
 }
+
+#[test]
+fn device_name_keeps_only_interior_spaces() {
+    let home = setup();
+    let mut guide = Guide::open(&home);
+    guide.key(b'a');
+    guide.wait("1 of 3");
+    for key in b"  My iPad  \r" {
+        guide.key(*key);
+    }
+    guide.wait("2 of 3");
+    guide.key(b'\t');
+    assert!(guide.wait("1 of 3").contains("› My iPad▏"));
+}
