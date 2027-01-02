@@ -677,6 +677,48 @@ async function reopenSheet(page: Page) {
   await ready.waitFor();
 }
 
+async function slowClose(page: Page) {
+  const { card, point } = await openOverCard(page, false);
+  const sent: string[] = [];
+  await page.route("**/api/todo/answer", async (route) => {
+    sent.push(route.request().postDataJSON().id);
+    await route.fulfill({ json: { status: "queued" } });
+  });
+  await page.getByRole("button", { name: "Close" }).tap();
+  await page.locator(".kit-sheet-card").evaluate(async (cover) => {
+    const [closing] = cover.getAnimations();
+    if (!closing) {
+      throw new Error("Missing closing animation");
+    }
+    closing.playbackRate = 0.25;
+    await closing.finished;
+  });
+  assert.ok(await card.isDisabled());
+  await page.touchscreen.tap(...point);
+  await page.locator(".todo-card .todo-btn-pick:enabled").waitFor();
+  assert.deepEqual(sent, []);
+  await page.touchscreen.tap(...point);
+  await page.getByText("Sent to Infrastructure").waitFor();
+  assert.deepEqual(sent, [merges[0]?.id]);
+}
+
+async function interruptClose(page: Page) {
+  const head = page.locator(".todo-card-head");
+  const ready = page.locator(".kit-sheet .todo-btn-pick:enabled");
+  await head.tap();
+  await ready.waitFor();
+  await page.getByRole("button", { name: "Close" }).tap();
+  await page.waitForFunction(() =>
+    document
+      .querySelector(".kit-sheet-card")
+      ?.getAnimations()
+      .some((a) => Number(a.currentTime) > 0),
+  );
+  await head.evaluate((button: HTMLButtonElement) => button.click());
+  await ready.waitFor();
+  assert.ok(await page.locator(".todo-card .todo-btn-pick").isDisabled());
+}
+
 const tallMerge = {
   ...MERGE,
   title:
@@ -845,6 +887,16 @@ const CASES = [
     name: "reopening the same sheet starts a fresh guard",
     initial: { ...emptyTodo, merges: [MERGE] },
     run: reopenSheet,
+  },
+  {
+    name: "a four times slower close guards the card until the sheet settles",
+    initial: { ...emptyTodo, merges },
+    run: slowClose,
+  },
+  {
+    name: "reopening during close keeps the covered card guarded",
+    initial: { ...emptyTodo, merges: [MERGE] },
+    run: interruptClose,
   },
   {
     name: "dragging the sheet closed guards the uncovered card",

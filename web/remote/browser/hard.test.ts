@@ -287,6 +287,18 @@ function testReaders(look: Setting["look"], browser: () => Browser) {
 }
 
 function testContrast(look: Setting["look"], browser: () => Browser) {
+  if (look === "android") {
+    test("dark Android row arrows have at least 3:1 contrast", async () => {
+      const setting = { look, width: 390, colorScheme: "dark", signedIn: true } as const;
+      await onPhone(browser(), setting, async (page) => {
+        const arrow = page.locator(".todo-item svg.opacity-20").first();
+        await arrow.waitFor();
+        const ratio = await drawnContrast(page, arrow);
+        assert.ok(ratio >= 3, `arrow contrast ${ratio.toFixed(2)}`);
+      });
+    });
+  }
+
   for (const colorScheme of ["light", "dark"] as const) {
     test(`the active tab is readable in ${colorScheme}`, async () => {
       const setting = { look, width: 390, colorScheme, signedIn: true };

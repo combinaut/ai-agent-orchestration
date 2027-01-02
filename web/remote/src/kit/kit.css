@@ -739,6 +739,12 @@
   top: 50%;
   transform: translateY(-50%);
   margin: 0;
+
+  @media (prefers-color-scheme: dark) {
+    .k-material & {
+      opacity: 0.4;
+    }
+  }
 }
 
 .kit-row > button :where(div) {
