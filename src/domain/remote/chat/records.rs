@@ -36,7 +36,7 @@ impl Record {
     }
 
     fn push(&mut self, kind: ChatKind, text: &str, call: &Value) {
-        if text.is_empty() {
+        if text.is_empty() && kind != ChatKind::Files {
             return;
         }
         let id = format!("{}-{}", self.offset, self.items.len());
@@ -46,6 +46,7 @@ impl Record {
             kind,
             text: clean(text, &self.home),
             call,
+            files: None,
         });
     }
 

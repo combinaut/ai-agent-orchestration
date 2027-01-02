@@ -3,7 +3,11 @@ use super::{
     ChatKind::{self, Event, Owner},
     Record, Unknown, Value,
 };
-use crate::domain::remote::chat::opaque;
+use crate::domain::remote::chat::{
+    opaque,
+    sent::{Delivery, FILES},
+};
+use serde::Deserialize;
 
 impl Record {
     pub(crate) fn claude(&mut self, row: &Value, sid: &str) {
@@ -20,7 +24,7 @@ impl Record {
             return;
         }
         if self.queued {
-            self.claude_content(Unknown, &source["prompt"], origin);
+            self.claude_content(Unknown, &source["prompt"], origin, None);
             return;
         }
         let kind = match row["type"].as_str() {
@@ -31,10 +35,43 @@ impl Record {
             }
             _ => return,
         };
-        self.claude_content(kind, &row["message"]["content"], origin);
+        let delivery = (kind == Unknown)
+            .then(|| Delivery::deserialize(&row["toolUseResult"]).ok())
+            .flatten();
+        self.claude_content(kind, &row["message"]["content"], origin, delivery);
     }
 
-    fn claude_content(&mut self, kind: ChatKind, content: &Value, origin: &Value) {
+    fn files(&mut self, delivery: Delivery, id: &Value) -> bool {
+        let mut cards = delivery
+            .attachments
+            .iter()
+            .filter_map(|a| a.card(&self.home));
+        let files: Vec<_> = cards.by_ref().take(FILES).collect();
+        if files.is_empty() {
+            return false;
+        }
+        let more = cards.next().is_some();
+        self.push(
+            ChatKind::Files,
+            delivery.caption.as_deref().unwrap_or_default(),
+            id,
+        );
+        if let Some(row) = self.items.last_mut() {
+            row.files = Some(files);
+        }
+        if more {
+            self.gap("More files on the Mac");
+        }
+        true
+    }
+
+    fn claude_content(
+        &mut self,
+        kind: ChatKind,
+        content: &Value,
+        origin: &Value,
+        mut delivery: Option<Delivery>,
+    ) {
         let blocks = content.as_array().map_or(&[][..], Vec::as_slice);
         let text = content
             .as_str()
@@ -54,6 +91,13 @@ impl Record {
             self.message(kind, words);
         } else {
             for block in blocks.iter().take(64) {
+                if block["type"] == "tool_result"
+                    && block["is_error"] != true
+                    && let Some(files) = delivery.take()
+                    && self.files(files, &block["tool_use_id"])
+                {
+                    continue;
+                }
                 self.block(kind, block);
             }
             self.truncation(blocks);

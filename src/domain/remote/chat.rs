@@ -1,5 +1,6 @@
 mod clean;
 mod records;
+mod sent;
 pub(crate) use records::Record;
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +51,9 @@ pub(crate) struct ChatItem {
     pub kind: ChatKind,
     pub text: String,
     pub call: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub files: Option<Vec<sent::SentFile>>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +65,7 @@ pub(crate) enum ChatKind {
     Unknown,
     Command,
     Output,
+    Files,
     Diff,
     Question,
     Gap,
