@@ -1016,7 +1016,7 @@ test.each([undefined, "More"])(
   },
 );
 
-test("read attachments keep 64 rows outside the waiting limit", async () => {
+test.each([true, false])("read history keeps 64 rows for attachments=%s", async (attached) => {
   const { box } = open();
   const messages = Array.from({ length: 65 }, (_, i) => ({
     id: crypto.randomUUID(),
@@ -1029,7 +1029,9 @@ test("read attachments keep 64 rows outside the waiting limit", async () => {
     again: false,
     waits: null,
     why: null,
-    files: [{ id: crypto.randomUUID(), name: "Pier.jpg", size: 1234, ready: true, video: false }],
+    files: !attached
+      ? undefined
+      : [{ id: crypto.randomUUID(), name: "Pier.jpg", size: 1234, ready: true, video: false }],
   }));
   localStorage.setItem(KEY, JSON.stringify({ messages }));
   tell();

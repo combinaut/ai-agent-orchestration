@@ -50,7 +50,10 @@ const root = useTemplateRef<HTMLElement>("root");
 /** Each step of an open run. */
 const openSteps = ref(new Set<string>());
 const talk = computed(() => chat.talk.value);
-const blocks = computed(() => blocksOf(talk.value?.items ?? []));
+const { outbox } = chat;
+const said = computed(() => outbox.kept.value.messages.filter(({ seat }) => seat === row.seat));
+const wakes = computed(() => new Map(said.value.map(({ id }) => ["orch inbox " + id, id])));
+const blocks = computed(() => blocksOf(talk.value?.items ?? [], wakes.value));
 const isOld = computed(() => gone !== undefined || chat.isOld.value);
 const hasFailed = computed(() => chat.earlier.value === "failed" && gone === undefined);
 /** What stands above the first item. It keeps its height while the words are old. */
@@ -104,23 +107,12 @@ function follow() {
 }
 
 provide("chat", chat);
-const { outbox } = chat;
-const said = computed(() => outbox.kept.value.messages.filter(({ seat }) => seat === row.seat));
 const last = computed(() => talk.value?.items.at(-1)?.id);
-const wakes = computed(
-  () => new Map(said.value.filter((m) => m.files?.length).map((m) => ["orch inbox " + m.id, m])),
-);
-const isWake = (block: Block) =>
-  block.item.kind === "Owner" && wakes.value.has(block.item.text.trim());
-function anchor(message: Message) {
-  const { after, state } = message;
-  const block = blocks.value.find(
-    ({ id, steps }) => id === after || steps?.some((step) => step.id === after),
-  );
-  const wake = blocks.value.find(
-    (b) => isWake(b) && wakes.value.get(b.item.text.trim()) === message,
-  );
-  return (wake || block)?.id ?? (state === "read" && !message.files?.length ? undefined : "");
+function anchor({ id, after, state }: Message) {
+  const wake = blocks.value.find((b) => b.wake === id);
+  const block =
+    wake ?? blocks.value.find((b) => b.id === after || b.steps?.some((step) => step.id === after));
+  return block?.id ?? (state === "read" || (state === "sent" && after) ? undefined : "");
 }
 const saidBelow = computed(() => {
   const below = new Map<string, Message[]>();
@@ -164,7 +156,7 @@ onBeforeUnmount(() => chat.rest());
     </button>
     <p v-else-if="top !== undefined" class="chat-top">{{ top }}</p>
     <template v-for="block in blocks" :key="block.id">
-      <template v-if="isWake(block)" />
+      <template v-if="block.wake" />
       <chat-events
         v-else-if="block.steps && block.run === 'events'"
         :events="block.steps"
@@ -201,6 +193,7 @@ onBeforeUnmount(() => chat.rest());
       <chat-sent
         v-for="message in saidBelow.get(block.id)"
         :key="message.id"
+        :data-item="block.wake === message.id ? block.id : undefined"
         :message="message"
         @again="outbox.sendAgain(message.id)"
       />

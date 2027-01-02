@@ -55,22 +55,25 @@ function refresh(recover = false) {
   catalog?.abort();
   const control = new AbortController();
   catalog = control;
-  void load(control.signal, async () => {
-    const response = await chat?.post("/api/chat/files", { ids: [id] }, control);
-    if (!response?.ok) {
-      return;
-    }
-    const [row] = await response.json();
-    if (control.signal.aborted || row?.id !== id) {
-      return;
-    }
-    showFiles(row.files, recover);
-  });
+  load(
+    control.signal,
+    () => chat?.post("/api/chat/files", { ids: [id] }, control),
+    async (response) => {
+      if (!response.ok) {
+        return;
+      }
+      const [row] = await response.json();
+      if (control.signal.aborted || row?.id !== id) {
+        return;
+      }
+      showFiles(row.files, recover);
+    },
+  );
 }
 function showFiles(files: Detail[], recover: boolean) {
   for (const file of files) {
     details.set(file.id, file);
-    if (!file.preview) {
+    if (!file.preview && file.gone && !pictures.has(file.id)) {
       clear(file.id);
     }
   }
@@ -87,22 +90,24 @@ function clear(key: string) {
   pictures.delete(key);
   forgetPhoto(key);
 }
-async function image(item: Item, large: boolean, control: AbortController) {
+function image(item: Item, large: boolean, control: AbortController) {
   const file = item.id;
-  const response = await chat?.post("/api/chat/preview", { id, file, large }, control);
-  if (control.signal.aborted || !response) {
-    return;
-  }
-  if (response.status === 404) {
-    viewer.value?.close();
-    clear(file);
-    refresh(true);
-    return;
-  }
-  if (!response.ok) {
-    return;
-  }
-  await paint(response, control.signal, large ? undefined : file);
+  load(
+    control.signal,
+    () => chat?.post("/api/chat/preview", { id, file, large }, control),
+    async (response) => {
+      if (response.status === 404) {
+        if (large) {
+          viewer.value?.close();
+        } else {
+          clear(file);
+        }
+        refresh(true);
+      } else if (response.ok) {
+        await paint(response, control.signal, large ? undefined : file);
+      }
+    },
+  );
 }
 const valid = (blob: Blob, thumbnail: boolean) =>
   blob.type === "image/jpeg" && blob.size <= (thumbnail ? 96 * 1024 : 2 * 1024 * 1024);
@@ -137,7 +142,7 @@ function small(item: Item) {
   }
   const control = new AbortController();
   pending.set(key, control);
-  void load(control.signal, () => image(item, false, control));
+  image(item, false, control);
 }
 function close() {
   zoom?.abort();
@@ -162,8 +167,9 @@ function open(item: Item, event: MouseEvent) {
   viewer.value?.showModal();
   const control = new AbortController();
   zoom = control;
-  if (details.get(item.id)?.preview) {
-    void load(control.signal, () => image(item, true, control));
+  const detail = details.get(item.id);
+  if (detail?.preview && !detail.gone) {
+    image(item, true, control);
   }
 }
 let y = 0;
@@ -195,18 +201,17 @@ onMounted(() => {
 });
 watch(
   () => visible.size > 0 && message.state !== "sending",
-  (show) => {
+  (show, _, cleanup) => {
     if (show) {
       refresh();
+      cleanup(() => catalog?.abort());
     } else {
-      catalog?.abort();
       details.clear();
     }
   },
 );
 onBeforeUnmount(() => {
   observer.disconnect();
-  catalog?.abort();
   zoom?.abort();
   for (const control of pending.values()) {
     control.abort();

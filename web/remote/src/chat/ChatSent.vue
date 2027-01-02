@@ -10,7 +10,7 @@ const emit = defineEmits<{ again: [] }>();
 
 const WHY = {
   ended: "Not sent · This agent has ended",
-  signed_out: "Not sent · This phone was signed out",
+  signed_out: "Not sent · This device was signed out",
   expired: "Not sent · Nobody read it for 24 hours",
 };
 const SENT = {

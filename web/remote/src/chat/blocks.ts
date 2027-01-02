@@ -8,6 +8,7 @@ type Run = "work" | "events";
 export interface Block {
   id: string;
   item: ChatItem;
+  wake?: string;
   run?: Run;
   steps?: ChatItem[];
 }
@@ -24,20 +25,23 @@ const RUNS: Partial<Record<ChatKind, Run>> = {
   Event: "events",
 };
 
-export function blocksOf(items: readonly ChatItem[]): Block[] {
+function notice({ kind, text }: ChatItem) {
+  if (kind === "Event") {
+    return /^Message from [^\n]+\n(orch inbox [^\n]+)$/.exec(text.trim())?.[1];
+  }
+  return kind === "Owner" || kind === "Unknown" ? text.trim() : undefined;
+}
+
+export function blocksOf(items: readonly ChatItem[], wakes?: ReadonlyMap<string, string>): Block[] {
   const blocks: Block[] = [];
 
   for (const item of items) {
-    const last = blocks.at(-1);
-    const run = RUNS[item.kind];
-
-    if (!run) {
-      blocks.push({ id: item.id, item });
-    } else if (last?.steps && last.run === run) {
-      last.steps.push(item);
-    } else {
-      blocks.push({ id: item.id, item, run, steps: [item] });
+    const wake = wakes?.get(notice(item) ?? "");
+    if (wake) {
+      blocks.push({ id: item.id, item, wake });
+      continue;
     }
+    append(blocks, item);
   }
 
   for (const block of blocks) {
@@ -45,6 +49,19 @@ export function blocksOf(items: readonly ChatItem[]): Block[] {
   }
 
   return blocks;
+}
+
+function append(blocks: Block[], item: ChatItem) {
+  const last = blocks.at(-1);
+  const run = RUNS[item.kind];
+
+  if (!run) {
+    blocks.push({ id: item.id, item });
+  } else if (last?.steps && last.run === run) {
+    last.steps.push(item);
+  } else {
+    blocks.push({ id: item.id, item, run, steps: [item] });
+  }
 }
 
 /** Puts the results of a call behind the first step of that call. */

@@ -94,7 +94,7 @@ function markMissing(files: NonNullable<Draft["files"]>, missing: string[]) {
 const sizeOf = (text: string) => new TextEncoder().encode(text).length;
 /** Only the Mac can say where this message is. */
 const isOpen = ({ state, at }: Message) => state === "sent" || (state === "sending" && at !== 0);
-const archived = (m: Message) => m.state === "read" && m.files?.length;
+const archived = (m: Message) => m.state === "read";
 const isKnown = (at: number) => Math.abs(Date.now() - at) < KNOWN_MS;
 
 /**
@@ -510,17 +510,8 @@ export class Outbox {
     });
   }
 
-  /** A message that was read leaves first, and one that waits never. */
   private makeRoom() {
-    this.shelf.change(({ messages }) => {
-      trimHistory(messages);
-      const read = messages.findIndex((m) => m.state === "read" && !archived(m));
-
-      if (messages.filter((m) => !archived(m)).length >= LIMITS.messages && read !== -1) {
-        messages.splice(read, 1);
-      }
-    });
-
+    this.shelf.change(({ messages }) => trimHistory(messages));
     return this.kept.value.messages.filter((m) => !archived(m)).length < LIMITS.messages;
   }
 
@@ -565,7 +556,10 @@ function waitOf(response?: Response) {
 }
 
 function trimHistory(messages: Message[]) {
-  for (const row of messages.filter(archived).slice(0, -64)) {
-    messages.splice(messages.indexOf(row), 1);
+  const groups = Map.groupBy(messages.filter(archived), (m) => !!m.files?.length);
+  for (const rows of groups.values()) {
+    for (const row of rows.slice(0, -64)) {
+      messages.splice(messages.indexOf(row), 1);
+    }
   }
 }

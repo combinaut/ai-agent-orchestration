@@ -362,7 +362,7 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
       };
     });
     await field(page).fill("Half a tho");
-    await page.getByText("This phone cannot store your words").waitFor();
+    await page.getByText("This device cannot store your words").waitFor();
     mac.now.signedIn = false;
     await visitAgain(page);
     await page.getByRole("button", { name: "Sign in" }).waitFor();
@@ -378,7 +378,7 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
   ) => {
     await fillStorage(page);
     await field(page).fill("x".repeat(3_500));
-    await page.getByText("This phone cannot store your words").waitFor();
+    await page.getByText("This device cannot store your words").waitFor();
     const other = await page.context().newPage();
     await other.goto(mac.url);
     await openChat(other);
@@ -393,7 +393,7 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
   "a sign-out in another tab clears a draft that was never stored": async (page, mac) => {
     await fillStorage(page);
     await field(page).fill("x".repeat(3_500));
-    await page.getByText("This phone cannot store your words").waitFor();
+    await page.getByText("This device cannot store your words").waitFor();
     assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ["pad"]);
     const other = await page.context().newPage();
     await other.goto(`${mac.url}/safety`);

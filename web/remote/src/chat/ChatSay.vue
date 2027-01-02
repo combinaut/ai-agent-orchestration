@@ -78,7 +78,7 @@ const text = computed({
 const notice = computed(
   () =>
     outbox.notices.value[seat] ??
-    (outbox.isFull.value ? "This phone cannot store your words · A reload loses them" : undefined),
+    (outbox.isFull.value ? "This device cannot store your words · A reload loses them" : undefined),
 );
 const { fit } = useKeyboard();
 
