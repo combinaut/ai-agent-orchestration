@@ -29,10 +29,8 @@ impl Index {
             Runtime::Codex => Ok(Some(Peer::Codex(b.session.clone()))),
             Runtime::Claude => {
                 let dir = paths.claude.sessions();
-                Ok(self
-                    .find(&dir, id, Instant::now())?
-                    .filter(|r| r.live(&dir))
-                    .map(Peer::Claude))
+                let record = self.find(&dir, id, Instant::now())?;
+                Ok(record.live(&dir)?.then_some(Peer::Claude(record)))
             }
         }
     }

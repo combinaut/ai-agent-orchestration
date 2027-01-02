@@ -33,7 +33,7 @@ pub(crate) struct Record {
 }
 
 impl Index {
-    pub(super) fn find(&self, dir: &Path, id: Uuid, now: Instant) -> Result<Option<Record>, ()> {
+    pub(super) fn find(&self, dir: &Path, id: Uuid, now: Instant) -> Result<Record, ()> {
         let mut cache = self.0.lock().map_err(|_| ())?;
         if cache
             .as_ref()
@@ -45,11 +45,7 @@ impl Index {
             });
         }
         let records = cache.as_ref().and_then(|s| s.records.as_ref()).ok_or(())?;
-        match records.get(&id) {
-            Some(None) => Err(()),
-            Some(Some(record)) => Ok(Some(record.clone())),
-            None => Ok(None),
-        }
+        records.get(&id).and_then(Clone::clone).ok_or(())
     }
 }
 
@@ -70,7 +66,7 @@ fn scan(dir: &Path) -> io::Result<HashMap<Uuid, Option<Record>>> {
         if count > 256 {
             return Err(io::Error::other("too many session records"));
         }
-        if let Some(record) = read(&path, pid)? {
+        if let Ok(Some(record)) = read(&path, pid) {
             records
                 .entry(record.session_id)
                 .and_modify(|r| *r = None)
@@ -93,26 +89,33 @@ fn read(path: &Path, pid: u32) -> io::Result<Option<Record>> {
     }
     let mut data = Vec::new();
     file.take(65537).read_to_end(&mut data)?;
-    Ok(serde_json::from_slice::<Record>(&data).ok().filter(|r| {
-        data.len() as u64 == meta.len()
-            && r.pid == pid
-            && r.messaging_socket_path.as_os_str().len() <= 104
-    }))
+    if data.len() as u64 != meta.len() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let record: Record = serde_json::from_slice(&data)?;
+    Ok(
+        (record.pid == pid && record.messaging_socket_path.as_os_str().len() <= 104)
+            .then_some(record),
+    )
 }
 
 impl Record {
-    pub(super) fn live(&self, dir: &Path) -> bool {
+    pub(super) fn live(&self, dir: &Path) -> Result<bool, ()> {
         let Some(start) = ProcessId::new(self.pid).and_then(started_ms) else {
-            return false;
+            return Ok(false);
         };
         let path = dir.join(format!("{}.json", self.pid));
-        self.started_at >= start
-            && read(&path, self.pid).ok().flatten().as_ref() == Some(self)
-            && native::check_socket(&self.messaging_socket_path, self.pid).is_ok()
+        let current = match read(&path, self.pid) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            other => other.map_err(|_| ())?,
+        };
+        Ok(self.started_at >= start
+            && current.as_ref() == Some(self)
+            && native::check_socket(&self.messaging_socket_path, self.pid).is_ok())
     }
 
     pub(super) fn connect(&self, dir: &Path) -> Option<std::os::unix::net::UnixStream> {
-        if !self.live(dir) {
+        if !self.live(dir).ok()? {
             return None;
         }
         native::open_socket(&self.messaging_socket_path, self.pid).ok()

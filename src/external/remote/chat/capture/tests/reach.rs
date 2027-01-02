@@ -129,13 +129,9 @@ fn recycled_process_and_changed_session_invalidate_the_route() {
         row[key] = value;
         fs::write(&session.record, row.to_string()).unwrap();
         assert!(!peer.send(&paths, SID, 1));
-        assert!(
-            Hub::default()
-                .routes
-                .route(&paths, &binding)
-                .unwrap()
-                .is_none()
-        );
+        assert!(hub.routes.route(&paths, &binding).unwrap().is_none());
+        let fresh = Hub::default().routes.route(&paths, &binding);
+        assert!(!matches!(fresh, Ok(Some(_))));
     }
 }
 
@@ -166,4 +162,37 @@ fn claude_gets_one_user_frame_without_authentication_or_words() {
     assert_eq!(text.lines().nth(1).unwrap(), format!("orch inbox {SID}"));
     assert!(text.contains("(bell 2)"));
     assert!(text.contains(&format!(" remote take {SID}")));
+}
+
+#[test]
+fn an_incomplete_record_leaves_a_cached_session_unknown() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::resolve(|k| (k == "HOME").then(|| home.path().into())).unwrap();
+    let session = register(&paths);
+    let hub = Hub::default();
+    add(&hub, 1, 1).unwrap();
+    let mut binding = hub.work().unwrap().logs.pop().unwrap().0.binding;
+    binding.session = SID.into();
+    let peer = hub.routes.route(&paths, &binding).unwrap().unwrap();
+    for data in [b"".as_slice(), b"{", &vec![0; 65537]] {
+        fs::write(&session.record, data).unwrap();
+        assert!(hub.routes.route(&paths, &binding).is_err());
+        assert!(!peer.send(&paths, SID, 1));
+    }
+}
+
+#[test]
+fn a_failed_scan_leaves_chat_reach_unknown() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::resolve(|k| (k == "HOME").then(|| home.path().into())).unwrap();
+    fs::create_dir_all(paths.claude.root()).unwrap();
+    fs::write(paths.claude.sessions(), "").unwrap();
+    let hub = Hub::default();
+    let device = add(&hub, 1, 1).unwrap();
+    let mut state = hub.lock().unwrap();
+    state.sources.get_mut("a1").unwrap().binding.session = SID.into();
+    drop(state);
+    let (source, stamp) = hub.work().unwrap().logs.pop().unwrap();
+    hub.refresh(Some(&paths), &source, stamp);
+    assert_eq!(hub.event(device).unwrap().can_send, None);
 }

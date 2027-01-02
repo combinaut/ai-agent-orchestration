@@ -59,8 +59,44 @@ fn scan_is_shared_until_five_seconds_and_recovers_from_overflow() {
     }
     record(dir.path(), 1);
     assert!(find(4, Uuid::nil()).is_err());
-    assert!(find(5, id).unwrap().is_some());
+    assert!(find(5, id).is_ok());
     record(dir.path(), 2);
-    assert!(find(9, id).unwrap().is_some());
+    assert!(find(9, id).is_ok());
     assert!(find(10, id).is_err());
+}
+
+#[test]
+fn a_new_session_stays_unknown_until_the_shared_scan_expires() {
+    let dir = tempfile::tempdir().unwrap();
+    let index = Index::default();
+    let now = Instant::now();
+    let id = Uuid::parse_str(SID).unwrap();
+    let _ = index.find(dir.path(), Uuid::nil(), now);
+    record(dir.path(), 1);
+    for _ in 0..300 {
+        assert!(
+            index
+                .find(dir.path(), id, now + Duration::from_secs(4))
+                .is_err()
+        );
+    }
+    assert!(
+        index
+            .find(dir.path(), id, now + Duration::from_secs(5))
+            .is_ok()
+    );
+}
+
+#[test]
+fn invalid_neighbors_cannot_supply_or_hide_a_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    record(path, 1);
+    record(path, 2);
+    fs::rename(path.join("2.json"), path.join("target")).unwrap();
+    std::os::unix::fs::symlink(path.join("target"), path.join("2.json")).unwrap();
+    fs::write(path.join("3.json"), vec![0; 65537]).unwrap();
+    fs::create_dir(path.join("4.json")).unwrap();
+    let id = Uuid::parse_str(SID).unwrap();
+    assert!(Index::default().find(path, id, Instant::now()).is_ok());
 }
