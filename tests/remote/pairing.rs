@@ -22,3 +22,26 @@ fn used_name_stays_at_step_one() {
     g.key(b'\r');
     g.wait("2 of 3");
 }
+
+#[test]
+fn narrow_guide_shows_links_for_both_steps() {
+    use rustix::termios::{Winsize, tcsetwinsize};
+    let home = setup();
+    let mut guide = Guide::open(&home);
+    tcsetwinsize(
+        &guide.slave,
+        Winsize {
+            ws_row: 29,
+            ws_col: 44,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        },
+    )
+    .unwrap();
+    guide.key(b'a');
+    guide.wait("1 of 3");
+    guide.key(b'\r');
+    guide.wait("https://tailscale.com/download/ios");
+    guide.key(b'\r');
+    guide.wait("https://mac.demo.ts.net/pair");
+}

@@ -6,26 +6,27 @@ use crate::{
 use crossterm::event::KeyCode as Key;
 const IOS: &str = "https://tailscale.com/download/ios";
 pub(in crate::external::remote::guide) fn phone(ui: &mut Ui, login: &str) -> io::Result<Key> {
-    let (w, h) = ui.qr_size()?;
-    let qr = scan(IOS, w, h);
-    let action = if qr == IOS {
-        "On your device, open this link in Safari."
-    } else {
-        "On your device, open Camera and scan this code."
-    };
     let ready = super::super::panel::check(ui, super::status)?;
     let hint = match ready {
         Ok(super::Status::Ready(id)) if id.phone => "",
         _ => "\nCheck that your device is connected to Tailscale.",
     };
-    let body = format!(
-        "{action}\n{qr}\nInstall Tailscale and sign in as {login}.\nAllow the VPN and switch Tailscale on.{hint}\nOnce connected, press Enter on this Mac."
-    );
+    let body = |w, h| {
+        let qr = scan(IOS, w, h);
+        let action = if qr == IOS {
+            "On your device, open this link in Safari."
+        } else {
+            "On your device, open Camera and scan this code."
+        };
+        format!(
+            "{action}\n{qr}\nInstall Tailscale and sign in as {login}.\nAllow the VPN and switch Tailscale on.{hint}\nOnce connected, press Enter on this Mac."
+        )
+    };
     loop {
-        ui.draw(
+        ui.draw_scan(
             "2 of 3 · Tailscale on your device",
-            &body,
             "Already there? Enter   Tab back   Esc cancel",
+            body,
         )?;
         match ui.read_key()? {
             Some(key @ (Key::Enter | Key::Tab | Key::Esc)) => return Ok(key),

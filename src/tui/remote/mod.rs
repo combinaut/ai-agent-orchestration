@@ -89,6 +89,22 @@ pub(crate) fn pair(url: &str, code: &str, width: u16, height: u16) -> String {
     )
 }
 
+impl Ui {
+    pub(crate) fn draw_scan(
+        &mut self,
+        title: &str,
+        keys: &str,
+        body: impl Fn(u16, u16) -> String,
+    ) -> std::io::Result<()> {
+        let (width, height) = self.qr_size()?;
+        let mut text = body(width, height);
+        if width > 0 && !layout(title, &text, keys, width.saturating_sub(4), height).1 {
+            text = body(0, 0);
+        }
+        self.draw(title, &text, keys)
+    }
+}
+
 #[cfg(test)]
 mod tests;
 

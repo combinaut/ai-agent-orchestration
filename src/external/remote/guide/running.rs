@@ -20,10 +20,32 @@ fn mark(done: bool) -> char {
 }
 
 fn pairing(ui: &mut Ui, app: &View, attached: bool, current: &Pair) -> io::Result<()> {
-    let (w, h) = ui.qr_size()?;
+    let p = app.progress;
+    let status = format!(
+        "{} Page opened  {} Passkey  {} Signed in",
+        mark(p.page),
+        mark(p.passkey()),
+        mark(p.signed())
+    );
+    let hint = hint(app, current, p);
+    ui.draw_scan(
+        "3 of 3 · Pair your device",
+        &format!(
+            "{}b back   q {}   Esc cancel",
+            if p.passkey() { "" } else { "n new code   " },
+            if attached { "close" } else { "switch off" }
+        ),
+        |w, h| {
+            let body = prompt(app, current, w, h);
+            format!("{body}\n{status}\n{hint}")
+        },
+    )
+}
+
+fn prompt(app: &View, current: &Pair, w: u16, h: u16) -> String {
     let p = app.progress;
     let seconds = app.remaining;
-    let body = if p.passkey() {
+    if p.passkey() {
         crate::tui::remote::SAVED.into()
     } else if seconds == 0 {
         Problem::Expired.text()
@@ -35,24 +57,7 @@ fn pairing(ui: &mut Ui, app: &View, attached: bool, current: &Pair) -> io::Resul
             seconds / 60,
             seconds % 60
         )
-    };
-    let status = format!(
-        "{} Page opened  {} Passkey  {} Signed in",
-        mark(p.page),
-        mark(p.passkey()),
-        mark(p.signed())
-    );
-    let hint = hint(app, current, p);
-    let body = format!("{body}\n{status}\n{hint}");
-    ui.draw(
-        "3 of 3 · Pair your device",
-        &body,
-        &format!(
-            "{}b back   q {}   Esc cancel",
-            if p.passkey() { "" } else { "n new code   " },
-            if attached { "close" } else { "switch off" }
-        ),
-    )
+    }
 }
 
 fn running(
