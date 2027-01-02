@@ -62,6 +62,10 @@ impl Log {
     ) -> std::result::Result<T, Error> {
         self.change(|conn| {
             let mut db = super::begin(conn)?;
+            let locked_out = match super::super::commands::pending_lock_out(&self.folder) {
+                Ok(id) => id,
+                Err(error) => return Ok(Err(error)),
+            };
             let pending = match self.pending() {
                 Ok(value) => value,
                 Err(error) => return Ok(Err(error)),
@@ -72,6 +76,9 @@ impl Log {
                 drop(db);
                 db = super::begin(conn)?;
                 p.cancel(&db, false)?;
+            }
+            if let Some(id) = locked_out {
+                cancel(&db, Some(id), false)?;
             }
             let value = work(&db)?;
             db.commit()?;

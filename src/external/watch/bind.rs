@@ -94,12 +94,7 @@ pub(crate) fn renew(paths: &Paths, id: &str, clear: bool) -> bool {
     coordinator
 }
 
-pub(crate) fn save(
-    root: &Path,
-    dest: &Path,
-    expected: Option<&str>,
-    prior: Option<&Value>,
-) -> Result<()> {
+fn save(root: &Path, dest: &Path, expected: Option<&str>, prior: Option<&Value>) -> Result<()> {
     let socket = required("CLAUDE_CODE_MESSAGING_SOCKET")?;
     let token = required("CLAUDE_CODE_MESSAGING_TOKEN")?;
     let pid = Path::new(&socket)

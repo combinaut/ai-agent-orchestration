@@ -112,3 +112,54 @@ fn take_uses_the_running_tool_when_session_ids_are_inherited() {
         assert_eq!(result.stdout_str(), "From the owner's phone:\ngreen\n");
     }
 }
+
+#[test]
+fn lock_out_cancels_waiting_text_across_processes_with_a_locked_log() {
+    let home = Home::with_a_phone();
+    let db = waiting_message(&home);
+    db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    assert_eq!(home.run(&["lock-out", "Phone 1"]).code, Some(0));
+    drop(db);
+    assert!(home.state("signed-out.json").is_file());
+    let _server = home.start("Open http");
+    assert_eq!(
+        home.run(&["take", ID]).text.trim(),
+        "No new message with this id."
+    );
+    assert!(!home.state("signed-out.json").exists());
+}
+
+#[test]
+fn interrupted_lock_out_prevents_pickup_when_both_writes_fail() {
+    let home = Home::with_a_phone();
+    let db = waiting_message(&home);
+    std::fs::create_dir(home.state("signed-out.json.tmp")).unwrap();
+    db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let locked = home.run(&["lock-out", "Phone 1"]);
+    assert_eq!(locked.code, Some(0), "{}", locked.text);
+    assert!(locked.text.contains("pending"));
+    let mut next: serde_json::Value = serde_json::from_str(super::DEVICES).unwrap();
+    next["devices"][0]["id"] = ID.into();
+    std::fs::write(home.state("devices.json"), next.to_string()).unwrap();
+    assert_eq!(home.run(&["lock-out", "Phone 1"]).code, Some(1));
+    drop(db);
+    assert_eq!(
+        home.run(&["take", ID]).text.trim(),
+        "No new message with this id."
+    );
+    assert!(home.state("lock-out.json").exists());
+}
+
+fn waiting_message(home: &Home) -> Connection {
+    assert_eq!(home.run(&["take", ID]).code, Some(1));
+    let db = Connection::open(home.state("log.db")).unwrap();
+    let phones: serde_json::Value = serde_json::from_str(super::DEVICES).unwrap();
+    let device = phones["devices"][0]["id"].as_str().unwrap();
+    db.execute(
+        "INSERT INTO messages(id,device,role,text,state,wakes,made,changed)
+         VALUES(?1,?2,7,'green','waiting',0,unixepoch(),unixepoch())",
+        (ID, device),
+    )
+    .unwrap();
+    db
+}

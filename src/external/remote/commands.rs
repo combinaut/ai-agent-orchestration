@@ -7,7 +7,7 @@ use super::{
     kept,
     log::{Log, MAX_PAGES},
 };
-use crate::domain::remote::{DeviceName, Event};
+use crate::domain::remote::{DeviceId, DeviceName, Event};
 use std::{fs::File, io, path::PathBuf, sync::Arc};
 
 pub(crate) fn devices(state: PathBuf) -> Result<Vec<Listed>, Error> {
@@ -21,6 +21,14 @@ pub(crate) fn lock_out(state: PathBuf, name: &DeviceName) -> Result<(), Error> {
 }
 
 const PENDING: &str = "lock-out.json";
+
+pub(super) fn pending_lock_out(folder: &Folder) -> Result<Option<DeviceId>, super::log::Error> {
+    let failed = |e| super::log::Error::Pending(folder.path(PENDING), e);
+    let saved = folder.read(PENDING, 64).map_err(failed)?;
+    saved
+        .map(|bytes| serde_json::from_slice(&bytes).map_err(|e| failed(e.into())))
+        .transpose()
+}
 
 pub(super) struct LockOut {
     folder: Folder,
@@ -40,6 +48,9 @@ impl LockOut {
     pub(super) fn begin(folder: Folder, name: &DeviceName) -> Result<Self, Error> {
         let change = Self::take(folder)?;
         change.finish()?;
+        if change.folder.identity(PENDING)?.is_some() {
+            return Err(Error::Busy);
+        }
         let id = DeviceFile::of_any_host(change.folder.clone()).find(name)?;
         change
             .folder
@@ -48,13 +59,18 @@ impl LockOut {
     }
 
     pub(super) fn finish(&self) -> Result<(), Error> {
-        let Some(bytes) = self.folder.read(PENDING, 64)? else {
+        let Some(id) = pending_lock_out(&self.folder)? else {
             return Ok(());
         };
-        let id = serde_json::from_slice(&bytes).map_err(io::Error::from)?;
         DeviceFile::of_any_host(self.folder.clone()).remove(id)?;
+        let log = Log::new(self.folder.clone(), MAX_PAGES);
+        if log.write(Event::LockedOut(id)).is_err()
+            && let Err(error) = log.defer_cancellation(id)
+        {
+            eprintln!("orch: device locked out, message cancellation pending ({error})");
+            return Ok(());
+        }
         crate::external::publish::remove_if_exists(&self.folder.path(PENDING))?;
-        let _ = Log::new(self.folder.clone(), MAX_PAGES).write(Event::LockedOut(id));
         Ok(())
     }
 }

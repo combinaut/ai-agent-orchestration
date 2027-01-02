@@ -22,6 +22,10 @@ impl Log {
         if self.write(Event::SignedOut(id)).is_ok() {
             return Ok(());
         }
+        self.defer_cancellation(id)
+    }
+
+    pub(in crate::external::remote) fn defer_cancellation(&self, id: DeviceId) -> io::Result<()> {
         let _guard = lock(&self.folder)?;
         let mut pending = devices(&self.folder)?;
         if pending.contains(&id) {

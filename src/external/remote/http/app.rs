@@ -12,7 +12,7 @@ use crate::{
     watchers::remote::{AgentsHub, Collected, MultiSource, POLL_INTERVAL},
 };
 use axum::http::StatusCode;
-use std::{sync::Arc, time::Duration};
+use std::{io, sync::Arc, time::Duration};
 
 #[derive(Clone)]
 pub(in crate::external::remote) struct App {
@@ -111,7 +111,8 @@ impl App {
     pub(in crate::external::remote) async fn follow(self, stay: impl Fn() -> Option<Stay>) {
         let app = self.clone();
         let mut inbox = mailbox::Mailbox::default();
-        let _stop = crate::watchers::remote::mailbox::start(move || inbox.tick(&app));
+        let worker = crate::watchers::remote::mailbox::start(move || inbox.tick(&app));
+        let _stop = mailbox_started(worker, io::stderr());
         tokio::select! {()=self.chat.follow(self.auth.clone(),self.sessions.clone())=>(),()=self.sessions_loop(stay)=>()}
     }
     async fn sessions_loop(&self, stay: impl Fn() -> Option<Stay>) {
@@ -177,4 +178,23 @@ impl App {
     pub(in crate::external::remote) fn jobs_full(&self) -> bool {
         self.jobs.full()
     }
+}
+
+fn mailbox_started<T>(worker: io::Result<T>, mut faults: impl io::Write) -> Option<T> {
+    if let Err(error) = &worker {
+        let _ = writeln!(
+            faults,
+            "orch: cannot start mailbox ({error}), restart to deliver queued messages"
+        );
+    }
+    worker.ok()
+}
+
+#[test]
+fn a_failed_mailbox_start_reports_the_cause_and_recovery() {
+    let mut faults = Vec::new();
+    let failure = io::Error::other("no threads");
+    assert!(mailbox_started::<()>(Err(failure), &mut faults).is_none());
+    let text = String::from_utf8(faults).unwrap();
+    assert!(text.contains("mailbox") && text.contains("no threads") && text.contains("restart"));
 }
