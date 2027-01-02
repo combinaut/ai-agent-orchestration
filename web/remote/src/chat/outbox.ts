@@ -1,4 +1,14 @@
-import { alone, type Draft, FRESH, LIMITS, type Message, own, Shelf } from "#app/chat/draft.ts";
+import {
+  alone,
+  type Draft,
+  FRESH,
+  holdQuestions,
+  LIMITS,
+  type Message,
+  own,
+  questionsHeldFor,
+  Shelf,
+} from "#app/chat/draft.ts";
 import type { ChatSend } from "#app/types/ChatSend.ts";
 import type { ChatSent } from "#app/types/ChatSent.ts";
 import { ref } from "vue";
@@ -67,8 +77,6 @@ export class Outbox {
   readonly isFull = this.shelf.isFull;
   private readonly hooks: Hooks;
   private visit?: Visit | undefined;
-  /** The Mac takes no question before this time. */
-  private askFrom = 0;
   /** The draft that waits for the lock. The field is free for new words. */
   private readonly leaving = ref<Leaving>();
 
@@ -121,8 +129,6 @@ export class Outbox {
   private fits(seat: string, text: string) {
     if (sizeOf(text) > LIMITS.bytes) {
       this.notices.value[seat] = "Too long";
-    } else if (text !== "" && !this.makeRoom()) {
-      this.notices.value[seat] = "Too many messages wait";
     } else {
       return text !== "";
     }
@@ -130,13 +136,19 @@ export class Outbox {
     return false;
   }
 
-  /** Returns false when another tab has sent or changed the draft. */
+  /** Returns false when another tab has sent or changed the draft, or has taken the last room. */
   private enter(seat: string, { id, text }: Draft, after?: string) {
     this.shelf.refresh();
-    const { drafts } = this.kept.value;
-    const isHere = drafts[seat]?.id === id || this.leaving.value?.isReplaced === true;
+    const { drafts, messages } = this.kept.value;
+    const isInField = drafts[seat]?.id === id;
 
-    if (!isHere) {
+    if (!isInField && !this.leaving.value?.isReplaced) {
+      return false;
+    }
+
+    if (!messages.some((one) => one.id === id) && !this.makeRoom()) {
+      this.putBack(seat, isInField ? "" : text, "Too many messages wait");
+
       return false;
     }
 
@@ -204,7 +216,7 @@ export class Outbox {
   private deliver() {
     // Another tab can have the answer.
     this.shelf.refresh();
-    const visit = this.owned();
+    const { visit } = this;
     const address = visit && this.hooks.address(visit.seat);
     const message = visit && this.nextUp(visit);
 
@@ -255,19 +267,18 @@ export class Outbox {
     }
   }
 
-  /** Only this tab has the words that the storage did not take. */
-  private owned() {
-    const { visit, isFull } = this;
-    const isAlone = isFull.value && visit?.end.signal.aborted === false;
-
-    return visit?.isOwner || isAlone ? visit : undefined;
+  /** The messages that this tab sends and asks for. */
+  private ownMessages({ seat, isOwner, end }: Visit) {
+    return this.kept.value.messages.filter(
+      (one) =>
+        one.seat === seat && (isOwner || (!end.signal.aborted && this.shelf.isOnlyHere(one.id))),
+    );
   }
 
-  private nextUp({ seat, sending }: Visit) {
-    const { messages } = this.kept.value;
-    const first = messages.find((one) => one.seat === seat && one.state === "sending");
+  private nextUp(visit: Visit) {
+    const first = this.ownMessages(visit).find(({ state }) => state === "sending");
 
-    return sending === undefined && first?.at === 0 ? first : undefined;
+    return visit.sending === undefined && first?.at === 0 ? first : undefined;
   }
 
   private async isTaken(id: string, response?: Response) {
@@ -295,7 +306,7 @@ export class Outbox {
 
   /** Both the agent and the route can be missing. None when the Mac does not tell. */
   private async whyMissing(id: string) {
-    if (Date.now() < this.askFrom) {
+    if (questionsHeldFor() > 0) {
       return undefined;
     }
 
@@ -326,15 +337,21 @@ export class Outbox {
     });
 
     if (back) {
-      const { seat, text } = back;
-      const draft = this.draftOf(seat);
-      this.write(seat, draft === "" ? text : `${text}\n${draft}`);
-      this.notices.value[seat] = notice;
+      this.putBack(back.seat, back.text, notice);
     }
   }
 
+  private putBack(seat: string, text: string, notice: string) {
+    if (text !== "") {
+      const draft = this.draftOf(seat);
+      this.write(seat, draft === "" ? text : `${text}\n${draft}`);
+    }
+
+    this.notices.value[seat] = notice;
+  }
+
   private planAsk(after: number) {
-    const visit = this.owned();
+    const { visit } = this;
 
     if (!visit || visit.isAsking) {
       return;
@@ -344,33 +361,34 @@ export class Outbox {
     visit.askTimer = undefined;
 
     if (this.openFor(visit).length > 0) {
-      const wait = Math.max(after, this.askFrom - Date.now());
+      const wait = Math.max(after, questionsHeldFor());
       visit.askTimer = setTimeout(() => void this.ask(visit), wait);
     }
   }
 
-  private openFor({ seat, sending }: Visit) {
-    return this.kept.value.messages.filter(
-      (one) => one.seat === seat && isOpen(one) && one.id !== sending,
-    );
+  private openFor(visit: Visit) {
+    return this.ownMessages(visit).filter((one) => isOpen(one) && one.id !== visit.sending);
   }
 
   private async ask(visit: Visit) {
     const asked = this.openFor(visit).map(({ id, state, at }) => ({ id, state, at }));
     visit.askTimer = undefined;
 
-    if (asked.length === 0) {
+    if (asked.length === 0 || questionsHeldFor() > 0) {
+      this.planAsk(0);
       return;
     }
 
     visit.isAsking = true;
-    const { rows } = await this.askMac(asked.map(({ id }) => id));
+    const { status, rows } = await this.askMac(asked.map(({ id }) => id));
     visit.isAsking = false;
 
     for (const one of asked) {
       const row = rows.find(({ id }) => id === one.id);
 
-      if (row?.state === "unknown") {
+      if (status === 404) {
+        this.edit(one.id, (message) => isSame(message, one) && giveUp(message));
+      } else if (row?.state === "unknown") {
         this.edit(one.id, (message) => miss(message, one));
       } else if (row) {
         this.learn(row);
@@ -385,7 +403,11 @@ export class Outbox {
     const response = await this.hooks.post("/api/chat/sent", { ids });
     const status = response?.status ?? 0;
     const rows = status === 200 ? await read<ChatSent[]>(response) : [];
-    this.askFrom = Date.now() + (waitOf(response) ?? 0);
+    const wait = waitOf(response);
+
+    if (wait !== undefined) {
+      holdQuestions(wait);
+    }
 
     return { status, rows: Array.isArray(rows) ? rows : [] };
   }
@@ -412,15 +434,24 @@ export class Outbox {
   }
 }
 
+type Asked = Pick<Message, "state" | "at">;
+
+/** No newer answer has come. */
+const isSame = (message: Message, asked: Asked) =>
+  message.state === asked.state && message.at === asked.at;
+
+/** Nobody can say where the message is, so the owner decides. */
+const giveUp = (message: Message) =>
+  Object.assign(message, { state: "unknown", waits: null, again: false, at: 0 });
+
 /** The Mac does not know an open message. It never came, or the Mac has forgotten it. */
-function miss(message: Message, asked: Pick<Message, "state" | "at">) {
-  // A newer answer counts.
-  if (message.state !== asked.state || message.at !== asked.at) {
+function miss(message: Message, asked: Asked) {
+  if (!isSame(message, asked)) {
     return;
   }
 
   if (message.state === "sent" || message.again || !isKnown(message.at)) {
-    Object.assign(message, { state: "unknown", waits: null, again: false });
+    giveUp(message);
   } else if (message.tries > RETRY_AFTER_MS.length) {
     message.state = "not_sent";
   }

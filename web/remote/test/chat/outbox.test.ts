@@ -1,4 +1,4 @@
-import { forgetKept, KEY, LIMITS, readKept } from "#app/chat/draft.ts";
+import { DRAFTS_KEY, forgetKept, KEY, LIMITS, readKept } from "#app/chat/draft.ts";
 import { type Address, Outbox } from "#app/chat/outbox.ts";
 import type { ChatSend } from "#app/types/ChatSend.ts";
 import type { ChatSent } from "#app/types/ChatSent.ts";
@@ -227,7 +227,8 @@ test("a page out of view asks for nothing", async () => {
 });
 
 /** What a browser tells the other tabs after a change. */
-const tell = () => dispatchEvent(new StorageEvent("storage", { key: KEY }));
+const tell = () =>
+  dispatchEvent(new StorageEvent("storage", { key: KEY, newValue: localStorage.getItem(KEY) }));
 
 test("the last writer of two tabs keeps the draft, and no tab loses a message", async () => {
   const one = open();
@@ -721,7 +722,8 @@ test("a draft that is a message already makes no second one", async () => {
   await wait();
   const { id = "", text = "" } = first() ?? {};
   const { messages } = readKept();
-  localStorage.setItem(KEY, JSON.stringify({ drafts: { a: { id, text } }, messages }));
+  localStorage.setItem(DRAFTS_KEY, JSON.stringify({ a: { id, text } }));
+  localStorage.setItem(KEY, JSON.stringify({ messages }));
   tell();
   await box.send("a");
   assert.equal(box.kept.value.messages.length, 1);
@@ -817,3 +819,155 @@ test("a chat asks only for its own messages", async () => {
   await wait();
   assert.deepEqual(asks, [[id]]);
 });
+
+test("words that the storage did not take push out no message of another tab", async () => {
+  realLocks();
+  const small = smallStorage();
+  const one = open();
+  const two = open();
+  await wait();
+  small.isFull = true;
+  one.box.write("a", "Long");
+  small.isFull = false;
+  await say(two.box);
+  one.box.write("a", "x");
+  const { drafts, messages } = readKept();
+  assert.deepEqual([drafts["a"]?.text, messages.length], ["x", 1]);
+  tell();
+  await wait();
+  assert.deepEqual([one.sends.length, two.sends.length], [1, 0]);
+});
+
+test("a draft stays in its page when another tab sends the older words", async () => {
+  const small = smallStorage();
+  const one = open();
+  one.box.write("a", "Hel");
+  small.isFull = true;
+  one.box.write("a", "Hello");
+  small.isFull = false;
+  const two = open();
+  await two.box.send("a");
+  tell();
+  assert.equal(one.box.draftOf("a"), "Hello");
+  assert.equal(one.box.kept.value.messages.length, 1);
+});
+
+test("a newer answer of another tab wins over one that the storage did not take", async () => {
+  const small = smallStorage();
+  const slow = later();
+  const one = open([slow.answer]);
+  await say(one.box);
+  await wait();
+  small.isFull = true;
+  slow.give(503);
+  await wait();
+  const { messages } = readKept();
+  small.isFull = false;
+  const read = messages.map((message) => Object.assign(message, { state: "read" }));
+  localStorage.setItem(KEY, JSON.stringify({ messages: read }));
+  tell();
+  assert.equal(one.first()?.state, "read");
+});
+
+test("words that the storage did not take give no tab the seat", async () => {
+  realLocks();
+  const small = smallStorage();
+  const one = open();
+  const two = open();
+  await say(one.box);
+  await wait();
+  tell();
+  small.isFull = true;
+  two.box.write("a", "Draft");
+  tell();
+  await wait(9_000);
+  assert.deepEqual([one.asks.length, two.asks.length], [3, 0]);
+});
+
+test("a sign-out reaches a tab whose words the storage did not take", async () => {
+  const small = smallStorage();
+  small.isFull = true;
+  const { box } = open();
+  box.write("a", "One");
+  vi.useRealTimers();
+  const channel = new BroadcastChannel(KEY);
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin
+  channel.postMessage(null);
+  await vi.waitFor(() => assert.equal(box.draftOf("a"), ""));
+  channel.close();
+});
+
+test.each([false, true])(
+  "a Mac without the routes leaves the choice to the owner, reload: %s",
+  async (isReload) => {
+    const one = open([404, 404], [503, 404, 404]);
+    await say(one.box);
+    await wait();
+    assert.equal(one.first()?.state, "sending");
+    one.box.pause();
+    const two = isReload ? open([404], [404, 404]) : one;
+    two.box.resume("a");
+    await wait(60_000);
+    assert.equal(two.first()?.state, "unknown");
+    assert.equal(one.sends.length + (isReload ? two.sends.length : 0), 1);
+    await say(two.box, "More");
+    await wait();
+    assert.equal(two.box.draftOf("a"), "More");
+    assert.equal(two.box.notices.value["a"], "This Mac cannot take messages yet");
+  },
+);
+
+test("a 429 holds the questions of each tab, also after a reload", async () => {
+  const one = open([], [429]);
+  const two = open();
+  two.box.pause();
+  await say(one.box);
+  await wait(3_000);
+  one.box.pause();
+  two.box.resume("a");
+  const three = open();
+  await wait(59_999);
+  assert.deepEqual([one.asks.length, two.asks.length, three.asks.length], [1, 0, 0]);
+  await wait(1);
+  assert.deepEqual([two.asks.length, three.asks.length], [1, 1]);
+});
+
+test("a clock that was set back does not hold the questions", async () => {
+  const one = open([], [429]);
+  await say(one.box);
+  await wait(3_000);
+  one.box.pause();
+  vi.setSystemTime(Date.now() - DAY_MS);
+  const two = open();
+  await wait();
+  assert.equal(two.asks.length, 1);
+});
+
+test.each([undefined, "More"])(
+  "two tabs that send at once keep to the room, new words: %s",
+  async (more) => {
+    const one = open();
+    one.at.now = undefined;
+
+    for (let count = 1; count < LIMITS.messages; count += 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      await say(one.box);
+    }
+
+    const free = busyLock();
+    const two = open();
+    two.at.now = undefined;
+    const first = say(one.box, "One");
+    const second = say(two.box, "Two", "b");
+
+    if (more !== undefined) {
+      two.box.write("b", more);
+    }
+
+    free();
+    assert.deepEqual(await Promise.all([first, second]), [true, false]);
+    assert.equal(readKept().messages.length, LIMITS.messages);
+    assert.equal(two.box.draftOf("b"), more === undefined ? "Two" : "Two\nMore");
+    assert.equal(two.box.notices.value["b"], "Too many messages wait");
+  },
+);

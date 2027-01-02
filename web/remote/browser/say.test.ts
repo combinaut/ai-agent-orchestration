@@ -85,6 +85,9 @@ const LOUD = new Set([
   "two open tabs that send one draft make one message",
   "a Mac that takes no messages gives the words back and ends no agent",
   "a full storage says so, and the draft stays over the lock screen",
+  "a draft that a full storage did not take pushes out no message of another tab",
+  "a sign-out in another tab clears a draft that was never stored",
+  "a Mac without the routes and a cut question leave the choice to the owner",
   "no chat text shines through the box, the jump button or the gap above the tabs",
   "the jump button stands just above the tabs when the box does not float",
 ]);
@@ -104,6 +107,23 @@ async function sendsOnlyOnce(mac: Mac) {
   const { rows, sends } = mac.chat.inbox;
   assert.deepEqual([rows.size, new Set(sends.map(({ id }) => id)).size], [1, 1]);
 }
+
+/** Leaves 2,048 characters in the storage of the origin. */
+const fillStorage = (page: Page) =>
+  page.evaluate(() => {
+    let pad = "";
+
+    for (let step = 2 ** 23; step >= 1; step /= 2) {
+      try {
+        localStorage.setItem("pad", pad + "x".repeat(step));
+        pad += "x".repeat(step);
+      } catch {
+        // The next step is smaller.
+      }
+    }
+
+    localStorage.setItem("pad", pad.slice(2_048));
+  });
 
 const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
   "a message goes from Sending over Sent to Read": async (page, mac) => {
@@ -276,7 +296,7 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     mac.chat.inbox.rows.clear();
     await page.goto(mac.url);
     await openChat(page);
-    await page.getByText("The Mac no longer knows this").waitFor();
+    await page.getByText("The Mac does not know this").waitFor();
     assert.equal(mac.chat.inbox.sends.length, 1);
     await again(page).tap();
     await page.getByText("Sent", { exact: true }).waitFor();
@@ -331,6 +351,67 @@ const CASES: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
     await visitAgain(page);
     await enterChat(page);
     assert.equal(await field(page).inputValue(), "Half a tho");
+  },
+
+  "a draft that a full storage did not take pushes out no message of another tab": async (
+    page,
+    mac,
+  ) => {
+    await fillStorage(page);
+    await field(page).fill("x".repeat(3_500));
+    await page.getByText("This phone cannot store your words").waitFor();
+    const other = await page.context().newPage();
+    await other.goto(mac.url);
+    await openChat(other);
+    await say(other, "Hello");
+    await mine(other, "Hello").waitFor();
+    await field(page).fill("Short");
+    await mine(other, "Hello").getByText("Sent", { exact: true }).waitFor();
+    assert.equal(await field(page).inputValue(), "Short");
+    await sendsOnlyOnce(mac);
+  },
+
+  "a sign-out in another tab clears a draft that was never stored": async (page, mac) => {
+    await fillStorage(page);
+    await field(page).fill("x".repeat(3_500));
+    await page.getByText("This phone cannot store your words").waitFor();
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ["pad"]);
+    const other = await page.context().newPage();
+    await other.goto(`${mac.url}/safety`);
+    await other.getByRole("button", { name: "Sign out" }).waitFor();
+    mac.now.signedIn = false;
+    await other.getByRole("button", { name: "Sign out" }).tap();
+    await other.getByRole("button", { name: "Sign in" }).waitFor();
+    await visitAgain(page);
+    await page.getByRole("button", { name: "Sign in" }).waitFor();
+    mac.now.signedIn = true;
+    await visitAgain(page);
+    await enterChat(page);
+    assert.equal(await field(page).inputValue(), "");
+  },
+
+  "a Mac without the routes and a cut question leave the choice to the owner": async (
+    page,
+    mac,
+  ) => {
+    mac.chat.inbox.hasRoutes = false;
+    let sends = 0;
+    page.on("request", (request) => {
+      sends += Number(request.url().endsWith("/api/chat/send"));
+    });
+    await page.route("**/api/chat/sent", (route) => route.abort(), { times: 1 });
+    await say(page, "Hello");
+    await page.waitForFunction(
+      () => JSON.parse(localStorage.getItem("orch-messages") ?? "{}").messages?.[0]?.next > 0,
+    );
+    await page.reload();
+    await openChat(page);
+    await mine(page, "Hello").getByText("The Mac does not know this").waitFor();
+    assert.ok(await again(page).isVisible());
+    assert.equal(sends, 1);
+    await say(page, "More");
+    await page.getByText("This Mac cannot take messages yet").waitFor();
+    assert.equal(await field(page).inputValue(), "More");
   },
 
   "the keyboard hides the tabs, and the box stands on it": async (page) => {
