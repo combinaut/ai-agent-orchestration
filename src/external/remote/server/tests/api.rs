@@ -169,6 +169,8 @@ fn todo_answer_rejects_two_answer_forms() {
     run(|addr, own| {
         let mut browser = Browser::signed_in(addr, own);
         let answer = json!({"id":"w-0123456789abcdef","version":"v","request_id":"0123456789abcdef0123456789abcdef","choice":1,"text":"Other"});
+        assert_eq!(status(&browser.post_to("api/todo/answer", &answer)), "410");
+        browser.reload();
         assert_eq!(status(&browser.post_to("api/todo/answer", &answer)), "400");
     });
 }
