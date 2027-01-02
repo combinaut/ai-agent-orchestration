@@ -36,6 +36,7 @@ pub(crate) struct ChatEvent {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct ChatPage {
+    /// Empty while the log is not read.
     pub generation: String,
     pub items: Vec<ChatItem>,
     pub before: Option<String>,

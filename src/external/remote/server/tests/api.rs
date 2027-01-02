@@ -25,6 +25,7 @@ fn anonymous_session_opens_with_a_usable_token_and_no_safety_access() {
         let info = json_body(&response);
         assert_eq!(info["signed_in"], false);
         assert_eq!(info["seconds_left"], 0);
+        assert!(info["device"].is_null());
         let cookie = response
             .split_once("set-cookie: ")
             .unwrap()
@@ -61,6 +62,18 @@ fn same_origin_api_reads_leave_idle_time_running() {
         age(own, 241);
         assert_eq!(status(&browser.get("api/safety")), "401");
         assert_eq!(read(&browser, "api/session")["signed_in"], false);
+    });
+}
+
+#[test]
+fn each_session_of_a_device_has_the_same_tag() {
+    run(|addr, own| {
+        let tag = |browser: &Browser| read(browser, "api/session")["device"].clone();
+        let first = tag(&Browser::signed_in(addr, own));
+        assert!(first.is_string());
+        let mut other = Browser::open(addr);
+        other.sign_in(2);
+        assert_eq!(tag(&other), first);
     });
 }
 
