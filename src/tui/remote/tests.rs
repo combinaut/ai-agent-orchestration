@@ -8,7 +8,7 @@ fn each_failure_names_the_next_action() {
         (Port(8765), "port 8765. Close it, then press r"),
         (Replace("target"), "shares target at this address"),
         (Unknown, "public or has a setup orch does not know"),
-        (Login("owner"), "Sign in on the phone as owner"),
+        (Login("owner"), "sign in to Tailscale as owner"),
         (Https, "Click Enable HTTPS"),
         (Changed, "Remove them and pair again?"),
         (Expired, "Press n for a new one"),
@@ -89,7 +89,7 @@ fn qr_field_includes_the_quiet_zone_in_true_color() {
 #[test]
 fn a_short_window_explains_how_to_see_the_keys() {
     let text = layout(
-        "Pair your phone",
+        "Pair your device",
         &"long line of instructions ".repeat(14),
         "n new code   q switch off   Esc quit",
         26,

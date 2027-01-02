@@ -17,6 +17,6 @@ expression: "picture(&mut app, 96, 18)"
                       │       Settings resolve.
                       │
                       │
-
+                                                                                     orch 1.9.0
  ↑↓ select · PgUp/PgDn scroll · r recheck · / filter
                               Enter fix    f fix all    esc close

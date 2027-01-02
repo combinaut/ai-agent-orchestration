@@ -30,8 +30,8 @@ fn saved_examples() {
     let expected = include_str!("fixtures/settings/custom.out");
     #[cfg(feature = "remote")]
     let expected = expected.replace(
-        "ORCH_HERDR_UPDATE_POPUP=",
-        "ORCH_HERDR_REMOTE_POPUP=1\nORCH_HERDR_UPDATE_POPUP=",
+        "ORCH_WORKER_AVOID=",
+        "ORCH_HERDR_REMOTE_POPUP=1\nORCH_WORKER_AVOID=",
     );
     assert_eq!(good.stdout, expected.as_bytes());
     assert_eq!(good.stderr, include_bytes!("fixtures/settings/custom.err"));

@@ -65,7 +65,7 @@ fn config(folder: &Folder) -> io::Result<Config> {
         });
     }
     Err(io::Error::other(
-        "Run orch remote to set up your phone first.",
+        "Run orch remote to set up your device first.",
     ))
 }
 

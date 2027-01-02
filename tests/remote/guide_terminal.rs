@@ -154,13 +154,13 @@ fn hidden_choices_ignore_enter() {
 }
 
 #[test]
-fn hidden_name_accepts_quit() {
+fn hidden_name_cancels_without_stopping() {
     let home = setup();
     let mut g = Guide::open(&home);
     g.key(b'a');
     g.wait("Tab back");
     shrink(&mut g);
-    g.master.write_all(b"xq").unwrap();
+    g.master.write_all(b"xq\x03").unwrap();
     assert_eq!(g.end(), Some(0));
 }
 
@@ -180,7 +180,7 @@ if [ ! -f unreadable ]; then echo yes >unreadable; echo broken; exit; fi
     assert!(home.state("unreadable").exists());
     g.wait("Remote is on");
     assert_eq!(fs::read_to_string(home.state("pid")).unwrap(), pid);
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
 }
 

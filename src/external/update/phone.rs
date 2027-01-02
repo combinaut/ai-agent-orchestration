@@ -34,7 +34,7 @@ pub(super) fn replace(
         .is_ok_and(|result| result.status.code() == Some(USAGE_ERROR));
     if unsupported {
         pause.finish()?;
-        progress("The phone app is not part of this release and is now off.");
+        progress("The remote app is not part of this release and is now off.");
     } else {
         pause.enable()?;
     }
@@ -44,7 +44,7 @@ pub(super) fn replace(
 pub(super) fn restart(binary: &Path) -> io::Result<()> {
     if state()?.join("background.json").try_exists()? {
         let command = Exec::cmd(binary).args(["remote", "restart-background"]);
-        run(command, 90, "Restarting the phone app")?;
+        run(command, 90, "Restarting the remote app")?;
     }
     Ok(())
 }

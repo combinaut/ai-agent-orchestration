@@ -6,7 +6,8 @@ import type { MachineSnapshot } from "#app/types/MachineSnapshot.ts";
 import { kList, kListItem } from "konsta/vue";
 import { computed } from "vue";
 
-const { machine, machinePaused, safety, safetyPaused } = defineProps<{
+const { machine, machinePaused, safety, safetyPaused, version } = defineProps<{
+  version?: string;
   machine?: MachineSnapshot;
   machinePaused: boolean;
   safety: SafetyLoad;
@@ -64,4 +65,5 @@ const items = computed(
       </template>
     </k-list-item>
   </k-list>
+  <p v-if="version" class="kit-soft px-4 text-center text-sm">{{ version }} on your Mac</p>
 </template>

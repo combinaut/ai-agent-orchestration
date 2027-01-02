@@ -4,4 +4,4 @@ export type SessionInfo = { signed_in: boolean, csrf: string, seconds_left: numb
 /**
  * The same for each session of one paired device.
  */
-device: string | null, };
+device: string | null, version?: string, };

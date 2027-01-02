@@ -99,8 +99,10 @@ impl App {
             .min(2)
             .min(area.height.saturating_sub(2));
         frame.render_widget(keys, bottom(area, hints).inner(Margin::new(1, 0)));
-        let gap = u16::from(hints > 0 && area.height >= 5);
-        bottom(area, gap);
+        let version = Line::from(crate::domain::display_version())
+            .style(HINT)
+            .right_aligned();
+        frame.render_widget(version, bottom(area, 1).inner(Margin::new(1, 0)));
         let extra = self.feedback();
         if !extra.lines.is_empty() {
             let feedback = Paragraph::new(extra).wrap(wrap);

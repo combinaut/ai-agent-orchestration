@@ -5,7 +5,12 @@ fn popup_at_supported_widths() {
     let (mut app, _home) = super::sidebar::popup();
     for width in [44, 80, 94, 120] {
         app.side = Side::List;
-        insta::assert_snapshot!(format!("popup_{width}"), picture(&mut app, width, 28));
+        let screen = picture(&mut app, width, 28);
+        assert_eq!(screen.matches(&crate::domain::display_version()).count(), 1);
+        let plain = format!("orch {}", crate::domain::update::CURRENT);
+        let actual = crate::domain::display_version();
+        let normal = screen.replace(&actual, &format!("{plain:>width$}", width = actual.len()));
+        insta::assert_snapshot!(format!("popup_{width}"), normal);
     }
 }
 
@@ -17,6 +22,7 @@ fn narrow_list_and_page_take_turns() {
     app.event(&key(Key::Right));
     let page = picture(&mut app, 44, 28);
     assert!(page.contains("Architect::Demo"));
+    assert!(page.contains(&crate::domain::display_version()) && page.contains("esc close"));
     assert!(!page.contains("Theme & tab bar"));
     insta::assert_snapshot!("narrow_page", page);
     app.event(&click(MouseButton::Left, 41, 0));
@@ -174,7 +180,7 @@ fn click_footer(app: &mut App, action: Hit) {
 }
 
 #[test]
-fn blank_row_separates_the_split_from_key_hints() {
+fn running_version_separates_the_split_from_key_hints() {
     let (mut app, _home) = setup(Page::Models);
     let screen = picture(&mut app, 94, 28);
     let lines: Vec<_> = screen.lines().collect();
@@ -183,12 +189,12 @@ fn blank_row_separates_the_split_from_key_hints() {
         .position(|line| line.contains("Enter edit"))
         .unwrap();
     assert!(lines[hints - 2].contains('│'));
-    assert_eq!(lines[hints - 1], "");
+    assert_eq!(lines[hints - 1].trim(), crate::domain::display_version());
     let short = picture(&mut app, 94, 6);
     let lines: Vec<_> = short.lines().collect();
     let hints = lines
         .iter()
         .position(|line| line.contains("Enter edit"))
         .unwrap();
-    assert!(lines[hints - 1].contains('│'));
+    assert_eq!(lines[hints - 1].trim(), crate::domain::display_version());
 }

@@ -24,6 +24,7 @@ fn anonymous_session_opens_with_a_usable_token_and_no_safety_access() {
         let response = get(addr, "api/session", HOST, LOGIN);
         let info = json_body(&response);
         assert_eq!(info["signed_in"], false);
+        assert!(info.get("version").is_none());
         assert_eq!(info["seconds_left"], 0);
         assert!(info["device"].is_null());
         let cookie = response
@@ -39,7 +40,9 @@ fn anonymous_session_opens_with_a_usable_token_and_no_safety_access() {
             origin: browser::ORIGIN,
             token: info["csrf"].as_str().unwrap().into(),
         };
-        assert_eq!(status(&browser.get("api/safety")), "401");
+        let denied = browser.get("api/safety");
+        assert_eq!(status(&denied), "401");
+        assert!(!denied.contains(crate::domain::update::CURRENT));
         assert_eq!(status(&browser.post(&json!({"pair": own.code}))), "200");
     });
 }
@@ -57,6 +60,7 @@ fn same_origin_api_reads_leave_idle_time_running() {
         assert_eq!(safety["log"]["entries"][0]["event"], "signed in");
         let info = read(&browser, "api/session");
         assert_eq!(info["signed_in"], true);
+        assert_eq!(info["version"], crate::domain::display_version());
         assert!(info["csrf"] == browser.token && info["csrf"] != old);
         assert!(info["seconds_left"].as_u64().unwrap() <= 240);
         age(own, 241);

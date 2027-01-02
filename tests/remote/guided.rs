@@ -37,26 +37,6 @@ mod guide_terminal;
 use guide_terminal::{Guide, setup};
 
 #[test]
-fn back_from_name_and_code_keeps_remote_on() {
-    let home = setup();
-    let mut g = Guide::open(&home);
-    for code in [false, true] {
-        g.key(b'a');
-        g.wait("Tab back");
-        if code {
-            g.key(b'\r');
-            g.wait("b back");
-            g.key(b'b');
-        } else {
-            g.key(b'\t');
-        }
-        g.wait("Keep this window open");
-    }
-    g.key(b'q');
-    assert_eq!(g.end(), Some(0));
-}
-
-#[test]
 fn a_changed_login_stops_before_serving() {
     let home = setup();
     let mut g = Guide::start(&home);
@@ -134,7 +114,7 @@ fn a_lost_route_reopens_only_when_free() {
         }
         g.wait("Remote is on");
     }
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
 }
 
@@ -152,7 +132,7 @@ fn serve_exit_is_detected_even_with_stale_status() {
     g.key(b'r');
     g.wait("Remote is on");
     fs::write(home.state("tailscale"), FAKE).unwrap();
-    g.key(b'q');
+    g.stop_sharing();
     assert_eq!(g.end(), Some(0));
 }
 
@@ -192,3 +172,6 @@ fn guide_names_the_mac_for_https() {
 
 #[path = "background.rs"]
 mod background;
+
+#[path = "pairing.rs"]
+mod pairing;

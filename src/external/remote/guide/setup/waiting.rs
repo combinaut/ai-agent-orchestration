@@ -3,25 +3,37 @@ use crate::{
     external::remote::tailscale::control::{browser, sign_in},
     tui::remote::{DNS, MAC, scan},
 };
+use crossterm::event::KeyCode as Key;
 const IOS: &str = "https://tailscale.com/download/ios";
-pub(super) fn phone(ui: &mut Ui, login: &str, again: bool) -> io::Result<()> {
-    let (w, h) = ui.qr_size()?;
-    let qr = scan(IOS, w, h);
-    let action = if qr == IOS {
-        "Open this address on your phone."
-    } else {
-        "Scan this with the camera."
+pub(in crate::external::remote::guide) fn phone(ui: &mut Ui, login: &str) -> io::Result<Key> {
+    let ready = super::super::panel::check(ui, super::status)?;
+    let hint = match ready {
+        Ok(super::Status::Ready(id)) if id.phone => "",
+        _ => "\nCheck that your device is connected to Tailscale.",
     };
-    let hint = if again {
-        Problem::Phone.text()
-    } else {
-        "Waiting for your phone…".into()
+    let body = |w, h| {
+        let qr = scan(IOS, w, h);
+        let action = if qr == IOS {
+            "On your device, open this link in Safari."
+        } else {
+            "On your device, open Camera and scan this code."
+        };
+        format!(
+            "{action}\n{qr}\nInstall Tailscale and sign in as {login}.\nAllow the VPN and switch Tailscale on.{hint}\nOnce connected, press Enter on this Mac."
+        )
     };
-    let body = format!(
-        "✔ Tailscale on this Mac\n✔ Signed in as {login}\n● Tailscale on your phone\n{action} Install the app, same account.\n{qr}\n{hint}"
-    );
-    ui.draw("Your phone, connected to orch", &body, "Esc quit")?;
-    ui.wait(Instant::now() + POLL).map(drop)
+    loop {
+        ui.draw_scan(
+            "2 of 3 · Tailscale on your device",
+            "Already there? Enter   Tab back   Esc cancel",
+            body,
+        )?;
+        match ui.read_key()? {
+            Some(key @ (Key::Enter | Key::Tab | Key::Esc)) => return Ok(key),
+            Some(Key::Char('q')) => ui.stop_sharing()?,
+            _ => {}
+        }
+    }
 }
 
 pub(super) fn login(ui: &mut Ui, again: bool) -> io::Result<()> {

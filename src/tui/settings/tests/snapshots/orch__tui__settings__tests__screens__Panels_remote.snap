@@ -1,6 +1,5 @@
 ---
 source: src/tui/settings/tests/screens.rs
-assertion_line: 84
 expression: "picture(&mut app, 94, 28)"
 ---
    Sidebar            │ Panels
@@ -28,6 +27,6 @@ expression: "picture(&mut app, 94, 28)"
                       │
                       │
                       │
-
+                                                                                   orch 1.9.0
  Enter edit  u default  / filter
                                           esc close

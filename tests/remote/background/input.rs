@@ -63,12 +63,17 @@ fn busy_guide_waits_for_a_key() {
     assert_eq!(panel.end(), Some(0));
 }
 
-#[test]
-fn stalled_service_does_not_block_close() {
-    use rustix::fs::{FlockOperation, fcntl_lock};
-    use std::{io::Read, os::unix::net::UnixListener};
+use std::{
+    io::{Read, Write},
+    os::unix::net::{UnixListener, UnixStream},
+};
 
-    let home = setup();
+fn service(home: &Home) -> (Guide, UnixStream, fs::File) {
+    connect(home, &["--popup"])
+}
+
+fn connect(home: &Home, args: &[&str]) -> (Guide, UnixStream, fs::File) {
+    use rustix::fs::{FlockOperation, fcntl_lock};
     let lock = fs::File::create(home.state("instance.lock")).unwrap();
     lock.set_permissions(fs::Permissions::from_mode(0o600))
         .unwrap();
@@ -76,9 +81,22 @@ fn stalled_service_does_not_block_close() {
     fs::write(home.state("background.json"), "{}").unwrap();
     let socket = UnixListener::bind(home.state("ui")).unwrap();
     socket.set_nonblocking(true).unwrap();
-    let mut panel = Guide::launch(home.orch(&["--popup"]));
+    let attached = args.is_empty();
+    let server = std::thread::spawn(move || {
+        let mut peer = accept(&socket);
+        if attached {
+            assert_eq!(request(&mut peer), "View");
+            reply(&mut peer, "Waiting", None);
+        }
+        peer
+    });
+    let panel = Guide::launch(home.orch(args).env("NO_COLOR", "1"));
+    (panel, server.join().unwrap(), lock)
+}
+
+fn accept(socket: &UnixListener) -> UnixStream {
     let until = Instant::now() + Duration::from_secs(3);
-    let mut peer = loop {
+    let peer = loop {
         if let Ok((peer, _)) = socket.accept() {
             break peer;
         }
@@ -87,6 +105,13 @@ fn stalled_service_does_not_block_close() {
     };
     peer.set_nonblocking(false).unwrap();
     peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    peer
+}
+
+#[test]
+fn stalled_service_does_not_block_close() {
+    let home = setup();
+    let (mut panel, mut peer, _lock) = service(&home);
     peer.read_exact(&mut [0; 2]).unwrap();
     let start = Instant::now();
     panel.key(b'q');
@@ -116,3 +141,26 @@ fn local_read_error_keeps_the_panel_open() {
     panel.key(b'q');
     assert_eq!(panel.end(), Some(0));
 }
+
+fn request(peer: &mut UnixStream) -> serde_json::Value {
+    let mut header = [0; 2];
+    peer.read_exact(&mut header).unwrap();
+    let mut body = vec![0; u16::from_be_bytes(header) as usize];
+    peer.read_exact(&mut body).unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+fn reply(peer: &mut UnixStream, stage: &str, code: Option<&str>) {
+    let view = serde_json::json!({"Ok": {
+        "origin": "https://mac.demo.ts.net", "login": "user@example.org",
+        "progress": {"page": false, "wrong": false, "stage": stage},
+        "remaining": 300, "percent": 0, "expired": false, "activity": [], "code": code
+    }});
+    let body = serde_json::to_vec(&view).unwrap();
+    peer.write_all(&u16::try_from(body.len()).unwrap().to_be_bytes())
+        .unwrap();
+    peer.write_all(&body).unwrap();
+}
+
+#[path = "resume.rs"]
+mod resume;

@@ -68,7 +68,7 @@ descriptions! {
     "herdr.socket" => ("Sets the connection used to talk to Herdr.", INSTALL),
     "remote_control.architects" => ("Enables Remote Control for architect sessions.", SESSION),
     "remote.stay_signed_in" => (
-        "Sets how long a phone without use stays signed in to orch remote, in builds that have it.",
+        "Sets how long an idle device stays signed in to orch remote, in builds that have it.",
         LIVE
     ),
     "user_todo.status_dir" => ("Sets the folder the to-do list reads for work status.", BOTH),

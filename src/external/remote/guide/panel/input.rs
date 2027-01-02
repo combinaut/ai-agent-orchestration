@@ -5,12 +5,12 @@ use super::{
 use crate::external::remote::commands::{LockOut, SwitchOff};
 use crate::{domain::remote::DeviceName, tui::remote::panel::Mode};
 
-enum Action {
+pub(super) enum Action {
     Start(bool),
     Stop(SwitchOff),
     Remove(LockOut),
     Add(DeviceName),
-    Back,
+    Back(bool),
 }
 
 impl Panel {
@@ -20,7 +20,7 @@ impl Panel {
         let mut pending = None;
         loop {
             let next = Instant::now() + TICK;
-            let (panel, page) = super::work(ui, &mut pending, move || {
+            let (panel, page) = super::work(ui, &mut pending, self.current.is_some(), move || {
                 let result = self.poll();
                 (self, result)
             })?;
@@ -29,7 +29,7 @@ impl Panel {
                 Ok(page) => page,
                 Err(error) => {
                     ui.message("Cannot read Remote", &error.to_string(), "q close")?;
-                    super::work::until(ui, &mut pending, next)?;
+                    super::work::until(ui, &mut pending, next, self.current.is_some())?;
                     continue;
                 }
             };
@@ -42,7 +42,7 @@ impl Panel {
                     self = self.run(ui, &mut pending, action)?;
                 }
             }
-            super::work::until(ui, &mut pending, next)?;
+            super::work::until(ui, &mut pending, next, self.current.is_some())?;
         }
     }
 
@@ -50,9 +50,10 @@ impl Panel {
         let message = match action {
             Action::Start(_) => "Starting Remote…",
             Action::Stop(_) => "Switching off…",
-            Action::Remove(_) => "Locking out phone…",
-            Action::Add(_) | Action::Back => {
-                return super::work(ui, pending, move || self.execute(action));
+            Action::Remove(_) => "Locking out the device…",
+            Action::Add(name) => return self.add(ui, pending, &name),
+            Action::Back(_) => {
+                return super::work(ui, pending, false, move || self.execute(action));
             }
         };
         super::work::change(ui, pending, message, move || self.execute(action))
@@ -76,18 +77,24 @@ impl Panel {
     ) -> io::Result<Option<Action>> {
         loop {
             *selected = (*selected).min(page.phones.len().saturating_sub(1));
+            if page.mode == Mode::Ready
+                && let Some(name) = self.resume.take()
+            {
+                return self.device_name(ui, page, Some(&name));
+            }
             ui.show(page, *selected)?;
             let key = if let Some(key) = pending.take() {
                 key
             } else if Instant::now() >= next {
                 return Ok(None);
-            } else if let Some(key) = ui.key()? {
+            } else if let Some(key) = ui.read_key()? {
                 key
             } else {
                 continue;
             };
             match key {
-                Key::Char('q') => return Err(io::ErrorKind::Interrupted.into()),
+                Key::Esc if self.current.is_some() => return Ok(Some(Action::Back(false))),
+                Key::Esc | Key::Char('q') => return Err(io::ErrorKind::Interrupted.into()),
                 Key::Up => {
                     *selected = selected.saturating_sub(1);
                     continue;
@@ -112,13 +119,13 @@ impl Panel {
         key: Key,
     ) -> io::Result<Option<Action>> {
         match key {
-            Key::Char(' ') if matches!(page.mode, Mode::Ready | Mode::Unavailable) => {
-                if !ui.ask("Switch off? Phones must sign in again.")? {
+            Key::Char('s') if matches!(page.mode, Mode::Ready | Mode::Unavailable) => {
+                if !ui.ask(crate::tui::remote::STOP)? {
                     return Ok(None);
                 }
                 Ok(Some(Action::Stop(SwitchOff::begin(self.folder.clone())?)))
             }
-            Key::Char(' ') if page.mode == Mode::Off => {
+            Key::Char('s') if page.mode == Mode::Off => {
                 self.prepare(ui)?;
                 Ok(Some(Action::Start(false)))
             }
@@ -134,10 +141,8 @@ impl Panel {
                     LockOut::begin(self.folder.clone(), &phone.name).map_err(io::Error::other)?;
                 Ok(Some(Action::Remove(change)))
             }
-            Key::Char('a') if page.mode == Mode::Ready => {
-                Ok(running::name(ui, "iPhone", true)?.map(Action::Add))
-            }
-            Key::Char('b') if self.current.is_some() => Ok(Some(Action::Back)),
+            Key::Char('a') if page.mode == Mode::Ready => self.device_name(ui, page, None),
+            Key::Char('b') if self.current.is_some() => Ok(Some(Action::Back(true))),
             _ => Ok(None),
         }
     }
@@ -156,7 +161,7 @@ impl Panel {
         background::remember(&self.folder, &site, &route)
     }
 
-    fn apply(&mut self, action: Action) -> io::Result<()> {
+    pub(super) fn apply(&mut self, action: Action) -> io::Result<()> {
         let path = self.folder.path("");
         match action {
             Action::Start(restart) => {
@@ -169,13 +174,16 @@ impl Panel {
             }
             Action::Remove(change) => change.finish().map_err(io::Error::other)?,
             Action::Add(name) => {
-                if let Some(window) = &self.window {
-                    self.current = Some(running::make(window, name)?.0);
+                if let Some(window) = &mut self.window {
+                    self.current = Some(running::start(window, &self.folder, name)?);
                 }
             }
-            Action::Back => {
+            Action::Back(back) => {
                 self.ask(Request::Cancel)?;
-                self.current = None;
+                let pair = self.current.take();
+                if back {
+                    self.resume = pair.map(|pair| pair.name);
+                }
             }
         }
         Ok(())

@@ -1,6 +1,6 @@
 use super::layout;
 use crate::tui::window;
-use crossterm::event::{Event, KeyCode as Key, KeyModifiers};
+use crossterm::event::{Event, KeyCode as Key, KeyEventKind, KeyModifiers};
 use ratatui::{
     DefaultTerminal,
     layout::Margin,
@@ -19,6 +19,7 @@ type Monitor = Box<dyn FnMut(&mut Ui) -> io::Result<()>>;
 
 pub(crate) struct Ui {
     pub(crate) popup: bool,
+    pub(crate) foreground: bool,
     pub(crate) monitor: Option<Monitor>,
     pub(crate) route_warning: Option<String>,
     pub(super) blocked: bool,
@@ -37,6 +38,7 @@ impl Ui {
         let (screen, terminal) = window::Screen::enter()?;
         Ok(Self {
             popup: false,
+            foreground: false,
             monitor: None,
             route_warning: None,
             blocked: true,
@@ -74,6 +76,17 @@ impl Ui {
     }
 
     pub(crate) fn key(&mut self) -> io::Result<Option<Key>> {
+        match self.read_key()? {
+            Some(Key::Esc) => Err(quit()),
+            key => Ok(key),
+        }
+    }
+
+    pub(crate) fn read_key(&mut self) -> io::Result<Option<Key>> {
+        self.read(false)
+    }
+
+    pub(super) fn read(&mut self, confirming: bool) -> io::Result<Option<Key>> {
         if self.stop.load(Ordering::Relaxed) || !window::connected() {
             return Err(quit());
         }
@@ -85,11 +98,22 @@ impl Ui {
             return Ok(None);
         };
         let ctrl_c = key.modifiers.contains(KeyModifiers::CONTROL) && key.code == Key::Char('c');
-        if key.code == Key::Esc || ctrl_c {
+        if ctrl_c {
             return Err(quit());
         }
-        if self.blocked || self.route_warning.is_some() {
+        if key.code == Key::Esc {
+            return Ok(Some(Key::Esc));
+        }
+        if key.kind == KeyEventKind::Release
+            || key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+        {
+            return Ok(None);
+        }
+        if self.blocked || (!confirming && self.route_warning.is_some()) {
             return match key.code {
+                Key::Char('q') if self.foreground => Ok(Some(Key::Esc)),
                 Key::Char('q') => Err(quit()),
                 _ => Ok(None),
             };
@@ -98,22 +122,40 @@ impl Ui {
     }
 
     pub(crate) fn wait(&mut self, until: Instant) -> io::Result<Option<char>> {
+        match self.wait_key(until)? {
+            Some(Key::Esc) => Err(quit()),
+            Some(Key::Char(c)) => Ok(Some(c)),
+            _ => Ok(None),
+        }
+    }
+
+    pub(crate) fn wait_key(&mut self, until: Instant) -> io::Result<Option<Key>> {
         while Instant::now() < until {
-            match self.key()? {
-                Some(Key::Char('q')) => return Err(quit()),
-                Some(Key::Char(c)) => return Ok(Some(c)),
+            match self.read_key()? {
+                Some(Key::Char('q')) => {
+                    self.stop_sharing()?;
+                    return Ok(None);
+                }
+                Some(key @ (Key::Esc | Key::Char(_))) => return Ok(Some(key)),
                 _ => {}
             }
         }
         Ok(None)
     }
 
+    pub(crate) fn stop_sharing(&mut self) -> io::Result<()> {
+        if !self.foreground || self.ask(super::STOP)? {
+            return Err(quit());
+        }
+        Ok(())
+    }
+
     pub(crate) fn retry(&mut self, message: &str) -> io::Result<()> {
         loop {
             self.draw("Check setup", message, "r try again   Esc quit")?;
-            match self.key()? {
+            match self.read_key()? {
                 Some(Key::Char('r')) => return Ok(()),
-                Some(Key::Char('q')) => return Err(quit()),
+                Some(Key::Char('q') | Key::Esc) => self.stop_sharing()?,
                 _ => {}
             }
         }
@@ -147,52 +189,5 @@ impl Ui {
             Err(quit())
         }
     }
-
-    pub(crate) fn input(&mut self, title: &str, initial: &str) -> io::Result<String> {
-        self.entry(title, "", initial, false)?.ok_or_else(quit)
-    }
-
-    pub(crate) fn entry(
-        &mut self,
-        title: &str,
-        hint: &str,
-        initial: &str,
-        back: bool,
-    ) -> io::Result<Option<String>> {
-        let keys = if back {
-            "Type to replace   Enter accept   Tab back   Esc quit"
-        } else {
-            "Type to replace   Enter accept   Esc quit"
-        };
-        let mut value = initial.to_owned();
-        let mut fresh = true;
-        loop {
-            let mut body = format!("› {value}▏");
-            if !hint.is_empty() {
-                body.push('\n');
-                body.push_str(hint);
-            }
-            self.draw(title, &body, keys)?;
-            match self.key()? {
-                Some(Key::Tab) if back => return Ok(None),
-                Some(Key::Enter) => return Ok(Some(value)),
-                Some(Key::Backspace) => {
-                    value.pop();
-                }
-                Some(Key::Char(c)) if !c.is_control() && value.len() < 128 => {
-                    value = append(value, fresh, c);
-                }
-                _ => continue,
-            }
-            fresh = false;
-        }
-    }
 }
-
-fn append(mut value: String, fresh: bool, c: char) -> String {
-    if fresh {
-        value.clear();
-    }
-    value.push(c);
-    value
-}
+mod entry;

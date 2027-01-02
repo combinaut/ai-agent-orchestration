@@ -21,6 +21,6 @@ expression: "picture(&mut app, width, 22)"
                       │       Run gh auth login.
                       │
                       │
-
+                                                                                                             orch 1.9.0
  ↑↓ scroll · PgUp/PgDn page
                                                 Enter run    Esc cancel

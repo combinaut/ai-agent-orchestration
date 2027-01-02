@@ -36,7 +36,7 @@ esac
         usize::from(restart != 0)
     );
     if restart != 0 {
-        assert!(text.contains("Orch was updated but the phone app is off"));
+        assert!(text.contains("Orch was updated but the remote app is off"));
     }
 }
 

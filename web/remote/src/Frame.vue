@@ -410,6 +410,7 @@ async function pickTab(next: View) {
                 v-if="activeTab === 'more'"
                 :machine="machine"
                 :machine-paused="live.shown.machine.value !== undefined"
+                :version="session.version.value"
                 :safety="safety.state.value"
                 :safety-paused="safety.pause.value !== undefined"
                 @pick="active = $event"
