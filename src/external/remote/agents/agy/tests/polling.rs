@@ -1,5 +1,13 @@
 use super::*;
 use crate::domain::remote::agents::pane_id;
+use crate::external::remote::{
+    agents::{
+        Collector, read_models,
+        tests::{fake_herdr, temp_paths},
+    },
+    chat::Hub,
+    todo::PaneChecks,
+};
 
 #[test]
 fn every_pane_gets_a_turn_and_keeps_its_session_between_turns() {
@@ -107,17 +115,11 @@ fn command_time_is_charged_to_one_poll() {
 
 #[test]
 fn collector_publishes_the_verified_session_to_the_hub() {
-    use crate::external::remote::{
-        agents::{
-            Collector,
-            tests::{fake_herdr, temp_paths},
-        },
-        chat::Hub,
-        todo::PaneChecks,
-    };
     let home = tempfile::tempdir().unwrap();
     let paths = temp_paths(home.path());
+    seed_conversation(home.path(), A);
     let mut row = agent("one");
+    row["cwd"] = json!("/elsewhere");
     row["workspace_id"] = json!("w");
     let snap = json!({"workspaces":[{"workspace_id":"w","label":"desk"}],"panes":[],
         "agents":[row],"process":{"process_info":process("one",1)}});
@@ -133,9 +135,34 @@ fn collector_publishes_the_verified_session_to_the_hub() {
     let hub = Hub::default();
     let mut collector = Collector::new(&paths, sock);
     collector.chat = Some((&hub, &mut cache));
-    collector
+    let (snapshot, _) = collector
         .collect_with_raw(1, &mut PaneChecks::default())
         .unwrap();
+    assert_eq!(
+        snapshot.others[0].model.as_deref(),
+        Some("Gemini Hydrogen (Medium)")
+    );
     assert_eq!(hub.session_for(&pane_id(&row)).as_deref(), Some(A));
     handle.join().unwrap();
+}
+
+fn seed_conversation(home: &Path, id: &str) {
+    let dir = home.join(".gemini/antigravity-cli/conversations");
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = rusqlite::Connection::open(dir.join(format!("{id}.db"))).unwrap();
+    db.execute_batch(
+        "CREATE TABLE gen_metadata(idx INTEGER,data BLOB);
+         INSERT INTO gen_metadata VALUES(1,x'0a1baa011847656d696e6920487964726f67656e20284d656469756d29');
+         CREATE TABLE trajectory_metadata_blob(data BLOB);
+         INSERT INTO trajectory_metadata_blob VALUES(x'0a0c66696c653a2f2f2f73616d65');",
+    )
+    .unwrap();
+}
+
+#[test]
+fn sessionless_pane_does_not_borrow_a_model_from_its_folder() {
+    let home = tempfile::tempdir().unwrap();
+    seed_conversation(home.path(), B);
+    let models = read_models(&temp_paths(home.path()), &[agent("one")]);
+    assert!(models.is_empty());
 }

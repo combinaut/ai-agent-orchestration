@@ -15,7 +15,7 @@ use crate::{
 };
 use serde_json::Value;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -69,11 +69,6 @@ impl<'a> Collector<'a> {
         }
         let mut live = Live::poll(self.paths, &mut data.agents, &self.questions, pane_checks)?;
 
-        let models = read_models(self.paths, &data.agents);
-        let signals_dir = self.paths.claude.root().join("coordinator/worker-signals");
-        let asking = signals::asking(&signals_dir);
-        let (snap, names) = project(&data, &groups, &models, &asking, now_utc, degraded);
-        live.resolve(names);
         if let Some((hub, presence)) = &mut self.chat {
             presence.enrich(
                 &mut data.agents,
@@ -81,6 +76,13 @@ impl<'a> Collector<'a> {
                 &session,
                 &hub.priority(),
             );
+        }
+        let models = read_models(self.paths, &data.agents);
+        let signals_dir = self.paths.claude.root().join("coordinator/worker-signals");
+        let asking = signals::asking(&signals_dir);
+        let (snap, names) = project(&data, &groups, &models, &asking, now_utc, degraded);
+        live.resolve(names);
+        if let Some((hub, _)) = &self.chat {
             hub.update(self.paths, &data, &snap);
         }
         Ok((snap, live))
@@ -130,65 +132,31 @@ fn copy_text_if_missing(dst: &mut Value, src: &Value, key: &str) {
 fn read_models(paths: &Paths, agents: &[Value]) -> HashMap<String, String> {
     // Cutoff for starting new model reads after sensor setup; active reads finish.
     let sensors = Sensors::new(paths);
-    let gemini_dir = paths
-        .claude
-        .home()
-        .join(".gemini/antigravity-cli/conversations");
+    let gemini_dir = agy::root(paths.claude.home()).join("conversations");
     let until = Instant::now() + MODEL_BUDGET;
-    let expired = || Instant::now() >= until;
-    let mut claimed = claimed_gemini(agents);
-    let mut folders = HashSet::new();
     let mut models = HashMap::new();
     for agent in agents.iter().take(MAX_AGENTS) {
-        if expired() {
+        if Instant::now() >= until {
             break;
         }
         let pane = text(agent, "pane_id");
         if pane.is_empty() {
             continue;
         }
-        let found = live_model(
-            agent,
-            &sensors,
-            &gemini_dir,
-            &mut claimed,
-            &mut folders,
-            &expired,
-        );
-        if let Some(model) = found {
+        if let Some(model) = live_model(agent, &sensors, &gemini_dir) {
             models.insert(pane.to_owned(), model);
         }
     }
     models
 }
 
-fn claimed_gemini(agents: &[Value]) -> HashSet<String> {
-    agents
-        .iter()
-        .take(MAX_AGENTS)
-        .filter(|a| matches!(text(a, "agent"), "gemini" | "agy"))
-        .filter_map(|a| {
-            let sid = text(&a["agent_session"], "value");
-            (!sid.is_empty()).then(|| sid.to_owned())
-        })
-        .collect()
-}
-
-fn live_model(
-    agent: &Value,
-    sensors: &Sensors,
-    gemini_dir: &Path,
-    claimed: &mut HashSet<String>,
-    folders: &mut HashSet<String>,
-    expired: &dyn Fn() -> bool,
-) -> Option<String> {
+fn live_model(agent: &Value, sensors: &Sensors, gemini_dir: &Path) -> Option<String> {
     let pane = text(agent, "pane_id");
     let sid = text(&agent["agent_session"], "value");
     match text(agent, "agent") {
         "claude" => sensors.claude_model(pane, sid),
         "codex" => sensors.codex_model(sid),
         "gemini" | "agy" if !sid.is_empty() => gemini_sensor::read(gemini_dir, sid)?.0,
-        "gemini" | "agy" => gemini_sensor::folder(gemini_dir, agent, claimed, folders, expired)?.0,
         _ => None,
     }
 }
