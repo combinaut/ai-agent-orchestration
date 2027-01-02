@@ -106,3 +106,42 @@ fn legacy_merge_checks_the_short_name_and_number() {
         );
     }
 }
+
+#[test]
+fn conversational_merges_require_the_same_pull() {
+    let url = "https://github.com/combinaut/infra/pull/890";
+    check_open_pull("", "Can I merge infra 890?", url);
+    check_open_pull("Ask: ", "May we MERGE infra 890?", url);
+    check_repository("Can I ");
+}
+
+#[test]
+fn empty_status_phrases_do_not_hide_requests() {
+    for note in [
+        "No open questions right now.",
+        "No open questions for you.",
+        "Nothing waits on you.",
+        "No decisions needed.",
+        "Nothing to decide.",
+    ] {
+        let input = format!(
+            "## Waits on the user\n- {note}\n- {note} Should I ship?\n- {note} Please confirm"
+        );
+        assert_eq!(
+            Source::waits(&input).unwrap(),
+            [
+                format!("{note} Should I ship?"),
+                format!("{note} Please confirm")
+            ]
+        );
+    }
+}
+
+#[test]
+fn separate_questions_under_a_heading_are_independent() {
+    let input = "## Waits on the user\n- Prior?\n- Topic:\n  - Ship A?\n  - Ship B?\n    - Today\n    - Later";
+    assert_eq!(
+        Source::waits(input).unwrap(),
+        ["Prior?", "Ship A?", "Ship B? Today Later"]
+    );
+}

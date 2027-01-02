@@ -4,6 +4,10 @@ use std::{io::Write, process::Stdio};
 const SID: &str = "00000000-1111-2222-3333-444444444444";
 
 fn hook(root: &Path, prompt: &str) {
+    event(root, "UserPromptSubmit", prompt);
+}
+
+fn event(root: &Path, name: &str, prompt: &str) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_orch"))
         .env_clear()
         .env("HOME", root)
@@ -13,7 +17,7 @@ fn hook(root: &Path, prompt: &str) {
         .stdin(Stdio::piped())
         .spawn()
         .unwrap();
-    let event = json!({"session_id":SID,"prompt_id":"question","transcript_path":root.join(format!(".claude/projects/test/{SID}.jsonl")),"hook_event_name":"UserPromptSubmit","prompt":prompt});
+    let event = json!({"session_id":SID,"prompt_id":"question","transcript_path":root.join(format!(".claude/projects/test/{SID}.jsonl")),"hook_event_name":name,"prompt":prompt});
     writeln!(child.stdin.take().unwrap(), "{event}").unwrap();
     assert!(child.wait().unwrap().success());
 }
@@ -39,14 +43,7 @@ fn only_owner_sources_hold_after_the_transcript_arrives() {
     for source in ["system", "", "typed", "queued", "suggestion_accepted"] {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
-        review::due(root);
-        let coord = root.join(".claude/coordinator");
-        fs::write(
-            coord.join("watchers/bindings/architect-w1.json"),
-            json!({"runtime":"claude","session_id":SID}).to_string(),
-        )
-        .unwrap();
-        fs::create_dir_all(root.join(".claude/projects/test")).unwrap();
+        chat(root);
         hook(root, "Hourly look, say ok.");
         run(root, "todo");
         assert!(review::read(root)["review"]["holds"].is_null());
@@ -124,3 +121,19 @@ echo '{"replacement":true}' > "$HOME/.claude/coordinator/todo-answers/key.json"
         r#"{"replacement":true}"#
     );
 }
+
+fn chat(root: &Path) -> std::path::PathBuf {
+    review::due(root);
+    let coord = root.join(".claude/coordinator");
+    fs::write(
+        coord.join("watchers/bindings/architect-w1.json"),
+        json!({"runtime":"claude","session_id":SID}).to_string(),
+    )
+    .unwrap();
+    fs::create_dir_all(root.join(".claude/projects/test")).unwrap();
+
+    root.join(format!(".claude/projects/test/{SID}.jsonl"))
+}
+
+#[path = "claude.rs"]
+mod claude;
