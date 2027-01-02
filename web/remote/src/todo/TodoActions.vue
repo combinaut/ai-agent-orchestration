@@ -53,7 +53,7 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
         :class="{ 'todo-btn-pick': i + 1 === item.answer.pick }"
         :disabled="off"
         :aria-busy="pending?.choice === i + 1 || undefined"
-        @click="todo?.answerChoice(item, i + 1)"
+        @click="!off && todo?.answerChoice(item, i + 1)"
       >
         {{ choice }}
         <span v-if="i + 1 === item.answer.pick" class="todo-pick-note">
@@ -89,7 +89,7 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
         aria-label="Your answer"
         class="todo-input"
         placeholder="Write your answer…"
-        :disabled="busy"
+        :disabled="Boolean(pending)"
         @input="onInput"
       />
       <button
@@ -110,7 +110,7 @@ function fallback({ kind, text_on_mac }: TodoItem): string {
         :key="String(guarding)"
         class="todo-retry"
         :disabled="off || (fail.text && !draft.trim())"
-        @click="todo?.retry(item)"
+        @click="!off && todo?.retry(item)"
       >
         Try again
       </button>

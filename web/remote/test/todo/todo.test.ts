@@ -506,7 +506,7 @@ test("a new card dims its answers for 600 ms after the first frame", async () =>
   assert.equal(button().disabled, true);
   await vi.advanceTimersByTimeAsync(1);
   assert.equal(button().disabled, false);
-  assert.notEqual(button(), first);
+  assert.equal(button() === first, false);
 });
 
 test("a lost answer removed during backoff has no receipt", async () => {
@@ -545,4 +545,51 @@ test("a failed choice cannot be retried over a visible own-words answer", async 
   await detail.find(".todo-own").trigger("click");
   await detail.find("textarea").setValue("No");
   assert.equal(detail.find(".todo-retry").exists(), false);
+});
+
+function dispatchClick(button: Element) {
+  button.removeAttribute("disabled");
+  button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+}
+
+test("a dispatched click cannot answer a guarded question", () => {
+  const { todo, calls } = makeController(contractSnap, [okJson({})]);
+  const list = mountInApp(() => h(TodoList, { list: viewOf(todo), todo, paused: false }));
+  dispatchClick(list.get(".todo-btn-pick").element);
+  assert.equal(calls.length, 0);
+});
+
+test("a guarded form refuses submission and keeps its draft", async () => {
+  const { todo, calls } = makeController(contractSnap, [okJson({})]);
+  const detail = mountInApp(() => h(TodoDetail, { list: viewOf(todo), item: asked, todo }));
+  await detail.get(".todo-own").trigger("click");
+  await detail.get("textarea").setValue("Tomorrow");
+  await detail.get("form").trigger("submit");
+  assert.equal(calls.length, 0);
+  assert.equal(todo.editor(asked).draft, "Tomorrow");
+});
+
+test("a guarded retry refuses a dispatched click", async () => {
+  const { todo, calls } = makeController(contractSnap, [okJson({}, 503), okJson({})]);
+  await todo.answerChoice(asked, 1);
+  const list = mountInApp(() => h(TodoList, { list: viewOf(todo), todo, paused: false }));
+  dispatchClick(list.get(".todo-retry").element);
+  assert.equal(calls.length, 1);
+});
+
+test("a guarded later row refuses a dispatched click", async () => {
+  const { todo, calls } = makeController(contractSnap, [okJson({})]);
+  const list = mountInApp(() => h(TodoList, { list: viewOf(todo), todo, paused: false }));
+  await list.get(".todo-later-fold button").trigger("click");
+  dispatchClick(list.get(".todo-later button").element);
+  assert.equal(calls.length, 0);
+});
+
+test("a guarded later retry refuses a dispatched click", async () => {
+  const { todo, calls } = makeController(contractSnap, [okJson({}, 503), okJson({})]);
+  await todo.wake(laterAwakeable);
+  const list = mountInApp(() => h(TodoList, { list: viewOf(todo), todo, paused: false }));
+  await list.get(".todo-later-fold button").trigger("click");
+  dispatchClick(list.get(".todo-retry").element);
+  assert.equal(calls.length, 1);
 });

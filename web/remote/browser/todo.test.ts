@@ -677,17 +677,134 @@ async function reopenSheet(page: Page) {
   await ready.waitFor();
 }
 
-async function afterClose(page: Page) {
+const tallMerge = {
+  ...MERGE,
+  title:
+    "Merge infra 890? " +
+    "This one has a long title that needs several lines on a phone. ".repeat(2),
+  answer: {
+    ...MERGE.answer,
+    choices: ["Yes", "Not now"],
+    version: "v2",
+    why: "A long reason here. ".repeat(14),
+  },
+};
+
+async function overlap(card: Locator, sheet: Locator) {
+  const a = await card.boundingBox();
+  const b = await sheet.boundingBox();
+  assert.ok(a && b);
+  const top = Math.max(a.y, b.y);
+  const bottom = Math.min(a.y + a.height, b.y + b.height);
+  assert.ok(bottom - top > 4, JSON.stringify({ a, b }));
+  return [195, (top + bottom) / 2] as const;
+}
+
+async function openOverCard(page: Page, answer: boolean) {
+  const card = page.locator(".todo-card:not([inert]) .todo-btn-pick");
+  await page.locator(".todo-card .todo-btn-pick:enabled").waitFor();
+  await page
+    .locator(".todo-item")
+    .nth(answer ? 0 : 2)
+    .tap();
+  const sheet = page.locator(".kit-sheet .todo-btn-pick:enabled");
+  await sheet.waitFor();
+  assert.ok(await card.isDisabled());
+  const point = answer ? await overlap(card, sheet) : await middle(card);
+  if (!answer) {
+    assert.ok(
+      await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.matches(".kit-veil"), point),
+    );
+  }
+  return { point, card };
+}
+
+async function tapThrough(page: Page, gap: number, answer: boolean) {
+  if (answer) {
+    await page.setViewportSize({ width: 390, height: 700 });
+  }
+  const sent: string[] = [];
+  await page.route("**/api/todo/answer", async (route) => {
+    sent.push(route.request().postDataJSON().id);
+    await route.fulfill({ json: { status: "queued" } });
+  });
+  const { point, card } = await openOverCard(page, answer);
+  await page.touchscreen.tap(...point);
+  await page.waitForTimeout(gap);
+  await page.touchscreen.tap(...point);
+  await page.locator(".kit-sheet[inert]").waitFor({ state: "attached" });
+  assert.ok(await card.isDisabled());
+  await page.locator(".todo-card .todo-btn-pick:enabled").waitFor();
+  assert.deepEqual(sent, answer ? [secondMerge.id] : []);
+  const response = page.waitForResponse("**/api/todo/answer");
+  await page.touchscreen.tap(...(await middle(card)));
+  await response;
+  assert.deepEqual(sent, answer ? [secondMerge.id, MERGE.id] : [merges[0]?.id]);
+}
+
+async function dragClose(page: Page) {
   await page.locator(".todo-card-head").tap();
   await page.locator(".kit-sheet .todo-btn-pick:enabled").waitFor();
-  await page.getByRole("button", { name: "Close" }).tap();
-  await page.locator(".kit-sheet .todo-btn-pick").waitFor({ state: "detached" });
-  const button = page.locator(".todo-card .todo-btn-pick");
-  assert.ok(await button.isEnabled());
-  await page.route("**/api/todo/answer", (route) => route.fulfill({ json: { status: "queued" } }));
-  const point = await middle(button);
-  await page.touchscreen.tap(...point);
-  await page.getByText("Sent to Infrastructure").waitFor();
+  await page.locator(".kit-grab").evaluate((grab) => {
+    const touch = (name: string, y: number) =>
+      grab.dispatchEvent(
+        Object.assign(new Event(name, { bubbles: true, cancelable: true }), {
+          touches: [{ clientY: y }],
+        }),
+      );
+    const y = grab.getBoundingClientRect().top;
+    touch("touchstart", y);
+    touch("touchmove", y + 30);
+    touch("touchmove", y + 250);
+    touch("touchend", y + 250);
+  });
+  await page.locator(".kit-sheet[inert]").waitFor({ state: "attached" });
+  await settled(page);
+  assert.ok(await page.locator(".todo-card .todo-btn-pick").isDisabled());
+  await page.locator(".todo-card .todo-btn-pick:enabled").waitFor();
+}
+
+async function pushedPage(page: Page) {
+  const ready = page.locator(".todo-card .todo-btn-pick:enabled");
+  await ready.waitFor();
+  // To do opens sheets only.
+  const setPush = (opened: boolean) =>
+    page.locator("main").evaluate((main, on) => {
+      const list = main.querySelector<HTMLElement>(":scope > .kit-under");
+      const push = main.querySelector<HTMLElement>(".kit-push");
+      if (!list || !push) {
+        throw new Error("Missing page layers");
+      }
+      list.inert = on;
+      list.classList.toggle("kit-covered", on);
+      push.inert = !on;
+      push.classList.toggle("kit-push-open", on);
+    }, opened);
+  await setPush(true);
+  await settled(page);
+  assert.equal(await ready.count(), 0);
+  await setPush(false);
+  await settled(page);
+  assert.equal(await ready.count(), 0);
+  await ready.waitFor();
+}
+
+async function offlineTyping(page: Page, mac: LiveFixture) {
+  await page.locator(".todo-card-head").tap();
+  await page.getByText("Answer in your own words").tap();
+  const editor = page.getByLabel("Your answer");
+  await editor.focus();
+  await page.keyboard.type("please wait ");
+  await page.locator(".kit-sheet button[type=submit]:enabled").waitFor();
+  mac.goOffline();
+  await page
+    .locator(".kit-sheet")
+    .getByText(/Offline — answers are off/)
+    .waitFor({ timeout: 10000 });
+  await page.keyboard.type("for staging today");
+  assert.equal(await editor.inputValue(), "please wait for staging today");
+  assert.ok(await editor.evaluate((field) => field === document.activeElement));
+  assert.ok(await page.locator(".kit-sheet button[type=submit]").isDisabled());
 }
 
 async function wakeOnce(page: Page) {
@@ -730,9 +847,28 @@ const CASES = [
     run: reopenSheet,
   },
   {
-    name: "closing the sheet leaves the card ready",
+    name: "dragging the sheet closed guards the uncovered card",
     initial: { ...emptyTodo, merges: [MERGE] },
-    run: afterClose,
+    run: dragClose,
+  },
+  ...[380, 420, 500, 600, 700, 900].flatMap((gap) =>
+    [true, false].map((answer) => ({
+      name: `two taps on the ${answer ? "sheet answer" : "veil"} over Yes at ${gap} ms`,
+      initial: { ...emptyTodo, merges: answer ? [tallMerge, secondMerge] : merges },
+      run: (page: Page) => tapThrough(page, gap, answer),
+      allow: undefined,
+    })),
+  ),
+  {
+    name: "closing a pushed page guards the uncovered card",
+    initial: { ...emptyTodo, merges: [MERGE] },
+    run: pushedPage,
+  },
+  {
+    name: "typing continues offline with Send disabled",
+    initial: CONTRACT_SNAP,
+    run: offlineTyping,
+    allow: /api\/stream|Failed to load resource/,
   },
   {
     name: "a second tap misses the later row moving up",

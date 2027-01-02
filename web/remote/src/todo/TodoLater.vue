@@ -35,7 +35,7 @@ function laterSub(item: TodoItem): string {
     :title="item.title"
     :stale="stale"
     :disabled="guarding || stale || !item.answer || Boolean(todo?.pendingOf(item.id))"
-    @pick="!guarding && item.answer && todo?.wake(item)"
+    @pick="!guarding && !stale && item.answer && todo?.wake(item)"
   >
     <template #text>
       <span class="todo-from">
@@ -52,7 +52,7 @@ function laterSub(item: TodoItem): string {
       type="button"
       class="todo-retry"
       :disabled="guarding || stale || Boolean(todo.pendingOf(item.id))"
-      @click="todo.retry(item)"
+      @click="!guarding && !stale && todo.retry(item)"
     >
       Try again
     </button>
