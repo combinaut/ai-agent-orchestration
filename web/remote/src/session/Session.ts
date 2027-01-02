@@ -25,6 +25,8 @@ export class Session {
   private readonly clearData: () => void;
   private asking = false;
   private csrf = "";
+  /** The device that was signed in last. */
+  private device: string | null = null;
   private running?: AbortController;
   private timer?: ReturnType<typeof setTimeout>;
   private endsAt = Infinity;
@@ -189,6 +191,19 @@ export class Session {
   }
 
   private follow(info: SessionInfo): Answer {
+    const isOther = info.signed_in && info.device !== this.device;
+
+    if (isOther) {
+      this.device = info.device;
+    }
+
+    if (isOther && this.phase.value === "in") {
+      this.lock();
+      this.phase.value = "checking";
+
+      return "dropped";
+    }
+
     if (!info.signed_in) {
       this.clear();
     }

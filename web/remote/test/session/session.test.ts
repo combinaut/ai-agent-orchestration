@@ -195,3 +195,28 @@ test.each([
   assert.deepEqual([mac.sent(CHECK).length, mac.sent(ACTIVITY).length], [1, 1]);
   assert.equal(session.phase.value, "in");
 });
+
+test("another device clears the page before it opens", async () => {
+  const { session, clearData } = await open({
+    [CHECK]: [signedIn(60), signedIn(50, "t-other", "other"), signedIn(50, "t-other", "other")],
+  });
+  session.leave();
+
+  assert.equal(await session.arrive(), "dropped");
+  assert.equal(clearData.mock.calls.length, 1);
+  assert.equal(session.phase.value, "checking");
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(session.phase.value, "in");
+  assert.equal(clearData.mock.calls.length, 1);
+});
+
+test("a message is not sent again as another device", async () => {
+  const { mac, session } = await open({
+    [CHECK]: [signedIn(60), signedIn(50, "t-other", "other"), signedIn(50, "t-other", "other")],
+    "/api/chat": [gone(), json(null)],
+  });
+
+  assert.equal((await session.post("/api/chat", {})).status, 410);
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(mac.sent("/api/chat").length, 1);
+});
