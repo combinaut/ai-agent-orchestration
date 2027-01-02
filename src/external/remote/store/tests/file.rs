@@ -90,6 +90,28 @@ fn the_mark_of_a_device_stays_over_a_restart_and_changes_with_a_sign_out() {
 }
 
 #[test]
+fn a_damaged_mark_is_replaced_and_the_phone_stays_signed_in() {
+    let good = "0f".repeat(16);
+    let damaged = ["\"\"", "\"x\"", "7", "null", "[]", "{}"].map(String::from);
+    let close =
+        [&good[1..], &good.to_uppercase(), &good.replace('f', "g")].map(|m| format!("{m:?}"));
+    for spoiled in damaged.into_iter().chain(close) {
+        let mac = Mac::new();
+        let store = mac.start();
+        let id = sign_in(&store, 1);
+        let first = store.sessions().unwrap().mark(device(1)).unwrap();
+        store.close();
+        let text = fs::read_to_string(mac.file()).unwrap();
+        fs::write(mac.file(), text.replace(&format!("{first:?}"), &spoiled)).unwrap();
+        let next = mac.start();
+        assert!(left(&next, id).is_some(), "{spoiled}");
+        let mark = next.sessions().unwrap().mark(device(1)).unwrap();
+        assert_ne!(format!("{mark:?}"), spoiled);
+        assert_eq!(mark.len(), 32, "{spoiled}");
+    }
+}
+
+#[test]
 fn a_file_without_marks_keeps_every_phone_signed_in() {
     let mac = Mac::new();
     let store = mac.start();
