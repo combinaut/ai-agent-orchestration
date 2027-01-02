@@ -74,12 +74,16 @@ impl Store {
         {
             return Ok("answer delivery in progress");
         }
+        self.remove_queued(&record)
+    }
+
+    fn remove_queued(&self, record: &Value) -> Result<&'static str, Error> {
         let key = record["key"]
             .as_str()
             .filter(|s| !s.is_empty() && !s.contains('/'))
             .ok_or_else(|| io::Error::other("invalid answer key"))?;
         let path = self.files.queue.join(format!("{key}.json"));
-        if serde_json::from_slice::<Value>(&fs::read(&path)?)? != record {
+        if &serde_json::from_slice::<Value>(&fs::read(&path)?)? != record {
             return Ok("answer is no longer queued");
         }
         if self.demo.is_some() {

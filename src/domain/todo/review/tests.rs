@@ -180,6 +180,9 @@ fn unresolved_chat_checks_repeat_daily() {
     let live = [wait("question", 10)];
     review.prompt(&live[0], 12, true);
     delivered(&mut review, &live, 14);
-    assert!(review.observe(&live, DAY + 13, RECEIVER).is_empty());
+    assert_eq!(
+        review.observe(&live, DAY + 13, RECEIVER),
+        Vec::<String>::new()
+    );
     assert_eq!(review.observe(&live, DAY + 14, RECEIVER), ["w1"]);
 }

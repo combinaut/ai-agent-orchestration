@@ -153,5 +153,5 @@ fn merge_choices_require_the_same_pull_number() {
     assert!(crate::domain::todo::question::parse(text).is_some());
     let mismatch = text.replace("pull/890", "pull/891");
     assert!(crate::domain::todo::question::parse(&mismatch).is_none());
-    assert!(crate::domain::todo::answers::choices(&mismatch).is_empty());
+    assert_eq!(crate::domain::todo::choices(&mismatch), Vec::<&str>::new());
 }

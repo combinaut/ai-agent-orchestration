@@ -11,18 +11,14 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
     let herdr = herdr_binary(|| cfg.get("ORCH_HERDR_BIN").cloned());
     let agents = live::agents(&herdr);
     let guard = watch::lock(&files.questions, ".answers")?;
-    let data = super::super::panel::read_state(&files.state)?;
-    let Some((path, mut row)) = find(&root, a)? else {
+    let Some((path, mut row)) = find(&root, &files.state, a)? else {
         return Ok(true);
     };
-    if row.delivered_at.is_some() || !row.current(&data["first_seen"][&row.item_id]) {
-        return Ok(true);
-    }
     let Some(owner) = row.resolve(&path, &names)? else {
         names?;
         return Ok(false);
     };
-    if row.event(owner) != *a || row.other.contains_key("sending") {
+    if row.event(owner) != *a {
         return Ok(true);
     }
     if row.waiting(&path, paths.claude.root(), &cfg, owner, agents.as_deref())? {
@@ -35,10 +31,15 @@ pub(crate) fn deliver(paths: &Paths, a: &Alert, message: &str, now: i64) -> Resu
     finish(&files.questions, &path, row, now, result)
 }
 
-fn find(root: &Path, alert: &Alert) -> Result<Option<(PathBuf, Submission)>> {
+fn find(root: &Path, state: &Path, alert: &Alert) -> Result<Option<(PathBuf, Submission)>> {
+    let data = super::super::panel::read_state(state)?;
     for path in records(root)? {
         let row = Submission::read(&path)?;
-        if alert.text.contains(&format!(" id={} ", row.id)) {
+        if row.delivered_at.is_none()
+            && !row.other.contains_key("sending")
+            && row.current(&data["first_seen"][&row.item_id])
+            && alert.text.contains(&format!(" id={} ", row.id))
+        {
             return Ok(Some((path, row)));
         }
     }
