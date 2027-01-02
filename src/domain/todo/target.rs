@@ -14,7 +14,7 @@ pub(crate) struct Link {
 }
 pub(crate) fn parse(text: &str) -> Option<Link> {
     let (body, target) = text.rsplit_once(" -> ")?;
-    if MARKER.as_ref().ok()?.is_match(body) {
+    if !body.starts_with("Merge: ") && MARKER.as_ref().ok()?.is_match(body) {
         return None;
     }
     let target = target.to_ascii_lowercase();

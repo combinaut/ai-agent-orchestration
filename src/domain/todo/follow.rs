@@ -56,9 +56,9 @@ impl State {
                     heading: heading.into(),
                     text: text.into(),
                     display,
+                    paused: blocked.contains(source) || self.review.held(&id),
                     id,
                     generation,
-                    paused: blocked.contains(source),
                 })
             })
             .collect()

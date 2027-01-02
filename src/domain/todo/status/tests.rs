@@ -73,3 +73,50 @@ fn chat_hold_needs_owner_confirmation() {
     let rows = state.rows("## Travel.md\n- Which day?\n");
     assert!(!rows[0].answerable());
 }
+
+#[test]
+fn compatibility_keeps_implicit_asks() {
+    for request in [
+        "Per-colour decisions on review page -> Architect::Colours",
+        "33278: your review, Author Reviewed label, named merge OK.",
+        "Post the Slack text. I do not send Slack.",
+        "Yes/no: add a GitHub check",
+        "needs the user's OK before any real client.",
+        "Option 1 rejected. Option 2 open.",
+        "A leave it (my pick), B hide it.",
+        "Not asked again yet: \"Read the numbers now?\"",
+        "Forward the probe report when it arrives.",
+        "Approve the PR (user or another person)",
+    ] {
+        let raw = format!("## Waits on the user\n- {request}");
+        assert_eq!(Source::waits(&raw).unwrap(), [request]);
+    }
+}
+
+#[test]
+fn later_legacy_decisions_are_recoverable() {
+    use crate::domain::todo::{Hidden, Visibility, Wait};
+    for text in [
+        "Not asked again yet: \"Read the numbers now?\"",
+        "CI identity (parked, user said not now) [1: New] [2: Existing] -> Team",
+    ] {
+        let wait = Wait {
+            owner: "Team",
+            text,
+        };
+        let mut hidden = Hidden::default();
+        assert!(matches!(hidden.visibility(wait, 1.), Visibility::Later(_)));
+        hidden.remind(wait, None);
+        assert_eq!(hidden.visibility(wait, 1.), Visibility::Open);
+    }
+}
+
+#[test]
+fn invalid_recommendation_retains_the_request_and_notifies_the_asker() {
+    let mut notes = Vec::new();
+    let ask = "Ask: Ship it? | Why: The fix is ready. [1: Yes] [pick: 2]";
+    let input = format!("## Waits on the user\n- {ask}\n- CI is green.");
+    let visible = Source::inspect(&input, |text| notes.push(text.to_owned())).unwrap();
+    assert_eq!(visible, [ask]);
+    assert_eq!(notes, [ask, "CI is green."]);
+}

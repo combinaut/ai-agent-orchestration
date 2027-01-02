@@ -174,7 +174,7 @@ Use `github-write --timeout 60 pr ready <pr-url>` to undraft.
 
 - routine implementation problem → worker → smart model
 - architectural uncertainty → worker → you
-- product or requirement ambiguity that cannot be resolved from the repo or issues → you → user. Ask inline in your own pane with `AskUserQuestion` (one question at a time, 2–4 options, recommended option first), and keep the question in your status file’s `## Waits on the user` until answered.
+- product or requirement ambiguity that cannot be resolved from the repo or issues → you → user. Ask inline in your own pane with `AskUserQuestion` (one question at a time, 2–4 options, recommended option first), and keep the question in [the status question format](references/status-file.md) under `## Waits on the user` until answered.
 
 A worker's failure does not go straight to the user.
 
