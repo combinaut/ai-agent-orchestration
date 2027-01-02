@@ -68,6 +68,12 @@ impl Store {
         if truthy(&record["delivered_at"]) {
             return Ok("answer was already delivered; it stays");
         }
+        if record["sending"]
+            .as_i64()
+            .is_some_and(|at| jiff::Timestamp::now().as_second().saturating_sub(at) < 60)
+        {
+            return Ok("answer delivery in progress");
+        }
         let key = record["key"]
             .as_str()
             .filter(|s| !s.is_empty() && !s.contains('/'))

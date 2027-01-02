@@ -20,6 +20,9 @@ pub(crate) fn parse(text: &str) -> Option<Link> {
     let target = target.to_ascii_lowercase();
     let caps = LINK.as_ref().ok()?.captures(&target)?;
     let (repo, kind, id) = (&caps[1], &caps[2], &caps[3]);
+    if body.starts_with("Merge: ") && (kind != "pull" || merge_number(body) != Some(id)) {
+        return None;
+    }
     if repo.split('/').any(|s| matches!(s, "." | "..")) {
         return None;
     }
@@ -32,4 +35,10 @@ pub(crate) fn parse(text: &str) -> Option<Link> {
 
 pub(crate) fn link(text: &str) -> Option<String> {
     Some(parse(text)?.url)
+}
+
+fn merge_number(body: &str) -> Option<&str> {
+    let title = body.split_once(" | Why: ")?.0.strip_suffix('?')?;
+    let number = title.split_whitespace().next_back()?;
+    Some(number.strip_prefix('#').unwrap_or(number))
 }

@@ -173,3 +173,13 @@ fn chat_turn_holds_only_older_asks_until_keep() {
     assert!(review.held(&q.id));
     assert!(review.due(&q, 19));
 }
+
+#[test]
+fn unresolved_chat_checks_repeat_daily() {
+    let mut review = Review::default();
+    let live = [wait("question", 10)];
+    review.prompt(&live[0], 12, true);
+    delivered(&mut review, &live, 14);
+    assert!(review.observe(&live, DAY + 13, RECEIVER).is_empty());
+    assert_eq!(review.observe(&live, DAY + 14, RECEIVER), ["w1"]);
+}

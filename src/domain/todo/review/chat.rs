@@ -5,6 +5,16 @@ impl Review {
         self.holds.contains_key(id)
     }
 
+    pub(super) fn chat_due(&self, q: &Question, now: i64) -> bool {
+        match self.chat_ready.get(&q.id) {
+            Some(ready) => *ready,
+            None => self
+                .sent
+                .get(&q.owner)
+                .is_none_or(|at| now.saturating_sub(*at) >= super::DAY),
+        }
+    }
+
     pub(crate) fn prompt(&mut self, q: &Question, at: i64, finished: bool) {
         let checked = self
             .entries

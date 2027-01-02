@@ -105,6 +105,29 @@ pub(crate) fn note(text: &str) -> bool {
         || lower.ends_with(" is green.")
 }
 
+pub(super) fn request(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    lower.contains('?')
+        || lower.contains("[1: ")
+        || lower.split(|c: char| !c.is_alphabetic()).any(|word| {
+            matches!(
+                word,
+                "please"
+                    | "need"
+                    | "needs"
+                    | "approve"
+                    | "choose"
+                    | "confirm"
+                    | "decide"
+                    | "your"
+                    | "review"
+                    | "allow"
+                    | "should"
+                    | "can"
+            )
+        })
+}
+
 pub(crate) fn malformed(text: &str) -> bool {
     (text.starts_with("Ask: ") || text.starts_with("Merge: ")) && parse(text).is_none()
 }

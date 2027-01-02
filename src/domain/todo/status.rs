@@ -54,7 +54,7 @@ impl Source {
         let mut parking = false;
         let mut waits = false;
         let mut section_seen = false;
-        let mut items = Vec::new();
+        let mut entries = Vec::new();
         for line in lines(content) {
             if line.trim_matches(space).starts_with("```") {
                 fenced = !fenced;
@@ -64,18 +64,24 @@ impl Source {
                 continue;
             }
             parking |= parked(line);
-            let text = bullet(line, &mut waits);
-            section_seen |= waits;
-            let Some(text) = text else { continue };
-            let note = super::question::note(&text);
-            if note || super::question::malformed(&text) {
-                notify(&text);
-            }
-            if !note {
-                items.push(text);
+            if line.starts_with('#') {
+                waits = line
+                    .trim_end_matches(space)
+                    .eq_ignore_ascii_case("## Waits on the user");
+                section_seen |= waits;
+            } else if waits {
+                append(&mut entries, line);
             }
         }
-        (!parking || section_seen).then_some(items)
+        if parking && !section_seen {
+            return None;
+        }
+        Some(
+            entries
+                .into_iter()
+                .filter_map(|entry| entry.visible(&mut notify))
+                .collect(),
+        )
     }
 }
 
@@ -92,31 +98,66 @@ fn parked(line: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
-fn bullet(line: &str, waits: &mut bool) -> Option<String> {
-    if line.starts_with('#') {
-        *waits = line
-            .trim_end_matches(space)
-            .eq_ignore_ascii_case("## Waits on the user");
-        return None;
+struct Entry {
+    text: String,
+    informal: bool,
+}
+
+impl Entry {
+    fn visible(self, notify: &mut impl FnMut(&str)) -> Option<String> {
+        use super::question;
+        let text = self.text;
+        if empty_note(&text) {
+            return None;
+        }
+        let note = question::note(&text);
+        if self.informal || note || question::malformed(&text) {
+            notify(&text);
+        }
+        (!note || question::request(&text)).then_some(text)
     }
-    if !*waits {
-        return None;
-    }
-    let body = line
-        .strip_prefix("- ")
-        .or_else(|| line.strip_prefix("* "))
-        .or_else(|| {
-            line.split_once(". ")
-                .filter(|(n, _)| n.parse::<u16>().is_ok())
-                .map(|(_, body)| body)
-        })
-        .or_else(|| line.contains('?').then_some(line))?;
+}
+
+fn append(entries: &mut Vec<Entry>, line: &str) {
+    let trimmed = line.trim_start_matches(space);
+    let body = bullet(trimmed);
     let text = body
+        .unwrap_or(trimmed)
         .split(space)
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" ");
-    (!text.is_empty() && !empty_note(&text)).then_some(text)
+    if text.is_empty() {
+        return;
+    }
+    let indented = trimmed != line;
+    if body.is_none()
+        && indented
+        && let Some(entry) = entries.last_mut()
+    {
+        entry.text.push(' ');
+        entry.text.push_str(&text);
+        entry.informal = true;
+        return;
+    }
+    let informal = indented
+        || body.is_none()
+        || trimmed.starts_with("+ ")
+        || trimmed
+            .split_once(") ")
+            .is_some_and(|(n, _)| n.parse::<u16>().is_ok());
+    entries.push(Entry { text, informal });
+}
+
+fn bullet(line: &str) -> Option<&str> {
+    line.strip_prefix("- ")
+        .or_else(|| line.strip_prefix("* "))
+        .or_else(|| line.strip_prefix("+ "))
+        .or_else(|| {
+            line.split_once(['.', ')'])
+                .filter(|(n, _)| n.parse::<u16>().is_ok())
+                .and_then(|(_, body)| body.strip_prefix(' '))
+        })
 }
 
 fn empty_note(text: &str) -> bool {

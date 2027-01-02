@@ -118,7 +118,7 @@ impl Review {
 
     pub(crate) fn due(&self, q: &Question, now: i64) -> bool {
         if self.held(&q.id) {
-            return self.chat_ready.get(&q.id) == Some(&true);
+            return self.chat_due(q, now);
         }
         if self
             .sent
