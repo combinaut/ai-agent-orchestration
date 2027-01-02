@@ -12,9 +12,7 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 function open(answers: (number | ChatEvent)[] = []) {
   const sent: [string, unknown][] = [];
-  const lock = vi.fn<() => void>();
   const chat = new Chat({
-    lock,
     post(path, body) {
       sent.push([path, body]);
       const answer = answers.shift() ?? 204;
@@ -27,7 +25,7 @@ function open(answers: (number | ChatEvent)[] = []) {
     },
   });
 
-  return { chat, sent, lock, send: (event: ChatEvent) => chat.receive(JSON.stringify(event)) };
+  return { chat, sent, send: (event: ChatEvent) => chat.receive(JSON.stringify(event)) };
 }
 
 const page = (...names: string[]) =>
@@ -95,14 +93,6 @@ test("a refused agent is asked for again and then offers a try", async () => {
   chat.again();
   assert.equal(sent.length, 5);
   assert.equal(chat.trouble.value, undefined);
-});
-
-test("a session that is over locks the page", async () => {
-  const { chat, lock } = open([401]);
-  chat.lease("lease-1");
-  chat.watch("work-1");
-  await wait(0);
-  assert.equal(lock.mock.calls.length, 1);
 });
 
 test("earlier steps come once per call and a refusal waits for a tap", async () => {

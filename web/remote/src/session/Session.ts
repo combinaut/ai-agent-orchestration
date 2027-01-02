@@ -181,15 +181,11 @@ export class Session {
     const ago = Math.max(0, Math.floor((this.reportedAt - this.usedAt) / 1_000));
     const response = await this.post("/api/activity", ago).catch(() => undefined);
 
-    if (generation !== this.generation) {
+    if (generation !== this.generation || visit !== this.visit) {
       return;
     }
 
-    if (response?.status === 401) {
-      this.lock();
-    } else if (visit !== this.visit) {
-      return;
-    } else if (response?.status === 200) {
+    if (response?.status === 200) {
       this.keepFor(Number(await response.text()));
     } else {
       this.planReport();
@@ -201,13 +197,21 @@ export class Session {
     this.reportTimer = undefined;
   }
 
-  private send(path: string, body: unknown) {
-    return limited(path, {
+  /** A 401 locks the page only while the session that asked is still the present one. */
+  private async send(path: string, body: unknown) {
+    const { generation, csrf } = this;
+    const response = await limited(path, {
       limit: POST_LIMIT_MS,
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-CSRF": this.csrf },
+      headers: { "Content-Type": "application/json", "X-CSRF": csrf },
       body: JSON.stringify(body),
     });
+
+    if (response.status === 401 && generation === this.generation && csrf === this.csrf) {
+      this.lock();
+    }
+
+    return response;
   }
 
   private follow(info: SessionInfo): Answer {

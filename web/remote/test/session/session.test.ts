@@ -243,3 +243,33 @@ test.each([
   assert.equal(mac.sent(CHECK).length, 3);
   assert.equal(clearData.mock.calls.length, 1);
 });
+
+test.each([
+  ["another device", "t-other", "other"],
+  ["a new sign-in of the same device", "t-new", "phone"],
+])("a late 401 leaves the session of %s alone", async (_, csrf, device) => {
+  const late = Promise.withResolvers<Response>();
+  const { session, clearData } = await open({
+    [CHECK]: [signedIn(60), ...Array.from({ length: 4 }, () => signedIn(50, csrf, device))],
+    "/api/chat/earlier": [late.promise],
+  });
+  const asked = session.post("/api/chat/earlier", {});
+  await session.check();
+  await vi.advanceTimersByTimeAsync(0);
+  clearData.mockClear();
+  late.resolve(json(null, 401));
+  assert.equal((await asked).status, 401);
+  assert.equal(session.phase.value, "in");
+  assert.equal(clearData.mock.calls.length, 0);
+});
+
+test("a 401 to any message locks the page", async () => {
+  const { session, clearData } = await open({
+    [CHECK]: [signedIn(), signedOut()],
+    "/api/chat": [json(null, 401)],
+  });
+
+  await session.post("/api/chat", {});
+  assert.equal(session.phase.value, "out");
+  assert.equal(clearData.mock.calls.length, 1);
+});

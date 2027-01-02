@@ -28,7 +28,6 @@ const UNAVAILABLE = "The Mac cannot show this conversation.";
 
 interface Hooks {
   post: (path: string, body: unknown) => Promise<Response>;
-  lock: () => void;
 }
 
 /** `isOver` says that the page has stopped trying. */
@@ -441,14 +440,8 @@ export class Chat {
     }
   }
 
-  private async post(path: string, body: unknown) {
-    const response = await this.hooks.post(path, body).catch(() => undefined);
-
-    if (response?.status === 401) {
-      this.hooks.lock();
-    }
-
-    return response;
+  private post(path: string, body: unknown) {
+    return this.hooks.post(path, body).catch(() => undefined);
   }
 
   private stop() {

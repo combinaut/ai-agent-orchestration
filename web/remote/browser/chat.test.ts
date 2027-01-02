@@ -527,6 +527,30 @@ async function signsOutOnlyItself(page: Page) {
   assert.equal(await page.getByRole("button", { name: "Agents", exact: true }).count(), 1);
 }
 
+async function staysOpenAfterASwitch(page: Page, mac: Mac) {
+  await openChat(page);
+  const { held } = await holdBack(page, "/api/chat/earlier", 401);
+  mac.chat.send({ items: [said("far")], before: "far" });
+  await until(() => held.length === 1);
+  const [late] = held.splice(0);
+  await page.route("**/api/session", (route) =>
+    route.fulfill({ json: { signed_in: true, csrf: "t2", seconds_left: 300, device: "other" } }),
+  );
+  const switched = page.waitForRequest("**/api/stream");
+  await page.evaluate(() => {
+    dispatchEvent(new PageTransitionEvent("pagehide"));
+    dispatchEvent(new PageTransitionEvent("pageshow"));
+  });
+  await switched;
+  await page.getByRole("button", { name: "Agents", exact: true }).tap();
+  await page.locator(".kit-row button").first().tap();
+  await page.locator("[data-item]").first().waitFor();
+  await settled(page);
+  await late?.fulfill({ status: 401 });
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator("[data-item]").count(), 1);
+}
+
 async function clearsWithAnOpenGap(page: Page, mac: Mac) {
   await openChat(page);
   const { held, release } = await holdBack(page, "/api/chat/earlier", 409);
@@ -550,6 +574,10 @@ async function until(isDone: () => boolean) {
 
 const REFUSALS = [
   { name: "a late sign-out does not end another session", visit: signsOutOnlyItself },
+  {
+    name: "a late refusal does not close the chat of another session",
+    visit: staysOpenAfterASwitch,
+  },
   { name: "a cleared agent stays empty when its gap is refused", visit: clearsWithAnOpenGap },
 ];
 
