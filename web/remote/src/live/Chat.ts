@@ -251,7 +251,7 @@ export class Chat {
   }
 
   private noteReach(canSend?: boolean) {
-    if (canSend && !this.canSend.value && this.seat) {
+    if (canSend && this.seat) {
       this.outbox.reach(this.seat);
     }
 

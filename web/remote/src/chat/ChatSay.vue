@@ -55,15 +55,18 @@ async function send() {
     >
       {{ notice }}
     </p>
-    <div v-if="!unreachable" class="chat-say-box kit-glass">
+    <div class="chat-say-box kit-glass">
       <chat-field
         v-model="text"
         :label="`Message to ${name}`"
         :described-by="noticeId"
+        :away="unreachable"
         @send="send"
         @left="fit"
       />
+      <span v-if="unreachable" class="chat-say-send" />
       <button
+        v-else
         type="submit"
         class="chat-say-send"
         aria-label="Send"

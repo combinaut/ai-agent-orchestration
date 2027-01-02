@@ -103,7 +103,7 @@ test("only a yes of the Mac takes the refusal away", async () => {
   assert.equal(chat.outbox.draftOf("seat"), "Hello");
   chat.outbox.notices.value["seat"] = CANNOT_SEND;
   send(eventOf(page("a"), { can_send: true }));
-  assert.equal(notice(), CANNOT_SEND);
+  assert.equal(notice(), undefined);
   chat.outbox.notices.value["seat"] = "Too long";
   send(eventOf(page("a")));
   send(eventOf(page("a"), { can_send: true }));

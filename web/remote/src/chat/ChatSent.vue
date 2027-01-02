@@ -12,7 +12,7 @@ const WHY = {
   expired: "Not sent · Nobody read it for 24 hours",
 };
 const SENT = {
-  busy: "Sent · waits until the agent is free",
+  busy: "Sent · agent is working",
   wake: "Sent",
   late: "Not read yet",
 };
