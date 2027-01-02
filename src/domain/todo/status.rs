@@ -50,6 +50,7 @@ impl Source {
     }
 
     pub(crate) fn inspect(content: &str, mut notify: impl FnMut(&str)) -> Option<Vec<String>> {
+        let open = open_pulls(content);
         let mut fenced = false;
         let mut parking = false;
         let mut waits = false;
@@ -79,7 +80,7 @@ impl Source {
         Some(
             entries
                 .into_iter()
-                .filter_map(|entry| entry.visible(&mut notify))
+                .filter_map(|entry| entry.visible(&mut notify, &open))
                 .collect(),
         )
     }
@@ -98,78 +99,32 @@ fn parked(line: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
-struct Entry {
-    text: String,
-    informal: bool,
-}
+mod entry;
+use entry::append;
 
-impl Entry {
-    fn visible(self, notify: &mut impl FnMut(&str)) -> Option<String> {
-        use super::question;
-        let text = self.text;
-        if empty_note(&text) {
-            return None;
-        }
-        let note = question::note(&text);
-        if self.informal || note || question::malformed(&text) {
-            notify(&text);
-        }
-        (!note || question::request(&text)).then_some(text)
-    }
-}
-
-fn append(entries: &mut Vec<Entry>, line: &str) {
-    let trimmed = line.trim_start_matches(space);
-    let body = bullet(trimmed);
-    let text = body
-        .unwrap_or(trimmed)
-        .split(space)
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    if text.is_empty() {
-        return;
-    }
-    let indented = trimmed != line;
-    if body.is_none()
-        && indented
-        && let Some(entry) = entries.last_mut()
-    {
-        entry.text.push(' ');
-        entry.text.push_str(&text);
-        entry.informal = true;
-        return;
-    }
-    let informal = indented
-        || body.is_none()
-        || trimmed.starts_with("+ ")
-        || trimmed
-            .split_once(") ")
-            .is_some_and(|(n, _)| n.parse::<u16>().is_ok());
-    entries.push(Entry { text, informal });
-}
-
-fn bullet(line: &str) -> Option<&str> {
-    line.strip_prefix("- ")
-        .or_else(|| line.strip_prefix("* "))
-        .or_else(|| line.strip_prefix("+ "))
-        .or_else(|| {
-            line.split_once(['.', ')'])
-                .filter(|(n, _)| n.parse::<u16>().is_ok())
-                .and_then(|(_, body)| body.strip_prefix(' '))
+fn github_urls(line: &str) -> impl Iterator<Item = String> + '_ {
+    line.split_whitespace()
+        .map(|s| {
+            s.trim_matches(['<', '>', '(', ')', '`'])
+                .to_ascii_lowercase()
         })
+        .filter(|s| s.starts_with("https://github.com/"))
 }
 
-fn empty_note(text: &str) -> bool {
-    let marker = text
-        .trim_matches(|c| " ()[]{}.,;:!…".contains(c))
-        .to_ascii_lowercase();
-    let (word, qualifier) = marker.split_once(' ').unwrap_or((&marker, ""));
-    matches!(word, "none" | "nothing" | "n/a" | "-")
-        && matches!(
-            qualifier,
-            "" | "now" | "yet" | "open" | "right now" | "at the moment" | "from the user"
-        )
+fn open_pulls(content: &str) -> std::collections::BTreeSet<String> {
+    let mut open = false;
+    let mut fenced = false;
+    let mut pulls = std::collections::BTreeSet::new();
+    for line in lines(content) {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        } else if !fenced && line.starts_with('#') {
+            open = line.trim_end().eq_ignore_ascii_case("## Open PRs");
+        } else if open && !fenced {
+            pulls.extend(github_urls(line));
+        }
+    }
+    pulls
 }
 
 pub(super) fn space(c: char) -> bool {
@@ -198,3 +153,6 @@ pub(super) fn lines(mut text: &str) -> impl Iterator<Item = &str> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod requests;

@@ -37,3 +37,13 @@ fn codex_machine_wake_preserves_a_completed_owner_prompt() {
 {"timestamp":"2027-01-01T00:00:03Z","type":"event_msg","payload":{"type":"user_message","message":"orch inbox abc"}}"#;
     assert_eq!(last_prompt(events), Some((1_798_761_601, true)));
 }
+
+#[test]
+fn completed_user_items_use_the_first_text_block() {
+    let event = br#"{"timestamp":"2027-01-01T00:00:01Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"t","item":{"type":"UserMessage","id":"u","client_id":"c","content":[{"type":"text","text":"yes","text_elements":[]}]}}}"#;
+    assert_eq!(last_prompt(event), Some((1_798_761_601, false)));
+    let wake = String::from_utf8(event.to_vec())
+        .unwrap()
+        .replace("yes", "orch inbox abc");
+    assert_eq!(last_prompt(wake.as_bytes()), None);
+}

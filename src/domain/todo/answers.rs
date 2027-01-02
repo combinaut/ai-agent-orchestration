@@ -7,7 +7,7 @@ pub(crate) static CHOICE: LazyLock<Result<Regex, regex::Error>> =
 /// Consecutive numbered labels in the wait, excluding its jump target.
 #[must_use]
 pub fn choices(text: &str) -> Vec<&str> {
-    if text.starts_with("Merge: ") && super::target::parse(text).is_none() {
+    if super::target::merge(text) && super::target::parse(text).is_none() {
         return Vec::new();
     }
     let body = text.rsplit_once(" -> ").map_or(text, |(body, _)| body);
