@@ -84,12 +84,9 @@ fn wake(app: &App, paths: &Paths, row: &Waiting, now: i64, agent: &Binding) -> b
     let Some(text) = crate::external::remote::peers::notice(&row.id, row.wakes + 1) else {
         return false;
     };
-    if !log
-        .claim_wake(row, &agent.session, now, &text)
-        .unwrap_or(false)
-    {
+    let Ok(true) = log.claim_wake(row, &agent.session, now, &text) else {
         return false;
-    }
+    };
     if peer.deliver(paths, &text) {
         let _ = log.woken(row, clock::seconds());
     }
