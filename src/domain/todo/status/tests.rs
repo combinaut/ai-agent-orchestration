@@ -26,10 +26,11 @@ fn date_defers_a_question_until_local_midnight() {
         .parse::<jiff::civil::Date>()
         .unwrap()
         .at(0, 0, 0, 0)
-        .to_zoned(jiff::tz::TimeZone::system())
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .unwrap()
         .timestamp()
-        .as_second() as f64;
+        .as_duration()
+        .as_secs_f64();
     assert!(matches!(
         hidden.visibility(wait, start - 1.),
         Visibility::Later(_)
