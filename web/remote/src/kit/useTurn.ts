@@ -2,6 +2,9 @@ import { onScopeDispose } from "vue";
 
 const SCROLLERS = ".k-page, .kit-sheet-body";
 
+/** A conversation keeps its own place. */
+const isOurs = (part: Element) => part.matches(SCROLLERS) && !part.querySelector(".chat");
+
 interface Place {
   part: Element;
   /** How much of the part lies above the line, from 0 to 1. */
@@ -55,7 +58,7 @@ export function useTurn() {
   let width = innerWidth;
 
   function note({ target }: Event) {
-    if (!(target instanceof Element) || !target.matches(SCROLLERS) || innerWidth !== width) {
+    if (!(target instanceof Element) || !isOurs(target) || innerWidth !== width) {
       return;
     }
 

@@ -65,7 +65,7 @@ fn bind(agent: &serde_json::Value, row: &agents::AgentRow) -> Option<Binding> {
         "agy" | "gemini" => Runtime::Agy,
         _ => return None,
     };
-    let role = role_key(agent, row);
+    let role = role_key(agent, row.role, &row.id);
     Some(Binding {
         agent: row.id.clone(),
         role,
@@ -76,16 +76,16 @@ fn bind(agent: &serde_json::Value, row: &agents::AgentRow) -> Option<Binding> {
     })
 }
 
-fn role_key(agent: &serde_json::Value, row: &agents::AgentRow) -> u64 {
-    let role =
-        if row.role == Role::Architect && crate::domain::agents::coordinator::coordinator(agent) {
-            Role::Coordinator
-        } else {
-            row.role
-        };
+pub(crate) fn role_key(agent: &serde_json::Value, role: Role, id: &str) -> u64 {
+    let role = if role == Role::Architect && crate::domain::agents::coordinator::coordinator(agent)
+    {
+        Role::Coordinator
+    } else {
+        role
+    };
     let name = text(agent, "name");
     let key = match role {
-        Role::Worker if name.trim().is_empty() => format!("pane:{}", row.id),
+        Role::Worker if name.trim().is_empty() => format!("pane:{id}"),
         Role::Worker => format!("name:{name}"),
         _ => String::new(),
     };
@@ -103,7 +103,7 @@ pub(crate) fn ambiguous(raw: &Snapshot, snap: &AgentsSnapshot) -> HashSet<u64> {
         let Some(row) = snap.all_rows().find(|r| r.id == id) else {
             continue;
         };
-        let role = role_key(a, row);
+        let role = role_key(a, row.role, &row.id);
         if !seen.insert(role) {
             duplicates.insert(role);
         }
@@ -133,6 +133,7 @@ fn known_runtimes_bind_only_to_safe_sessions() {
     use serde_json::json;
     let row = AgentRow {
         id: "a".into(),
+        seat: String::new(),
         name: "N".into(),
         role: Role::Worker,
         family: AiFamily::Unknown,

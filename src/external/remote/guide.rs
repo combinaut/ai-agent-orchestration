@@ -143,8 +143,8 @@ fn run(
 ) -> io::Result<bool> {
     monitor::identity(&app.site)?;
     let port = listener.local_addr()?.port();
+    let follow = runtime.spawn(app.clone().follow(|| configured_stay().ok())?);
     let server = runtime.spawn(accept(listener, http::router(app.clone())));
-    let follow = runtime.spawn(app.clone().follow(|| configured_stay().ok()));
     std::thread::scope(|scope| {
         let handle = server.abort_handle();
         scope.spawn(|| runtime.block_on(server));

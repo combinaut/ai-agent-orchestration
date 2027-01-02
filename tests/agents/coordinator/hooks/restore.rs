@@ -1,7 +1,10 @@
 use super::*;
 use std::{
     io::Read,
-    os::unix::{fs::PermissionsExt, net::UnixListener},
+    os::unix::{
+        fs::PermissionsExt,
+        net::{UnixListener, UnixStream},
+    },
 };
 pub(in crate::coordinator) fn restored_chat() -> Result {
     let tmp = tempfile::tempdir()?;
@@ -29,6 +32,7 @@ pub(in crate::coordinator) fn restored_chat() -> Result {
         .env("HERDR_MARK", home.join("calls"))
         .env("START_CASE", "resume");
     ok(start.output()?)?;
+    UnixStream::connect(home.join("start-done"))?;
     ok(start.output()?)?;
     renew(home, &socket, &binding, pid, "resume", "sid")?;
     verify_restart(home, &listener)?;

@@ -3,4 +3,8 @@ import type { AgentState } from "./AgentState";
 import type { AiFamily } from "./AiFamily";
 import type { Role } from "./Role";
 
-export type AgentRow = { id: string, name: string, task?: string, role: Role, owner_name: string | null, state: AgentState, family: AiFamily, model: string | null, band: number, };
+export type AgentRow = { id: string, 
+/**
+ * A hash of workspace and role, and for a worker of its name, or its pane without one.
+ */
+seat: string, name: string, task?: string, role: Role, owner_name: string | null, state: AgentState, family: AiFamily, model: string | null, band: number, };

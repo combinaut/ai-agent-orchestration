@@ -1,4 +1,4 @@
-use super::{DeviceId, Duration, Id, Instant, Result, State, Target};
+use super::{DeviceId, Duration, Id, Instant, Result, STALE, State, Target};
 
 pub(super) struct Last {
     id: Id,
@@ -27,13 +27,23 @@ impl State {
         }
     }
 
-    pub(super) fn selection(&self, device: DeviceId, id: Id, agent: &str) -> Result<Target> {
+    /// Without the agent in the list, the one agent in its `seat` is the target.
+    pub(super) fn selection(
+        &self,
+        device: DeviceId,
+        id: Id,
+        agent: &str,
+        seat: Option<u64>,
+    ) -> Result<Target> {
         let last = self.previous.get(&device).filter(|v| {
             v.id == id && v.target.selected == agent && v.at.elapsed() < Duration::from_secs(60)
         });
         let source = match last {
             Some(v) => self.destination(&v.target)?,
-            None => self.source(agent)?,
+            None => match (self.source(agent), seat) {
+                (Err(STALE), Some(role)) => self.destination(&seated(agent, role))?,
+                (source, _) => source?,
+            },
         };
         let b = &source.binding;
         Ok(Target {
@@ -41,7 +51,8 @@ impl State {
             role: b.role,
             generation: b.generation,
             selected: agent.into(),
-            changed: last.is_some_and(|v| v.target.changed || v.target.generation != b.generation),
+            changed: b.agent != agent
+                || last.is_some_and(|v| v.target.changed || v.target.generation != b.generation),
         })
     }
 
@@ -49,7 +60,17 @@ impl State {
         if self.phones.get(&device).is_some_and(|p| p.target.is_some()) {
             return self.movement(device).is_some_and(|m| m.matches(target));
         }
-        self.selection(device, id, &target.selected)
+        self.selection(device, id, &target.selected, Some(target.role))
             .is_ok_and(|next| &next == target)
+    }
+}
+
+fn seated(agent: &str, role: u64) -> Target {
+    Target {
+        selected: agent.into(),
+        agent: agent.into(),
+        role,
+        generation: 0,
+        changed: false,
     }
 }

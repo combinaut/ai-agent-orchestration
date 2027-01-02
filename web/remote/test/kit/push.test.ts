@@ -25,7 +25,6 @@ function host(opened = false) {
                 opened: props.opened,
                 backLabel: "Agents",
                 title: "tide",
-                subtitle: "Worker of Harbor",
                 band: 3,
                 onClose: () => emit("close"),
               },

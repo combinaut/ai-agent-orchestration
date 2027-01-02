@@ -40,7 +40,7 @@ pub(super) fn run(test: impl FnOnce(SocketAddr, &Own) + Send + 'static) {
         let sessions = Store::open(folder.clone(), Stay::default(), &[]);
         let app = http::App::new(site, auth, sessions);
         let agents = app.agents.clone();
-        let follow = tokio::spawn(app.clone().follow(|| None));
+        let follow = tokio::spawn(app.clone().follow(|| None).unwrap());
         let own = Own {
             code: code.unwrap().to_string(),
             file: file(),
@@ -153,10 +153,15 @@ impl Browser {
         let options = json_body(&browser.post(&json!({"pair": own.code})));
         let key: Value = phone(1).register(&options);
         assert_eq!(status(&browser.post(&json!({"register": key}))), "200");
-        let options = json_body(&browser.post(&json!("login")));
-        let answer: Value = phone(1).sign(challenge(&options), 1, VERIFIED);
-        assert_eq!(status(&browser.post(&json!({"verify": answer}))), "200");
+        browser.sign_in(1);
         browser
+    }
+
+    /// `count` is the counter of phone 1.
+    pub(super) fn sign_in(&mut self, count: u32) {
+        let options = json_body(&self.post(&json!("login")));
+        let answer: Value = phone(1).sign(challenge(&options), count, VERIFIED);
+        assert_eq!(status(&self.post(&json!({"verify": answer}))), "200");
     }
 }
 

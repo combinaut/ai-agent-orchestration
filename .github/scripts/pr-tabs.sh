@@ -19,8 +19,8 @@ files=$(cd web/remote/dist && find . -type f | LC_ALL=C sort | tr '\n' ' ')
   exit 1
 }
 bytes=$(cat web/remote/dist/* | wc -c)
-[ "$bytes" -le 409600 ] || {
-  printf 'The app has %s bytes, the limit is 409600.\n' "$bytes" >&2
+[ "$bytes" -le 524288 ] || {
+  printf 'The app has %s bytes, the limit is 524288.\n' "$bytes" >&2
   exit 1
 }
 

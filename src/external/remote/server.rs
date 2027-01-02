@@ -71,15 +71,15 @@ pub(crate) async fn serve(options: Options) -> Result<(), Error> {
     log.start_uploads();
     let (auth, code) = auth::Auth::new(webauthn, devices, log.clone(), options.add, clock::now())?;
     let sessions = Store::open(folder, stay, &auth.paired().unwrap_or_default());
-    eprintln!("Open {}", site.origin);
+    let app = http::App::new(site, auth, sessions);
+    tokio::spawn(app.clone().follow(|| configured_stay().ok())?);
+    eprintln!("Open {}", app.site.origin);
     if let Some(code) = code {
         eprintln!("Pairing code: {code}");
         eprintln!(
             "It works once, for 5 minutes. For a new one press Control-C and start again with --add."
         );
     }
-    let app = http::App::new(site, auth, sessions);
-    tokio::spawn(app.clone().follow(|| configured_stay().ok()));
     let server = tokio::spawn(accept(listener, http::router(app.clone())));
     stop.recv().await;
     server.abort();

@@ -167,3 +167,30 @@ fn signout_cleanup_skips_files_and_previews_outside_uploads() {
         assert!(!original.exists());
     }
 }
+
+#[test]
+fn waiting_attachment_expires_at_the_message_deadline() {
+    let (_home, log) = home();
+    let path = ready(&log, key(1));
+    let now = clock::seconds();
+    log.send(key(1).device, &message(), now, || Ok(7)).unwrap();
+    assert_eq!(log.waiting(now + 86399).unwrap().len(), 1);
+    assert!(path.exists());
+    assert!(
+        log.take(&message().id, None, now + 86400)
+            .unwrap()
+            .is_none()
+    );
+    assert!(!path.exists());
+}
+
+#[test]
+fn sign_out_cancels_a_waiting_attachment() {
+    let (_home, log) = home();
+    let path = ready(&log, key(1));
+    let now = clock::seconds();
+    log.send(key(1).device, &message(), now, || Ok(7)).unwrap();
+    log.sign_out(key(1).device).unwrap();
+    assert!(log.take(&message().id, None, now).unwrap().is_none());
+    assert!(!path.exists());
+}

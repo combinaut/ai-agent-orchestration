@@ -13,11 +13,11 @@ const props = defineProps<{
   opened: boolean;
   backLabel: string;
   title: string;
-  subtitle?: string;
-  band?: number;
   /** The page inside, by which its scroll place is kept. */
   name?: string;
   places?: Places;
+  /** The page inside puts itself at its place. */
+  ownPlace?: boolean;
 }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -31,7 +31,7 @@ let speed = 0;
 const pageOf = () => panel.value?.querySelector(".k-page");
 const putBack = useKeptPlace({
   places: () => props.places,
-  name: () => (props.opened ? props.name : undefined),
+  name: () => (props.opened && !props.ownPlace ? props.name : undefined),
   scroller: pageOf,
 });
 
@@ -60,7 +60,10 @@ async function open() {
     return;
   }
 
-  pageOf()?.scrollTo(0, 0);
+  if (!props.ownPlace) {
+    pageOf()?.scrollTo(0, 0);
+  }
+
   heading.value?.focus({ preventScroll: true });
 }
 
@@ -105,22 +108,24 @@ defineExpose({ comeIn: () => comeIn(pageOf()) });
     @touchstart="keepEdge"
   >
     <kit-bar :back-label="backLabel" :scrolled="scrolled" @back="emit('close')">
-      <div
-        class="kit-bar-names"
-        :class="band !== undefined ? ['kit-bar-banded', `band-${band}`] : undefined"
-      >
+      <div class="kit-bar-names">
         <h2 :id="id" ref="heading" tabindex="-1" class="kit-focus-target kit-bar-title">
           {{ title }}
         </h2>
-        <div v-if="subtitle || $slots.sub" class="kit-bar-sub">
-          <span v-if="subtitle" class="truncate">{{ subtitle }}</span>
-          <span v-if="$slots.sub && subtitle" aria-hidden="true">·</span>
+        <div v-if="$slots.sub" class="kit-bar-sub">
           <slot name="sub" />
         </div>
       </div>
       <slot name="state" />
     </kit-bar>
-    <k-page class="kit-page" :class="{ 'kit-page-docked': $slots.dock }" @scroll.passive="follow">
+    <k-page
+      role="group"
+      :aria-labelledby="id"
+      tabindex="0"
+      class="kit-page"
+      :class="{ 'kit-page-docked': $slots.dock }"
+      @scroll.passive="follow"
+    >
       <slot />
     </k-page>
     <div v-if="$slots.dock" class="kit-dock"><slot name="dock" /></div>

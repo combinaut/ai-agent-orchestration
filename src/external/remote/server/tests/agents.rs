@@ -15,6 +15,7 @@ fn sample_snapshot(name: &str, now_utc: u64) -> AgentsSnapshot {
         status: SourceStatus::Live,
         coordinator: Some(AgentRow {
             id: "a0".into(),
+            seat: String::new(),
             name: name.into(),
             task: None,
             role: Role::Coordinator,
@@ -90,7 +91,7 @@ fn run_multi(
         let addr = listener.local_addr().unwrap();
         let home = tempfile::tempdir().unwrap();
         let (own, hub) = build_own(addr, &home, source, stream_max);
-        let follow = tokio::spawn(own.app.clone().follow(|| None));
+        let follow = tokio::spawn(own.app.clone().follow(|| None).unwrap());
         let server = tokio::spawn(accept(listener, http::router(own.app.clone())));
         browser::client(move || test(addr, &own)).await;
         server.abort();

@@ -21,6 +21,7 @@ fn serve_one(listener: &UnixListener, snapshot: &Value, agent_list: Option<&Valu
     let req: Value = serde_json::from_str(&line).unwrap_or_default();
     let result = match req["method"].as_str() {
         Some("session.snapshot") => json!({"snapshot": snapshot}),
+        Some("pane.process_info") => snapshot["process"].clone(),
         Some("agent.list") => json!({"agents": agent_list.cloned().unwrap_or(json!([]))}),
         _ => json!({}),
     };
@@ -28,7 +29,7 @@ fn serve_one(listener: &UnixListener, snapshot: &Value, agent_list: Option<&Valu
     true
 }
 
-fn fake_herdr(
+pub(super) fn fake_herdr(
     dir: &Path,
     snapshot: Value,
     agent_list: Option<Value>,
@@ -44,7 +45,7 @@ fn fake_herdr(
     (sock, handle)
 }
 
-fn temp_paths(home: &Path) -> Paths {
+pub(super) fn temp_paths(home: &Path) -> Paths {
     Paths::resolve(|k| (k == "HOME").then(|| home.as_os_str().to_owned())).unwrap()
 }
 

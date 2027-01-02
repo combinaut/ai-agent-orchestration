@@ -1,4 +1,5 @@
 import { empty as emptyAgents, full as fullAgents } from "#test/agents/sample.ts";
+import { ChatSide } from "#browser/chatSide.ts";
 import { empty as emptyMachine, full as fullMachine } from "#test/machine/sample.ts";
 import { empty as emptyPrs, full as fullPrs } from "#test/prs/sample.ts";
 import { full as fullSafety } from "#test/safety/sample.ts";
@@ -150,6 +151,8 @@ async function trickle(response: ServerResponse, bytes: Buffer) {
   }
 }
 
+export type Mac = Awaited<ReturnType<typeof serve>>;
+
 async function stream(response: ServerResponse, mode: DataMode, now: number) {
   const events = mode === "weak" ? await manyTexts(now) : snapshots(now, mode);
   response.writeHead(200, { "content-type": "text/event-stream" });
@@ -201,10 +204,12 @@ function file(response: ServerResponse, path: string, files: Files) {
 function route(
   url: string,
   response: ServerResponse,
-  options: { session: string; mode: DataMode; files: Files; nextUtc: () => number },
+  options: { session: string; mode: DataMode; files: Files; nextUtc: () => number; chat: ChatSide },
 ) {
   if (url === "/api/stream") {
-    void stream(response, options.mode, options.nextUtc());
+    void stream(response, options.mode, options.nextUtc()).then(() => options.chat.open(response));
+  } else if (url.startsWith("/api/chat")) {
+    void options.chat.answer(response);
   } else if (url === "/api/session") {
     response.end(options.session);
   } else if (url === "/api/safety") {
@@ -232,14 +237,15 @@ function minutesFromNow() {
 
 /** Serves the committed build with sample data on 127.0.0.1. */
 export async function serve(signedIn: boolean, mode: DataMode = "full") {
-  const csp = await policy();
-  const files = await loadFiles();
-  const session = JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300 });
+  const [csp, files] = await Promise.all([policy(), loadFiles()]);
+  const device = signedIn ? "phone" : null;
+  const session = JSON.stringify({ signed_in: signedIn, csrf: "t", seconds_left: 300, device });
   const nextUtc = minutesFromNow();
+  const chat = new ChatSide();
   const server = createServer((request, response) => {
     response.setHeader("content-security-policy", csp);
     response.setHeader("cache-control", "no-store");
-    route(request.url ?? "", response, { session, mode, files, nextUtc });
+    route(request.url ?? "", response, { session, mode, files, nextUtc, chat });
   });
 
   server.maxConnections = 16;
@@ -254,6 +260,7 @@ export async function serve(signedIn: boolean, mode: DataMode = "full") {
 
   return {
     url: `http://127.0.0.1:${address.port}`,
+    chat,
     close() {
       server.closeAllConnections();
       server.close();
