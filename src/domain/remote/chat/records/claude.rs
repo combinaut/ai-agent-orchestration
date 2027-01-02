@@ -3,7 +3,11 @@ use super::{
     ChatKind::{self, Event, Owner},
     Record, Unknown, Value,
 };
-use crate::domain::remote::chat::opaque;
+use crate::domain::remote::chat::{
+    opaque,
+    sent::{Delivery, FILES},
+};
+use serde::Deserialize;
 
 impl Record {
     pub(crate) fn claude(&mut self, row: &Value, sid: &str) {
@@ -20,7 +24,7 @@ impl Record {
             return;
         }
         if self.queued {
-            self.claude_content(Unknown, &source["prompt"], origin);
+            self.claude_content(Unknown, &source["prompt"], origin, None);
             return;
         }
         let kind = match row["type"].as_str() {
@@ -31,10 +35,49 @@ impl Record {
             }
             _ => return,
         };
-        self.claude_content(kind, &row["message"]["content"], origin);
+        let delivery = (kind == Unknown)
+            .then(|| Delivery::deserialize(&row["toolUseResult"]).ok())
+            .flatten();
+        self.claude_content(kind, &row["message"]["content"], origin, delivery);
     }
 
-    fn claude_content(&mut self, kind: ChatKind, content: &Value, origin: &Value) {
+    fn files(&mut self, delivery: Delivery, id: &Value) -> bool {
+        let mut files = Vec::new();
+        for attachment in delivery.attachments {
+            if let Some(card) = attachment.card(&self.home) {
+                files.push(card);
+                self.sent.push(attachment);
+            }
+            if files.len() > FILES {
+                break;
+            }
+        }
+        if files.is_empty() {
+            return false;
+        }
+        let more = files.len() > FILES;
+        files.truncate(FILES);
+        self.push(
+            ChatKind::Files,
+            delivery.caption.as_deref().unwrap_or_default(),
+            id,
+        );
+        if let Some(row) = self.items.last_mut() {
+            row.files = Some(files);
+        }
+        if more {
+            self.gap("More files on the Mac");
+        }
+        true
+    }
+
+    fn claude_content(
+        &mut self,
+        kind: ChatKind,
+        content: &Value,
+        origin: &Value,
+        delivery: Option<Delivery>,
+    ) {
         let blocks = content.as_array().map_or(&[][..], Vec::as_slice);
         let text = content
             .as_str()
@@ -53,13 +96,23 @@ impl Record {
         if let Some(words) = content.as_str() {
             self.message(kind, words);
         } else {
-            for block in blocks.iter().take(64) {
-                self.block(kind, block);
-            }
+            self.claude_blocks(kind, blocks, delivery);
             self.truncation(blocks);
         }
         if matches!(kind, Owner | Unknown) && self.items.len() == 1 && self.items[0].kind != Event {
             self.delivery = text.map(opaque);
+        }
+    }
+    fn claude_blocks(&mut self, kind: ChatKind, blocks: &[Value], mut delivery: Option<Delivery>) {
+        for block in blocks.iter().take(64) {
+            if block["type"] == "tool_result"
+                && block["is_error"] != true
+                && let Some(files) = delivery.take()
+                && self.files(files, &block["tool_use_id"])
+            {
+                continue;
+            }
+            self.block(kind, block);
         }
     }
 }

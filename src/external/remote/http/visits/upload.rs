@@ -1,5 +1,5 @@
 #[cfg(target_os = "macos")]
-mod preview;
+pub(super) mod preview;
 mod receive;
 #[cfg(test)]
 mod tests;

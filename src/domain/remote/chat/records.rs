@@ -16,6 +16,7 @@ pub(crate) struct Record {
     pub(crate) home: std::sync::Arc<str>,
     pub offset: u64,
     pub items: Vec<ChatItem>,
+    pub sent: Vec<super::sent::Attachment>,
     pub(crate) queued: bool,
     pub(crate) delivery: Option<u64>,
 }
@@ -26,6 +27,7 @@ impl Record {
             home: std::sync::Arc::default(),
             offset,
             items: vec![],
+            sent: vec![],
             queued: false,
             delivery: None,
         }
@@ -36,7 +38,7 @@ impl Record {
     }
 
     fn push(&mut self, kind: ChatKind, text: &str, call: &Value) {
-        if text.is_empty() {
+        if text.is_empty() && kind != ChatKind::Files {
             return;
         }
         let id = format!("{}-{}", self.offset, self.items.len());
@@ -46,6 +48,7 @@ impl Record {
             kind,
             text: clean(text, &self.home),
             call,
+            files: None,
         });
     }
 

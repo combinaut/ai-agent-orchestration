@@ -1,8 +1,10 @@
+#[cfg(target_os = "macos")]
+mod shown;
 use super::*;
 use crate::{domain::remote::chat::opaque, paths::Paths};
 use std::{fs, io::Write};
 
-fn seed(own: &Own, sid: &str, word: &str) {
+fn seed(own: &Own, sid: &str, word: &str) -> std::path::PathBuf {
     let home = own
         .path
         .parent()
@@ -28,6 +30,7 @@ fn seed(own: &Own, sid: &str, word: &str) {
     ]}))
     .unwrap();
     own.app.chat.update(&paths, &raw, &snap);
+    file
 }
 
 fn sample() -> AgentsSnapshot {

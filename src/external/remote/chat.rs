@@ -3,6 +3,7 @@ mod mailbox;
 mod page;
 mod priority;
 mod reconnect;
+pub(super) mod shown;
 mod source;
 mod succession;
 #[cfg(test)]

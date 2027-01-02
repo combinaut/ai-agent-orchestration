@@ -3,6 +3,10 @@ use crate::domain::remote::message::valid_id;
 use std::{collections::HashSet, fs, io, path::Path};
 
 impl Log {
+    pub(in crate::external::remote) fn shown(&self) -> io::Result<Folder> {
+        Folder::open(self.folder.path("shown"))
+    }
+
     pub(in crate::external::remote) fn directory(&self) -> io::Result<PathBuf> {
         Folder::open(self.folder.path("uploads"))?
             .path("")

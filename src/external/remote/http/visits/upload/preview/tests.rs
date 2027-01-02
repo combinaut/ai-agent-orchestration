@@ -1,5 +1,7 @@
+mod sent;
 mod sharp;
 use super::*;
+use crate::domain::remote::message::MIB;
 #[cfg(test)]
 fn fixture() -> (tempfile::TempDir, Transfer) {
     use crate::domain::remote::DeviceId;
@@ -101,7 +103,7 @@ fn check_sizes(format: &str) {
         (10000, 5001, false),
     ] {
         let info = format!("format: {format}\npixelWidth: {w}\npixelHeight: {h}");
-        assert_eq!(dimensions(&info).is_some(), ok, "{info}");
+        assert_eq!(dimensions(&info, View::Upload).is_some(), ok, "{info}");
     }
 }
 
@@ -115,7 +117,17 @@ fn upload_skips_large_pixel_counts() {
         .output()
         .unwrap();
     assert!(result.status.success());
-    assert!(convert(&file, Instant::now(), &|| true).unwrap().is_none());
+    assert!(
+        convert(
+            &file.path,
+            &file.jpeg(),
+            View::Upload,
+            Instant::now(),
+            &|| true
+        )
+        .unwrap()
+        .is_none()
+    );
     assert!(file.path.exists() && !file.jpeg().exists());
 }
 
@@ -129,7 +141,17 @@ fn upload_pdf_first_page() {
         .output()
         .unwrap();
     assert!(result.status.success());
-    assert!(convert(&file, Instant::now(), &|| true).unwrap().is_some());
+    assert!(
+        convert(
+            &file.path,
+            &file.jpeg(),
+            View::Upload,
+            Instant::now(),
+            &|| true
+        )
+        .unwrap()
+        .is_some()
+    );
     assert!(fs::read(file.jpeg()).unwrap().starts_with(&[255, 216, 255]));
     let info = std::process::Command::new("/usr/bin/sips")
         .args(["-g", "pixelWidth"])
