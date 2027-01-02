@@ -126,8 +126,14 @@ const saidBelow = computed(() => {
 });
 
 watch(
-  [() => row.seat, () => opened && chat.isLive.value && gone === undefined],
-  ([seat, isLive]) => (isLive ? outbox.resume(seat) : outbox.pause()),
+  [() => row.seat, () => opened && gone === undefined, () => chat.isLive.value],
+  ([seat, here, live]) => {
+    if (here && live) {
+      outbox.resume(seat);
+    } else {
+      outbox.pause(here ? seat : undefined);
+    }
+  },
   { immediate: true },
 );
 onBeforeUnmount(() => outbox.pause());

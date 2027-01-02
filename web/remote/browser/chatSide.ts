@@ -9,6 +9,9 @@ import fixture from "#app/agents/chat.fixture.json" with { type: "json" };
 
 /** The conversation side of the fake Mac. A test changes `page` and sends it. */
 export class ChatSide {
+  upload: (response: ServerResponse) => void = (response) => {
+    response.writeHead(204).end();
+  };
   readonly inbox = new SaySide();
   page = fixture.page as ChatPage;
   /** The whole conversation, if it is longer than `page`. */
@@ -56,8 +59,7 @@ export class ChatSide {
 
   async answer(response: ServerResponse) {
     if (response.req.url === "/api/chat/upload") {
-      response.writeHead(204).end();
-      return;
+      return this.upload(response);
     }
 
     if (/\/sen[dt]$/.test(response.req.url ?? "")) {

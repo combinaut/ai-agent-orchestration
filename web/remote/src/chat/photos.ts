@@ -24,7 +24,7 @@ async function draw() {
   }
   const [id, file] = next;
   try {
-    const bitmap = await createImageBitmap(file, { resizeWidth: 160, resizeHeight: 160 });
+    const bitmap = await createImageBitmap(file);
     try {
       render(id, file, bitmap);
     } finally {
@@ -44,7 +44,11 @@ function render(id: string, file: File, bitmap: ImageBitmap) {
   }
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 160;
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, 160, 160);
+  const { width, height } = bitmap;
+  const edge = Math.min(width, height);
+  canvas
+    .getContext("2d")
+    ?.drawImage(bitmap, (width - edge) / 2, (height - edge) / 2, edge, edge, 0, 0, 160, 160);
   const oldest = photos.keys().next().value;
   if (oldest && photos.size >= 4) {
     photos.delete(oldest);

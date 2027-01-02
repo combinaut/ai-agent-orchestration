@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { buffer } from "node:stream/consumers";
 import type { Mac } from "#browser/server.ts";
-import { LOOKS, onPhone, settled } from "#browser/phone.ts";
+import { LOOKS, onPhone, settled, type Setting } from "#browser/phone.ts";
 import assert from "node:assert/strict";
 import { test, describe, before, after } from "node:test";
 import type { Browser, Page } from "playwright-core";
@@ -43,11 +45,11 @@ const submit = (page: Page) =>
 async function twoTabs(page: Page, mac: Mac) {
   await add(page).waitFor();
   await pick(page);
-  await page.locator("progress[value='100']").waitFor();
+  await page.locator(".chat-say-send:enabled").waitFor();
   const other = await page.context().newPage();
   await other.goto(new URL("/", page.url()).href);
   await open(other);
-  await other.locator("progress[value='100']").waitFor();
+  await other.locator(".chat-say-send:enabled").waitFor();
   await Promise.all([submit(page), submit(other)]);
   await page.locator(".chat-sent").getByText("Sent", { exact: true }).waitFor();
   await other.locator(".chat-sent").getByText("Sent", { exact: true }).waitFor();
@@ -56,7 +58,225 @@ async function twoTabs(page: Page, mac: Mac) {
   assert.equal(new Set(mac.chat.inbox.sends.map((s) => s.id)).size, 1);
 }
 
-const cases: Record<string, (page: Page) => Promise<void>> = {
+async function renew(page: Page, mac: Mac) {
+  const next = page.waitForResponse((r) => r.url().endsWith("/api/chat") && r.status() === 204);
+  mac.chat.drop();
+  await next;
+}
+
+async function oldMessage(page: Page, mac: Mac) {
+  await page.evaluate((seat) => {
+    const message = {
+      seat,
+      id: crypto.randomUUID(),
+      text: "old words",
+      files: [{ id: crypto.randomUUID(), name: "old.png", size: 1, video: false, ready: true }],
+      state: "not_sent",
+      why: "expired",
+      waits: null,
+      again: false,
+      at: 0,
+      next: 0,
+      tries: 0,
+    };
+    localStorage.setItem("orch-messages", JSON.stringify({ messages: [message] }));
+    dispatchEvent(new StorageEvent("storage", { key: "orch-messages" }));
+  }, mac.chat.seat);
+}
+
+const refused = (status: number) => async (page: Page, mac: Mac) => {
+  await add(page).waitFor();
+  await box(page).fill("new words");
+  await pick(page);
+  await page.locator(".chat-say-send:enabled").waitFor();
+  await oldMessage(page, mac);
+  await page.route("**/api/chat/send", (route) =>
+    route.fulfill({ status, json: { missing: route.request().postDataJSON().files } }),
+  );
+  await button(page, "Send again").tap();
+  await page.locator(".chat-say-notice:not(:empty)").waitFor({ timeout: 3000 });
+  assert.equal(await box(page).inputValue(), "new words");
+  assert.equal(await page.locator(".chat-say strong").innerText(), file.name);
+  assert.equal(await page.locator(".chat-sent strong").innerText(), "old.png");
+  assert.match(await page.locator(".chat-sent").innerText(), /Not sent/);
+};
+
+async function layout(page: Page) {
+  await add(page).waitFor();
+  const area = page.locator(".k-page:has(> .chat)");
+  const initial = await area.boundingBox();
+  await pick(page);
+  await page.locator(".chat-say-send:enabled").waitFor();
+  await settled(page);
+  const strip = await page.locator(".chat-strip").boundingBox();
+  const current = await area.boundingBox();
+  assert.ok(
+    initial && current && strip && initial.width === current.width && initial.x === current.x,
+  );
+  const last = await page.locator(".chat [data-item]").last().boundingBox();
+  assert.ok(last && last.y + last.height <= strip.y, JSON.stringify({ strip, last }));
+  await area.evaluate((el) => el.scrollTo(0, 120));
+  const jump = button(page, "Jump to now");
+  await jump.waitFor();
+  const rect = await jump.boundingBox();
+  assert.ok(rect && rect.y + rect.height <= strip.y, JSON.stringify({ strip, rect }));
+  await jump.tap();
+  await jump.waitFor({ state: "hidden" });
+}
+
+const cases: Record<string, (page: Page, mac: Mac) => Promise<void>> = {
+  "two stream renewals keep the active and queued bytes": async (page, mac) => {
+    await add(page).waitFor();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const bodies: Buffer[] = [];
+    mac.chat.upload = async (response) => {
+      const { req } = response;
+      if (req.headers["x-operation"] !== "upload") {
+        response.writeHead(404).end();
+        return;
+      }
+      started.resolve();
+      await release.promise;
+      const body = await buffer(req).catch(() => Buffer.alloc(0));
+      bodies.push(body);
+      response.end(JSON.stringify({ id: req.headers["x-file-id"], size: body.length }));
+    };
+    await page.route("**/api/chat/upload", (route) => route.continue());
+    const movie = { ...file, name: "long.mov", buffer: Buffer.alloc(1024 * 1024, 197) };
+    await page.locator("input[type=file]").last().setInputFiles([movie, file]);
+    await started.promise;
+    try {
+      await renew(page, mac);
+      await renew(page, mac);
+    } finally {
+      release.resolve();
+    }
+    await page.locator(".chat-say-send:enabled").waitFor({ timeout: 4000 });
+    assert.deepEqual(bodies, [movie.buffer, file.buffer]);
+  },
+  "sign-out stops a held upload": async (page, mac) => {
+    await add(page).waitFor();
+    const other = await page.context().newPage();
+    await other.goto(mac.url + "/safety");
+    const started = page.waitForRequest("**/api/chat/upload");
+    const stopped = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/api/chat/upload"));
+    await page.route("**/api/chat/upload", () => {});
+    await pick(page);
+    await started;
+    mac.now.signedIn = false;
+    await button(other, "Sign out").tap();
+    await button(other, "Sign in").waitFor();
+    await page.evaluate(() => {
+      dispatchEvent(new PageTransitionEvent("pagehide"));
+      dispatchEvent(new PageTransitionEvent("pageshow"));
+    });
+    await stopped;
+    await button(page, "Sign in").waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem("orch-drafts")), null);
+  },
+  "a camera pick during a hidden page waits for the stream": async (page) => {
+    await add(page).waitFor();
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide")));
+    await settled(page);
+    const ops: string[] = [];
+    await page.route("**/api/chat/upload", (route) => {
+      ops.push(route.request().headers()["x-operation"] ?? "");
+      return route.fallback();
+    });
+    await pick(page);
+    assert.equal(await page.locator(".chat-item").count(), 1);
+    assert.deepEqual(ops, []);
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow")));
+    await page.locator(".chat-say-send:enabled").waitFor();
+    assert.deepEqual(ops, ["upload"]);
+  },
+  "a dropped folder has a notice": async (page) => {
+    await page.locator(".chat-say").evaluate((form) => {
+      const drop = new Event("drop", { cancelable: true });
+      Object.defineProperty(drop, "dataTransfer", {
+        value: { items: [{ webkitGetAsEntry: () => ({ isDirectory: true }) }], files: [] },
+      });
+      form.dispatchEvent(drop);
+    });
+    assert.match(await page.locator(".chat-say-notice").innerText(), /folder/);
+  },
+  "a retry becomes available when the wait ends": async (page) => {
+    await add(page).waitFor();
+    await page.route("**/api/chat/upload", (route) =>
+      route.fulfill({ status: 429, headers: { "Retry-After": "1" } }),
+    );
+    await pick(page);
+    const retry = button(page, "Retry");
+    await retry.waitFor();
+    assert.ok(await retry.isDisabled());
+    await page.locator(".chat-item button.kit-link:enabled").waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await page.locator(".chat-item").innerText(), /Wait/);
+  },
+  "a wide photo keeps the central square in its thumbnail": async (page) => {
+    await add(page).waitFor();
+    await page.evaluate(async () => {
+      const source = document.createElement("canvas");
+      source.width = 320;
+      source.height = 160;
+      source.getContext("2d")?.fillRect(80, 0, 160, 160);
+      const blob = await new Promise<Blob | null>((resolve) => source.toBlob(resolve));
+      if (!blob) {
+        throw new Error("no PNG");
+      }
+      const data = new DataTransfer();
+      data.items.add(new File([blob], "wide.png", { type: "image/png" }));
+      document
+        .querySelector(".chat-say")
+        ?.dispatchEvent(new DragEvent("drop", { dataTransfer: data }));
+    });
+    const alpha = await page
+      .locator(".chat-item canvas")
+      .evaluate((el: HTMLCanvasElement) => el.getContext("2d")?.getImageData(5, 80, 1, 1).data[3]);
+    assert.equal(alpha, 255);
+  },
+  "a finished photo is a thumbnail and a document shows its icon": async (page) => {
+    await add(page).waitFor();
+    await page
+      .locator("input[type=file]")
+      .last()
+      .setInputFiles([
+        { name: "photo.png", mimeType: "image/png", buffer: await readFile("public/h180.png") },
+      ]);
+    await page.locator(".chat-item canvas").waitFor();
+    await pick(page);
+    await page.locator(".chat-say-send:enabled").waitFor();
+    const items = page.locator(".chat-item");
+    assert.equal(await items.first().locator("strong,progress,[role=status]").count(), 0);
+    assert.equal(await items.last().locator("svg").count(), 1);
+  },
+  "a file at 310% keeps its name and remove button in view": async (page) => {
+    await add(page).waitFor();
+    await page.evaluate(() => (document.documentElement.style.fontSize = "310%"));
+    await page.route("**/api/chat/upload", (route) => route.fulfill({ status: 507 }));
+    await pick(page);
+    await button(page, "Retry").waitFor();
+    await settled(page);
+    assert.ok(
+      await page.locator(".chat-item strong").evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    const strip = await page.locator(".chat-strip").boundingBox();
+    assert.ok(strip);
+    const rects = await page
+      .locator(".chat-remove,.chat-item strong")
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+    assert.equal(rects.length, 2);
+    for (const rect of rects) {
+      assert.ok(
+        rect.x >= strip.x - 1 &&
+          rect.x + rect.width <= strip.x + strip.width + 1 &&
+          rect.y >= strip.y &&
+          rect.y + rect.height <= strip.y + strip.height,
+        JSON.stringify(rect),
+      );
+    }
+  },
+
   "a lost upload checks before retry, then missing files return to the draft": async (page) => {
     await add(page).waitFor();
     const calls: string[] = [];
@@ -102,7 +322,7 @@ const cases: Record<string, (page: Page) => Promise<void>> = {
         .getByRole("button", { name: /Remove/ })
         .first()
         .tap();
-      await page.locator(".chat-strip progress[value='100']").waitFor();
+      await page.locator(".chat-say-send:enabled").waitFor();
       assert.deepEqual(calls, ["upload", "cancel", "upload"]);
     } finally {
       release();
@@ -129,9 +349,8 @@ const cases: Record<string, (page: Page) => Promise<void>> = {
     await add(page).waitFor();
     await pick(page, 8);
     await page.getByText(/4 files/).waitFor();
-    await page.waitForFunction(
-      () => document.querySelectorAll(".chat-strip progress[value='100']").length === 4,
-    );
+    await page.locator(".chat-say-send:enabled").waitFor();
+    assert.equal(await page.locator(".chat-item").count(), 4);
     const pending = page.waitForRequest("**/api/chat/send");
     await send(page).tap();
     const body = (await pending).postDataJSON();
@@ -180,24 +399,39 @@ async function uploads(page: Page, look: string) {
   });
 }
 
+type Visit = (page: Page, mac: Mac) => Promise<void>;
+
+function runCase(browser: Browser, { look, width }: Pick<Setting, "look" | "width">, visit: Visit) {
+  return onPhone(
+    browser,
+    { look, width, signedIn: true, colorScheme: "dark" },
+    async (page, mac) => {
+      await uploads(page, look);
+      await open(page);
+      await visit(page, mac);
+    },
+  );
+}
+
 for (const look of ["ios", "android"] as const) {
   describe(look, () => {
     let browser: Browser;
     before(async () => void (browser = await LOOKS[look].engine.launch()));
     after(() => browser.close());
-    const run = (visit: (page: Page, mac: Mac) => Promise<void>) =>
-      onPhone(
-        browser,
-        { look, width: 393, signedIn: true, colorScheme: "dark" },
-        async (page, mac) => {
-          await uploads(page, look);
-          await open(page);
-          await visit(page, mac);
-        },
-      );
+    const run = (visit: Visit, width = 393) => runCase(browser, { look, width }, visit);
     test("two tabs send a single attachment draft once", async () => {
       await run(twoTabs);
     });
+    for (const width of [393, 1024]) {
+      test("jump and last words clear the strip at " + width, async () => {
+        await run(layout, width);
+      });
+    }
+    for (const status of [409, 424]) {
+      test("a refused attachment leaves the newer draft intact " + status, async () => {
+        await run(refused(status));
+      });
+    }
     for (const [name, visit] of Object.entries(cases)) {
       test(name, async () => {
         const faults = await run(visit);

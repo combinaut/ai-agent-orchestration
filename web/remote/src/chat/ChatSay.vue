@@ -56,6 +56,15 @@ function picked() {
   }
 }
 function drop(event: DragEvent) {
+  if (
+    Array.from(event.dataTransfer?.items ?? []).some(
+      (item) => item.webkitGetAsEntry?.()?.isDirectory,
+    )
+  ) {
+    event.preventDefault();
+    outbox.notices.value[seat] = "Choose files inside the folder";
+    return;
+  }
   if (event.dataTransfer?.files.length) {
     event.preventDefault();
     pick(event.dataTransfer.files);

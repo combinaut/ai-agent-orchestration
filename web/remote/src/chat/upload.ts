@@ -43,7 +43,7 @@ export function refusal({ size, name }: Pick<File, "size" | "name">, items: { si
     return "Only 1 GiB per message";
   }
 }
-export function problem(status: number, seconds: number) {
+export function problem(status: number) {
   const words: Record<number, string> = {
     0: "Connection lost",
     401: "Sign in again",
@@ -57,7 +57,7 @@ export function problem(status: number, seconds: number) {
     507: "Mac is out of space",
     404: "File missing",
   };
-  return (words[status] ?? "Upload failed") + (seconds > 0 ? " · Wait " + seconds + " s" : "");
+  return words[status] ?? "Upload failed";
 }
 
 export interface Access {

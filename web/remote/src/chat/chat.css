@@ -541,7 +541,7 @@
     @apply relative flex shrink-0 items-center gap-2 bg-(--kit-card) text-[0.86rem] wrap-anywhere;
     padding: 12px 34px 12px 12px;
     border-radius: 16px;
-    width: min(194px, 75vw);
+    width: min(240px, 78vw);
     min-height: 88px;
     & progress {
       @apply block h-2 w-full accent-(--kit-key);
@@ -555,8 +555,18 @@
     & progress::-webkit-progress-value {
       background: var(--kit-key);
     }
-    &:has(canvas) {
-      width: min(150px, 74vw);
+    &.chat-thumbnail {
+      padding: 0;
+      width: 88px;
+      & canvas {
+        width: 88px;
+        height: 88px;
+      }
+      & .chat-remove {
+        color: white;
+        background: radial-gradient(circle, #000b 45%, transparent 47%);
+        transform: translate(8px, -8px);
+      }
     }
   }
   .chat-mine .chat-strip {
@@ -573,9 +583,16 @@
     font-size: 22px;
   }
   @container kit-pane (width < 18rem) {
-    .chat-item,
-    .chat-item:has(canvas) {
-      width: min(80vw, 320px);
+    .chat-item:not(.chat-thumbnail) {
+      align-items: flex-start;
+      & strong {
+        line-clamp: unset;
+        display: block;
+      }
+      & svg {
+        display: none;
+      }
+      width: min(100%, 320px);
       gap: 8px;
     }
   }

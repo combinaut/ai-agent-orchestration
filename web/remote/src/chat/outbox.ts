@@ -246,7 +246,7 @@ export class Outbox {
 
   /** The chat of this seat is live, so its messages can go and their states can be asked for. */
   resume(seat: string) {
-    this.pause();
+    this.pause(seat);
     const visit: Visit = { seat, end: new AbortController(), isOwner: false, isAsking: false };
     this.visit = visit;
     void this.uploads.resume(seat);
@@ -258,8 +258,8 @@ export class Outbox {
   }
 
   /** What is on its way still gets its answer. */
-  pause() {
-    this.uploads.pause();
+  pause(openSeat?: string) {
+    this.uploads.pause(openSeat);
     clearTimeout(this.visit?.sendTimer);
     clearTimeout(this.visit?.askTimer);
     this.visit?.end.abort();
@@ -401,8 +401,15 @@ export class Outbox {
 
   private giveBack(id: string, notice: string, missing: string[] = []) {
     let back: Message | undefined;
-    this.shelf.change(({ messages }) => {
+    this.shelf.change(({ messages, drafts }) => {
       const at = messages.findIndex((one) => one.id === id && one.state === "sending");
+      const message = messages[at];
+      if (message?.files?.length && drafts[message.seat]) {
+        message.state = "not_sent";
+        message.at = 0;
+        this.notices.value[message.seat] = notice;
+        return;
+      }
       back = at === -1 ? undefined : messages.splice(at, 1)[0];
     });
 

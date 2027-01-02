@@ -31,6 +31,7 @@ export class Uploads {
   private visit?: AbortController;
   private seat = "";
   private known = false;
+  private online = false;
   private readonly shelf: Shelf;
   private readonly access: Access;
 
@@ -62,9 +63,6 @@ export class Uploads {
     return item.id === id ? Math.max(0, Math.min(99, n)) : 0;
   }
   label(item: Item) {
-    if (item.ready) {
-      return "Ready";
-    }
     if (item.removing) {
       return "Removing…";
     }
@@ -82,7 +80,16 @@ export class Uploads {
     if (!this.access.authorize) {
       return;
     }
+    this.online = true;
+    if (this.seat === seat && this.visit) {
+      void this.run();
+      return;
+    }
     this.seat = seat;
+    await this.open();
+  }
+
+  private async open() {
     const visit = new AbortController();
     this.visit = visit;
     if (!this.known) {
@@ -90,6 +97,9 @@ export class Uploads {
     }
     if (visit.signal.aborted) {
       return;
+    }
+    if (!this.known && !this.available.value) {
+      delete this.visit;
     }
     for (const item of this.draft?.files ?? []) {
       this.restore(item);
@@ -130,8 +140,13 @@ export class Uploads {
     }
   }
 
-  pause() {
+  pause(openSeat?: string) {
+    this.online = false;
+    if (openSeat === this.seat) {
+      return;
+    }
     this.visit?.abort();
+    delete this.visit;
     this.sync();
     this.pending.clear();
     this.active?.abort();
@@ -263,7 +278,7 @@ export class Uploads {
   }
 
   private async run() {
-    if (this.active || !this.seat) {
+    if (this.active || !this.seat || !this.online) {
       return;
     }
     const task = this.next();
@@ -356,7 +371,7 @@ export class Uploads {
       return;
     }
     if (!cancel && status === 200 && response?.id === id && response.size === item.size) {
-      this.edit(id, { ready: true, until: 0 });
+      this.edit(id, { ready: true, until: 0, issue: undefined, pick: false });
       return;
     }
     this.failed(id, reply, cancel);
@@ -365,7 +380,7 @@ export class Uploads {
     const { status } = reply;
     const seconds = Math.min(60, Number(reply.getResponseHeader("Retry-After")) || 0);
     const pick = !cancel && !this.handles.has(id) && status === 404;
-    this.edit(id, { issue: problem(status, seconds), pick, until: Date.now() + seconds * 1000 });
+    this.edit(id, { issue: problem(status), pick, until: Date.now() + seconds * 1000 });
     if (status === 401 || status === 410) {
       this.access.lock?.();
     }

@@ -1,5 +1,5 @@
 import { Outbox } from "#app/chat/outbox.ts";
-import { readKept } from "#app/chat/draft.ts";
+import { DRAFTS_KEY, readKept } from "#app/chat/draft.ts";
 import type { Item } from "#app/chat/upload.ts";
 import assert from "node:assert/strict";
 import { afterEach, test, vi } from "vitest";
@@ -212,4 +212,51 @@ test("reload checks the saved id and accepts only a matching re-pick", async () 
   assert.equal(latest().op, "upload");
   assert.equal(latest().headers.get("x-file-id"), id);
   next.pause();
+});
+
+test("a sending message holds the file slots", async () => {
+  const { box, pick } = await open();
+  pick(["a"]);
+  await flush();
+  latest().done(200);
+  await flush();
+  assert.ok(await box.send(seat));
+  assert.equal(pick(["b"]), "Wait for the previous files to send");
+  box.pause();
+});
+
+test("a change to files while waiting for ownership keeps the draft", async () => {
+  const { box, pick } = await open();
+  pick(["a"]);
+  await flush();
+  latest().done(200);
+  await flush();
+  const gate = Promise.withResolvers<void>();
+  vi.stubGlobal("navigator", {
+    locks: {
+      request: async (_: string, work: () => boolean) => {
+        await gate.promise;
+        return work();
+      },
+    },
+  });
+  const sent = box.send(seat);
+  box.uploads.remove(item(box));
+  gate.resolve();
+  assert.equal(await sent, false);
+  assert.equal(item(box).removing, true);
+  box.pause();
+});
+
+test("a receipt clears a concurrent tab's notice", async () => {
+  const { box, pick } = await open();
+  pick(["a"]);
+  await flush();
+  const drafts = JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "{}");
+  drafts[seat].files[0].issue = "Another tab is uploading";
+  localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
+  latest().done(200);
+  await flush();
+  assert.equal(item(box).issue, undefined);
+  box.pause();
 });

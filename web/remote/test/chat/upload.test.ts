@@ -28,9 +28,9 @@ test.each([
   [401, "Sign in"],
   [408, "timed out"],
   [413, "too large"],
-  [429, "60"],
+  [429, "Too many"],
   [503, "busy"],
   [507, "space"],
 ] as const)("explains %s", (status, word) => {
-  assert.ok(problem(status, 60).includes(word));
+  assert.ok(problem(status).includes(word));
 });
