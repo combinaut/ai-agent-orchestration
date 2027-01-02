@@ -114,7 +114,7 @@ impl Hub {
                 return Err(STALE);
             }
             Ok(ChatEvent {
-                can_send: Some(state.can_send(&target)),
+                can_send: state.can_send(&target),
                 agent: target.selected,
                 row: Some(source.binding.agent),
                 epoch: r.epoch,

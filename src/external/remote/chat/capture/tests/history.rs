@@ -18,7 +18,8 @@ async fn bursts() {
         .collect::<Vec<_>>();
     seed_logs(&hub, &dir);
     for (source, stamp) in hub.work().unwrap().logs {
-        hub.store(&source, source.read(None, stamp), true).unwrap();
+        hub.store(&source, source.read(None, stamp), Some(true))
+            .unwrap();
     }
     for device in phones {
         check_phone(&hub, device).await;

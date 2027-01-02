@@ -105,7 +105,7 @@ pub(super) fn finish_off(folder: &Folder) -> io::Result<Off> {
     if folder.identity("log.db")?.is_some()
         && let Err(error) = Log::new(folder.clone(), MAX_PAGES).cancel_all()
     {
-        eprintln!("orch: could not cancel pending phone messages: {error}");
+        eprintln!("orch: could not cancel pending messages from devices: {error}");
     }
     if disabled? && off == Off::Already {
         return Ok(Off::Stopped);

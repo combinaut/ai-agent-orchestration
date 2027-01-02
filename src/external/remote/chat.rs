@@ -35,6 +35,7 @@ type Result<T> = std::result::Result<T, Code>;
 pub(super) struct Hub {
     inner: Arc<Mutex<State>>,
     history: Jobs,
+    pub(super) routes: super::peers::Index,
 }
 
 #[derive(Default)]

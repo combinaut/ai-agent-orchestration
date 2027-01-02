@@ -17,8 +17,3 @@ pub(super) fn live_pid(sessions: &Path, b: &Value) -> Result<i32> {
     }
     Ok(pid)
 }
-
-#[cfg(feature = "remote")]
-pub(crate) fn claude(paths: &crate::paths::Paths, peer: &Value) -> bool {
-    live_pid(&paths.claude.sessions(), peer).is_ok()
-}

@@ -81,7 +81,7 @@ fn occupant_swap_discards_an_inflight_read() {
         .unwrap()
         .binding
         .role = 9;
-    assert_eq!(hub.store(&source, None, false), Err(STALE));
+    assert_eq!(hub.store(&source, None, Some(false)), Err(STALE));
     assert!(hub.work().unwrap().logs.is_empty());
     assert_eq!(hub.event(device).unwrap().page.items, vec![]);
 }
@@ -98,7 +98,7 @@ fn four_busy_logs_keep_eight_phones_isolated() {
     assert_eq!(logs.len(), 4);
     for (source, stamp) in logs {
         let capture = source.read(None, stamp);
-        hub.store(&source, capture, false).unwrap();
+        hub.store(&source, capture, Some(false)).unwrap();
     }
     for phone in phones {
         let event = hub.event(phone).unwrap();

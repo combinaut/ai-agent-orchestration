@@ -1,7 +1,7 @@
 use super::{App, Duration, Paths, clock};
 use crate::{
     domain::remote::{agents::AgentState, chat::Binding, message::Waiting},
-    external::remote::{log::Log, peers},
+    external::remote::log::Log,
 };
 use std::{collections::HashMap, time::Instant};
 
@@ -31,7 +31,7 @@ impl Mailbox {
                 continue;
             };
             if let Some(agent) = self.visit(&app.auth.log, holder, &row, now)
-                && wake(&app.auth.log, &paths, &row, now, &agent)
+                && wake(app, &paths, &row, now, &agent)
             {
                 break;
             }
@@ -76,14 +76,15 @@ impl Mailbox {
     }
 }
 
-fn wake(log: &Log, paths: &Paths, row: &Waiting, now: i64, agent: &Binding) -> bool {
-    let Some(peer) = peers::route(paths, agent) else {
+fn wake(app: &App, paths: &Paths, row: &Waiting, now: i64, agent: &Binding) -> bool {
+    let log = &app.auth.log;
+    let Ok(Some(peer)) = app.chat.routes.route(paths, agent) else {
         return false;
     };
     if !log.claim(row, &agent.session, now).unwrap_or(false) {
         return false;
     }
-    if peers::send(paths, &peer, &row.id) {
+    if peer.send(paths, &row.id, row.wakes + 1) {
         let _ = log.woken(row, clock::seconds());
     }
     true

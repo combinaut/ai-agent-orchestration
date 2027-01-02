@@ -1,4 +1,4 @@
-pub(crate) mod live;
+mod live;
 use super::{Duration, Error, Path, Result, Value, fs, read};
 use crate::external::claude_session::process_mark;
 use crate::paths::Paths;
@@ -164,21 +164,35 @@ fn claude(sessions: &Path, b: &Value, text: &str) -> Result<()> {
     connect(Path::new(socket), pid, token, text)
 }
 fn connect(path: &Path, pid: i32, token: &str, text: &str) -> Result<()> {
+    let stream = open_socket(path, pid.unsigned_abs())?;
+    crate::external::native_message::write(&stream, token, text)?;
+    stream.shutdown(Shutdown::Write)?;
+    Ok(())
+}
+
+pub(crate) fn check_socket(path: &Path, pid: u32) -> Result<()> {
     let uid = getuid().as_raw();
     if path != Path::new(&format!("/tmp/cc-socks/{pid}.sock"))
         && path != Path::new(&format!("/tmp/cc-socks-{uid}/{pid}.sock"))
     {
         return Err(invalid());
     }
+    owned_socket(path, uid)
+}
+
+fn owned_socket(path: &Path, uid: u32) -> Result<()> {
     let info = fs::symlink_metadata(path)?;
     if !info.file_type().is_socket() || info.uid() != uid {
         return Err(invalid());
     }
+    Ok(())
+}
+
+pub(crate) fn open_socket(path: &Path, pid: u32) -> Result<UnixStream> {
+    check_socket(path, pid)?;
     let stream = UnixStream::connect(path)?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-    crate::external::native_message::write(&stream, token, text)?;
-    stream.shutdown(Shutdown::Write)?;
-    Ok(())
+    Ok(stream)
 }
 
 #[cfg(test)]

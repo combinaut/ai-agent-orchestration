@@ -7,7 +7,7 @@ use std::{
 
 #[derive(clap::Subcommand)]
 enum Action {
-    /// Read one message from the owner’s phone.
+    /// Read one message from the owner’s device.
     Take { id: String },
     /// Keep sharing after closing the window and logging back in.
     On,
