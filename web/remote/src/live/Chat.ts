@@ -11,6 +11,7 @@ import { Kept } from "#app/live/Kept.ts";
 import { Late } from "#app/live/Late.ts";
 import { UNREADABLE } from "#app/live/pause.ts";
 import { readChat } from "#app/live/readChat.ts";
+import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { ChatEarlier } from "#app/types/ChatEarlier.ts";
 import type { ChatEvent } from "#app/types/ChatEvent.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
@@ -30,8 +31,6 @@ const UNAVAILABLE = "The Mac cannot show this conversation.";
 interface Hooks {
   post: (path: string, body: unknown) => Promise<Response>;
   lock: () => void;
-  /** The list of agents has this one. */
-  isListed?: (agent: string) => boolean;
 }
 
 /** `isOver` says that the page has stopped trying. */
@@ -197,6 +196,10 @@ export class Chat {
     this.leave();
     this.isWatching = false;
     this.putAway();
+  }
+
+  see(agents: AgentsSnapshot) {
+    this.kept.see(agents);
   }
 
   forgetKept() {
@@ -504,8 +507,7 @@ export class Chat {
   }
 
   private takeBack(agent: string, seat?: string) {
-    const isListed = this.hooks.isListed ?? (() => true);
-    const chat = this.kept.take({ agent, seat, isListed });
+    const chat = this.kept.take({ agent, seat });
 
     if (chat) {
       this.isBack = true;

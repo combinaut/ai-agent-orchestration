@@ -1,4 +1,3 @@
-import { rowsOf } from "#app/agents/words.ts";
 import { Chat } from "#app/live/Chat.ts";
 import { Late } from "#app/live/Late.ts";
 import { CONNECTING, needsNotice, type Pause, UNREADABLE } from "#app/live/pause.ts";
@@ -67,14 +66,7 @@ export class Live {
 
   constructor(hooks: Hooks) {
     this.hooks = hooks;
-    this.chat = new Chat({
-      ...hooks,
-      isListed: (agent) => {
-        const agents = this.data.agents.value;
-
-        return !agents || rowsOf(agents).some(({ id }) => id === agent);
-      },
-    });
+    this.chat = new Chat(hooks);
   }
 
   start() {
@@ -197,6 +189,11 @@ export class Live {
 
     this.retries = 0;
     this.data[screen].value = snapshot;
+
+    if (screen === "agents") {
+      this.chat.see(snapshot);
+    }
+
     this.pauses[screen].value = undefined;
     this.late[screen].end();
   }

@@ -1,14 +1,16 @@
 import { withLatest } from "#app/chat/talk.ts";
 import { Chat } from "#app/live/Chat.ts";
 import { Kept, KEPT, type KeptChat } from "#app/live/Kept.ts";
+import type { AgentRow } from "#app/types/AgentRow.ts";
+import type { AgentsSnapshot } from "#app/types/AgentsSnapshot.ts";
 import type { ChatItem } from "#app/types/ChatItem.ts";
 import type { ChatPage } from "#app/types/ChatPage.ts";
 import type { ChatSelection } from "#app/types/ChatSelection.ts";
+import { empty, lone } from "#test/agents/sample.ts";
 import { eventOf, item, pageOf } from "#test/chat/sample.ts";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test, vi } from "vitest";
 
-const isListed = () => true;
 const agents = Array.from({ length: KEPT.chats + 1 }, (_, at) => `work-${at}`);
 
 const chatOf = (agent: string, items: ChatItem[] = [item(agent)]): KeptChat => ({
@@ -19,7 +21,7 @@ const chatOf = (agent: string, items: ChatItem[] = [item(agent)]): KeptChat => (
   openSteps: new Set(),
 });
 const keptOf = (kept: Kept, names: string[]) =>
-  names.filter((agent) => kept.take({ agent, seat: `seat of ${agent}`, isListed }));
+  names.filter((agent) => kept.take({ agent, seat: `seat of ${agent}` }));
 const keepAll = (chats: KeptChat[]) => {
   const kept = new Kept();
   chats.forEach((chat) => kept.keep(chat));
@@ -29,7 +31,7 @@ const keepAll = (chats: KeptChat[]) => {
 
 test("the chat that was not seen longest goes first", () => {
   const kept = keepAll(agents.slice(0, KEPT.chats).map((agent) => chatOf(agent)));
-  const first = kept.take({ agent: "work-0", seat: "seat of work-0", isListed });
+  const first = kept.take({ agent: "work-0", seat: "seat of work-0" });
   assert.ok(first);
   kept.keep(first);
   kept.keep(chatOf("work-8"));
@@ -58,17 +60,47 @@ test("the waiting page of a reader counts too", () => {
   assert.deepEqual(keptOf(kept, names), names.slice(1));
 });
 
-test("only an agent that left hands its words to another one in its seat", () => {
+const rowIn = (id: string, seat = "lead"): AgentRow => ({ ...lone, id, seat });
+const listOf = (ids: string[], more: Partial<AgentsSnapshot> = {}): AgentsSnapshot => ({
+  ...empty,
+  others: ids.map((id) => rowIn(id)),
+  ...more,
+});
+const stale = { status: { ...empty.status, kind: "Stale" } } as Partial<AgentsSnapshot>;
+
+test.each<[string, AgentsSnapshot[], boolean]>([
+  ["the only one that follows", [listOf(["old"]), listOf(["next"])], true],
+  ["nobody without a list", [], false],
+  ["nobody from a list with gaps", [listOf(["next"], { omitted: 1 })], false],
+  ["nobody from an old list", [listOf(["next"], stale)], false],
+  ["nobody while the agent is there", [listOf(["old"])], false],
+  ["no known neighbour", [listOf(["old", "next"]), listOf(["next"])], false],
+  ["no one of several", [listOf(["next", "third"])], false],
+  ["no heir of a neighbour", [listOf(["old", "third"]), listOf(["next"])], false],
+  [
+    "no one that a list with gaps named",
+    [listOf(["next"], { omitted: 1 }), listOf(["next"])],
+    false,
+  ],
+])("the words of a seat go to %s", (_, lists, isTaken) => {
   const kept = keepAll([{ ...chatOf("old"), seat: "lead" }]);
-  const asked = { agent: "next", seat: "lead" };
-  assert.equal(kept.take({ ...asked, isListed }), undefined);
-  assert.equal(kept.take({ ...asked, seat: "other", isListed: () => false }), undefined);
-  assert.equal(kept.take({ ...asked, isListed: () => false })?.agent, "old");
+  lists.forEach((list) => kept.see(list));
+  assert.equal(kept.take({ agent: "next", seat: "other" }), undefined);
+  assert.equal(kept.take({ agent: "next", seat: "lead" })?.agent, isTaken ? "old" : undefined);
+});
+
+test("two kept chats of one seat leave no successor", () => {
+  const kept = keepAll([
+    { ...chatOf("old"), seat: "lead" },
+    { ...chatOf("older"), seat: "lead" },
+  ]);
+  kept.see(listOf(["next"]));
+  assert.equal(kept.take({ agent: "next", seat: "lead" }), undefined);
 });
 
 test("an agent in another seat does not get the words of its id", () => {
   const kept = keepAll([chatOf("work-1")]);
-  assert.equal(kept.take({ agent: "work-1", seat: "new", isListed }), undefined);
+  assert.equal(kept.take({ agent: "work-1", seat: "new" }), undefined);
 });
 
 beforeEach(() => void vi.useFakeTimers());
