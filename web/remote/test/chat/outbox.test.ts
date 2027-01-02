@@ -932,6 +932,19 @@ test("a 429 holds the questions of each tab, also after a reload", async () => {
   assert.deepEqual([two.asks.length, three.asks.length], [1, 1]);
 });
 
+test("a 429 in one tab holds the question that another tab has planned", async () => {
+  const one = open([], [429]);
+  const two = open();
+  two.box.resume("b");
+  await say(one.box);
+  await wait(1_000);
+  await say(two.box, "To b", "b");
+  await wait(61_999);
+  assert.deepEqual([one.asks.length, two.asks.length], [1, 0]);
+  await wait(1);
+  assert.equal(two.asks.length, 1);
+});
+
 test("a clock that was set back does not hold the questions", async () => {
   const one = open([], [429]);
   await say(one.box);
