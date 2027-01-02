@@ -1,3 +1,6 @@
+#[path = "mailbox/lock_out.rs"]
+mod lock_out;
+
 use super::Home;
 use rusqlite::Connection;
 
@@ -47,8 +50,8 @@ fn take_migrates_events_and_delivers_only_once() {
 }
 
 #[test]
-fn session_start_creates_a_private_remote_home() {
-    use std::{fs, os::unix::fs::PermissionsExt};
+fn session_start_leaves_no_remote_peer() {
+    use std::fs;
     let home = tempfile::tempdir().unwrap();
     let sessions = home.path().join(".claude/sessions");
     fs::create_dir_all(&sessions).unwrap();
@@ -58,12 +61,7 @@ fn session_start_creates_a_private_remote_home() {
     fs::write(sessions.join(format!("{pid}.json")), record.to_string()).unwrap();
     run_hook(home.path(), &socket);
     let remote = home.path().join(".orch/state/remote");
-    let peer = remote.join(format!("peers/{ID}.json"));
-    assert_eq!(peer.metadata().unwrap().permissions().mode() & 0o777, 0o600);
-    assert_eq!(
-        remote.metadata().unwrap().permissions().mode() & 0o777,
-        0o700
-    );
+    assert!(!remote.join("peers").exists());
 }
 
 fn run_hook(home: &std::path::Path, socket: &str) {

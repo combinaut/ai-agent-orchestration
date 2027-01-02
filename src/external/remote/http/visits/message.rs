@@ -5,7 +5,7 @@ use crate::{
         DeviceId, Window,
         message::{ChatIds, ChatSend, ChatSent, valid_id},
     },
-    external::remote::{clock, http::checked_csrf, peers},
+    external::remote::{clock, http::checked_csrf},
     paths::Paths,
 };
 use axum::{
@@ -164,7 +164,11 @@ fn target(
     }
     let binding = app.chat.target(device, id, body)?;
     let paths = Paths::from_env().map_err(|_| Code::SERVICE_UNAVAILABLE)?;
-    peers::route(&paths, &binding).ok_or(Code::FAILED_DEPENDENCY)?;
+    app.chat
+        .routes
+        .route(&paths, &binding)
+        .map_err(|()| Code::SERVICE_UNAVAILABLE)?
+        .ok_or(Code::FAILED_DEPENDENCY)?;
     Ok(binding.role)
 }
 

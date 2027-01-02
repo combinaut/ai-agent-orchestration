@@ -1,7 +1,7 @@
-use super::{App, Duration, Paths, clock};
+use super::{App, Duration, Paths, clock, io};
 use crate::{
     domain::remote::{agents::AgentState, chat::Binding, message::Waiting},
-    external::remote::{log::Log, peers},
+    external::remote::log::Log,
 };
 use std::{collections::HashMap, time::Instant};
 
@@ -33,7 +33,7 @@ impl Mailbox {
                 continue;
             };
             if let Some(agent) = self.visit(&app.auth.log, holder, &row, now)
-                && wake(&app.auth.log, &paths, &row, now, &agent)
+                && wake(app, &paths, &row, now, &agent)
             {
                 break;
             }
@@ -81,93 +81,43 @@ impl Mailbox {
         };
         self.gone.remove(&row.role);
         let idle = matches!(agent.state, AgentState::Idle | AgentState::Done);
-        if matches!(agent.state, AgentState::Working | AgentState::Waiting)
-            || !row.due(now, &agent.session, idle)
-        {
+        if agent.state == AgentState::Waiting || !row.due(now, &agent.session, idle) {
             return None;
         }
         Some(agent)
     }
 }
 
-fn wake(log: &Log, paths: &Paths, row: &Waiting, now: i64, agent: &Binding) -> bool {
-    let Some(peer) = peers::route(paths, agent) else {
+fn wake(app: &App, paths: &Paths, row: &Waiting, now: i64, agent: &Binding) -> bool {
+    let log = &app.auth.log;
+    let Ok(Some(peer)) = app.chat.routes.route(paths, agent) else {
         return false;
     };
     if !log.claim(row, &agent.session, now).unwrap_or(false) {
         return false;
     }
-    if peers::send(paths, &peer, &row.id) {
+    if peer.send(paths, &row.id, row.wakes + 1) {
         let _ = log.woken(row, clock::seconds());
     }
     true
 }
 
-#[test]
-fn mailbox_refresh_and_absence_clocks() {
-    let mut inbox = Mailbox::default();
-    let start = Instant::now();
-    for seconds in 0..=120 {
-        let now = start + Duration::from_secs(seconds);
-        assert_eq!(inbox.refresh(now), seconds % 5 == 0);
-        assert_eq!(inbox.ended(1, now), seconds >= 60);
+pub(super) fn started<T>(worker: io::Result<T>, mut faults: impl io::Write) -> Option<T> {
+    if let Err(error) = &worker {
+        let hint = "restart to deliver queued messages";
+        let _ = writeln!(faults, "orch: cannot start mailbox ({error}), {hint}");
     }
+    worker.ok()
 }
 
 #[test]
-fn mailbox_visits_settled_agents_after_a_turn_or_handover() {
-    use crate::domain::remote::chat::Runtime;
-    use crate::external::remote::{folder::Folder, log::MAX_PAGES};
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::new(Folder::open(home.path().join("remote")).unwrap(), MAX_PAGES);
-    let visit = |state, session: &str, wakes, now| {
-        let agent = Binding {
-            agent: "agent".into(),
-            role: 1,
-            generation: 1,
-            session: session.into(),
-            runtime: Runtime::Codex,
-            state,
-        };
-        let row = waiting(wakes);
-        Mailbox::default()
-            .visit(&log, Some(agent), &row, now)
-            .is_some()
-    };
-    for state in [AgentState::Idle, AgentState::Done] {
-        assert!(!visit(state, "one", 1, 30));
-        assert!(visit(state, "one", 1, 31));
-        assert!(visit(state, "two", 1, 2));
-    }
-    for state in [AgentState::Working, AgentState::Waiting] {
-        assert!(!visit(state, "one", 0, 1));
-        assert!(!visit(state, "one", 1, 31));
-        assert!(!visit(state, "two", 1, 2));
-    }
+fn a_failed_mailbox_start_reports_the_cause_and_recovery() {
+    let mut faults = Vec::new();
+    let failure = io::Error::other("no threads");
+    assert!(started::<()>(Err(failure), &mut faults).is_none());
+    let text = String::from_utf8(faults).unwrap();
+    assert!(text.contains("mailbox") && text.contains("no threads") && text.contains("restart"));
 }
 
 #[cfg(test)]
-fn waiting(wakes: u8) -> Waiting {
-    Waiting {
-        id: "message".into(),
-        role: 1,
-        session: Some("one".into()),
-        wakes,
-        round: 1,
-        woken: 1,
-    }
-}
-
-#[test]
-fn signout_cleanup_periodic_mailbox_sweep_removes_orphans() {
-    use crate::external::remote::{folder::Folder, log::MAX_PAGES};
-    let home = tempfile::tempdir().unwrap();
-    let log = Log::new(Folder::open(home.path().join("remote")).unwrap(), MAX_PAGES);
-    let path = log
-        .directory()
-        .unwrap()
-        .join("aa887766-1111-4000-8000-111111111111.part");
-    std::fs::write(&path, b"partial").unwrap();
-    Mailbox::default().sweep(&log, clock::seconds());
-    assert!(!path.exists());
-}
+mod tests;

@@ -101,6 +101,7 @@ fn open_chat(addr: SocketAddr, browser: &Browser) -> (Client, String) {
 
 fn check_history(browser: &mut Browser, stream: &mut Client, body: &Value) {
     let latest = frame(stream, "harbour-149");
+    assert_eq!(latest["can_send"], false);
     assert_eq!(latest["row"], body["agent"]);
     let mut earlier = json!({"lease":body["lease"],"epoch":9,"before":latest["page"]["before"]});
     assert_eq!(
@@ -111,6 +112,7 @@ fn check_history(browser: &mut Browser, stream: &mut Client, body: &Value) {
     let response = browser.post_to("api/chat/earlier", &earlier);
     assert_eq!(status(&response), "200");
     assert_eq!(json_body(&response)["row"], body["agent"]);
+    assert_eq!(json_body(&response)["can_send"], false);
     assert_eq!(
         json_body(&response)["page"]["items"][0]["text"],
         "harbour-0"

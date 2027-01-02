@@ -12,7 +12,9 @@ fn watcher_message(text: &str) -> String {
     };
     let body = tag.replace_all(text, "‹$1");
     let count = body.lines().count();
-    let preview = if count > 1 {
+    let preview = if body.starts_with("orch inbox ") {
+        String::new()
+    } else if count > 1 {
         format!("{count} watcher notices\n")
     } else if let Some((end, _)) = body.char_indices().nth(64) {
         format!("{}…\n", body[..end].trim_end())
@@ -24,6 +26,10 @@ fn watcher_message(text: &str) -> String {
 
 pub(super) fn write(mut stream: impl Write, token: impl Serialize, text: &str) -> io::Result<()> {
     writeln!(stream, "{}", json!({"type":"auth","token":token}))?;
+    user(stream, text)
+}
+
+pub(super) fn user(mut stream: impl Write, text: &str) -> io::Result<()> {
     writeln!(
         stream,
         "{}",
@@ -62,4 +68,13 @@ mod tests {
         assert_eq!(lines.next().unwrap().chars().count(), 65);
         assert_eq!(lines.next(), Some(text.as_str()));
     }
+}
+
+#[test]
+fn inbox_starts_with_the_id_even_with_pickup_instructions() {
+    let text = "orch inbox aa887766-1111-4000-8000-111111111111\nRun once: /bin/orch remote take aa887766-1111-4000-8000-111111111111";
+    assert_eq!(
+        watcher_message(text),
+        format!("<cross-session-message from-name=\"orch\">\n{text}\n</cross-session-message>")
+    );
 }

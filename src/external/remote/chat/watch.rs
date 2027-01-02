@@ -106,8 +106,7 @@ impl Hub {
             let capture = source.read(Some(&r.before), stamp).ok_or(STALE)?;
             let mut state = hub.lock()?;
             let phone = state.phone(device, id, &r.lease)?;
-            let target = phone.target.as_ref().ok_or(STALE)?;
-            let agent = target.selected.clone();
+            let target = phone.target.clone().ok_or(STALE)?;
             if phone.epoch != r.epoch
                 || target.generation != source.binding.generation
                 || state.source(&source.binding.agent)? != &source
@@ -115,7 +114,8 @@ impl Hub {
                 return Err(STALE);
             }
             Ok(ChatEvent {
-                agent,
+                can_send: state.can_send(&target),
+                agent: target.selected,
                 row: Some(source.binding.agent),
                 epoch: r.epoch,
                 lease: r.lease,

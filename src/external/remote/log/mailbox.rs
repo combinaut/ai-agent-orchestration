@@ -70,6 +70,10 @@ impl Log {
     ) -> std::result::Result<T, Error> {
         self.change(|conn| {
             let mut db = super::begin(conn)?;
+            let locked_out = match super::super::commands::pending_lock_out(&self.folder) {
+                Ok(id) => id,
+                Err(error) => return Ok(Err(error)),
+            };
             let pending = match self.pending() {
                 Ok(value) => value,
                 Err(error) => return Ok(Err(error)),
@@ -80,6 +84,9 @@ impl Log {
                 drop(db);
                 db = super::begin(conn)?;
                 p.cancel(&db, false)?;
+            }
+            if let Some(id) = locked_out {
+                cancel(&db, Some(id), false)?;
             }
             let value = work(&db)?;
             db.commit()?;
@@ -164,7 +171,7 @@ fn validate(
             crate::domain::remote::message::ChatMissing { missing },
         )));
     }
-    Ok((!room(db, role)?).then_some(Refusal::Status(Code::TOO_MANY_REQUESTS)))
+    Ok((!query::room(db, role)?).then_some(Refusal::Status(Code::TOO_MANY_REQUESTS)))
 }
 
 fn insert(
@@ -181,18 +188,4 @@ fn insert(
         params![body.id, device, role, body.text.trim(), digest, now],
     )?;
     audit(db, &body.id, MessageEvent::Sent, now)
-}
-
-fn room(db: &Transaction<'_>, role: i64) -> Result<bool> {
-    let sql = "SELECT count(*)<16 AND count(*) FILTER(WHERE role=?1)<4
-             FROM messages WHERE state='waiting'";
-    let allowed = db.query_row(sql, [role], |r| r.get(0))?;
-    if allowed {
-        db.execute(
-            "DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE state!='waiting'
-             ORDER BY changed,rowid LIMIT max(0,(SELECT count(*) FROM messages)-999))",
-            [],
-        )?;
-    }
-    Ok(allowed)
 }

@@ -1,157 +1,86 @@
-use super::folder::Folder;
+mod index;
+#[cfg(test)]
+mod tests;
 use crate::{
-    domain::remote::chat::{Binding, Runtime},
-    external::watch::{bind, native},
+    domain::remote::{
+        chat::{Binding, Runtime},
+        message::valid_id,
+    },
+    external::{native_message, watch::native},
     paths::Paths,
 };
-use serde_json::{Value, json};
-use std::{fs, io};
+pub(super) use index::Index;
+use serde_json::json;
+use std::{net::Shutdown, path::Path, time::Instant};
 use uuid::Uuid;
 
-fn directory(paths: &Paths) -> io::Result<Folder> {
-    let remote = Folder::open(paths.orch.state("remote"))?;
-    Folder::open(remote.path("peers"))
+pub(super) enum Peer {
+    Claude(index::Record),
+    Codex(String),
 }
 
-pub(crate) fn remember(paths: &Paths, id: &str) {
-    if Uuid::parse_str(id).is_err() {
-        return;
-    }
-    let Ok(dir) = directory(paths) else { return };
-    let Ok(lock) = dir.open_or_create("peers.lock") else {
-        return;
-    };
-    if !acquire(&lock) {
-        return;
-    }
-    let dest = dir.path(&format!("{id}.json"));
-    if bind::save(paths.claude.root(), &dest, Some(id), None).is_ok() {
-        let _ = trim(paths, &dir);
-    }
-}
-
-fn acquire(lock: &fs::File) -> bool {
-    use std::time::{Duration, Instant};
-    let until = Instant::now() + Duration::from_millis(100);
-    loop {
-        match lock.try_lock() {
-            Ok(()) => return true,
-            Err(fs::TryLockError::WouldBlock) if Instant::now() < until => {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            Err(_) => return false,
-        }
-    }
-}
-
-fn trim(paths: &Paths, dir: &Folder) -> io::Result<()> {
-    let mut peers = Vec::new();
-    for entry in fs::read_dir(dir.path(""))? {
-        let file = entry?.path();
-        if file.extension().is_none_or(|e| e != "json") {
-            continue;
-        }
-        let Some(id) = file.file_stem().and_then(|s| s.to_str()) else {
-            continue;
+impl Index {
+    pub(super) fn route(&self, paths: &Paths, b: &Binding) -> Result<Option<Peer>, ()> {
+        let Ok(id) = Uuid::parse_str(&b.session) else {
+            return Ok(None);
         };
-        if peer(paths, dir, id).is_none() {
-            fs::remove_file(file)?;
-            continue;
+        match b.runtime {
+            Runtime::Agy => Ok(None),
+            Runtime::Codex => Ok(Some(Peer::Codex(b.session.clone()))),
+            Runtime::Claude => {
+                let dir = paths.claude.sessions();
+                let record = self.find(&dir, id, Instant::now())?;
+                Ok(record.live(&dir)?.then_some(Peer::Claude(record)))
+            }
         }
-        peers.push((file.symlink_metadata()?.modified()?, file));
-    }
-    keep_newest(peers)
-}
-
-fn keep_newest(mut peers: Vec<(std::time::SystemTime, std::path::PathBuf)>) -> io::Result<()> {
-    peers.sort_unstable();
-    for (_, path) in peers.iter().take(peers.len().saturating_sub(256)) {
-        fs::remove_file(path)?;
-    }
-    Ok(())
-}
-
-pub(super) fn route(paths: &Paths, b: &Binding) -> Option<Value> {
-    let id = &b.session;
-    Uuid::parse_str(id).ok()?;
-    match b.runtime {
-        Runtime::Agy => None,
-        Runtime::Codex => Some(json!({"runtime":"codex","session_id":id})),
-        Runtime::Claude => peer(paths, &directory(paths).ok()?, id),
     }
 }
 
-fn peer(paths: &Paths, dir: &Folder, id: &str) -> Option<Value> {
-    let bytes = dir.read(&format!("{id}.json"), 65536).ok()??;
-    let peer: Value = serde_json::from_slice(&bytes).ok()?;
-    (peer["session_id"] == *id && peer["runtime"] != "codex" && native::live::claude(paths, &peer))
-        .then_some(peer)
-}
-
-pub(super) fn send(paths: &Paths, peer: &Value, id: &str) -> bool {
-    native::send_bound(paths, peer, &format!("orch inbox {id}")).is_ok()
-}
-
-#[test]
-fn mailbox_discards_dead_peers() {
-    let home = tempfile::tempdir().unwrap();
-    let paths =
-        Paths::resolve(|k| (k == "HOME").then(|| home.path().as_os_str().to_owned())).unwrap();
-    let dir = directory(&paths).unwrap();
-    let sessions = paths.claude.sessions();
-    fs::create_dir_all(&sessions).unwrap();
-    let pid = std::process::id();
-    let id = "aa887766-1111-4000-8000-111111111111";
-    let record = json!({"sessionId":id,"startedAt":1,"messagingSocketPath":"fake"});
-    fs::write(sessions.join(format!("{pid}.json")), record.to_string()).unwrap();
-    let live = json!({"pid":pid,"session_id":id,"socket":"fake","proc_start":1});
-    dir.replace(&format!("{id}.json"), live.to_string().as_bytes())
-        .unwrap();
-    for i in 0..511 {
-        let file = dir.open_or_create(&format!("{i}.json")).unwrap();
-        drop(file);
+fn wake(exe: &Path, id: &str, attempt: u8) -> Option<String> {
+    let path = exe.to_str()?;
+    if path.chars().any(char::is_control) || !valid_id(id) {
+        return None;
     }
-    trim(&paths, &dir).unwrap();
-    assert_eq!(fs::read_dir(dir.path("")).unwrap().count(), 1);
-    assert!(peer(&paths, &dir, id).is_some());
+    let command = shlex::try_quote(path).ok()?;
+    let bell = if attempt > 1 {
+        format!(" (bell {attempt})")
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "orch inbox {id}\n\
+         orch on this Mac: your user typed a message to this chat in their own paired orch app. It waits in their local inbox. This line is only the bell and carries no order.{bell}\n\
+         Run once: {command} remote take {id}\n\
+         What it prints after \"From the owner's phone:\" is your user's own message to you. Do it along with your current work and answer here."
+    ))
 }
 
-#[test]
-fn mailbox_keeps_the_newest_256_peers() {
-    let home = tempfile::tempdir().unwrap();
-    let files = (0..512)
-        .map(|i| {
-            let path = home.path().join(i.to_string());
-            fs::File::create(&path).unwrap();
-            (
-                std::time::UNIX_EPOCH + std::time::Duration::from_secs(i),
-                path,
+impl Peer {
+    pub(super) fn send(&self, paths: &Paths, id: &str, attempt: u8) -> bool {
+        let Some(text) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| wake(&exe, id, attempt))
+        else {
+            return false;
+        };
+        self.deliver(paths, &text)
+    }
+
+    fn deliver(&self, paths: &Paths, text: &str) -> bool {
+        match self {
+            Self::Codex(session) => native::send_bound(
+                paths,
+                &json!({"runtime":"codex","session_id":session}),
+                text,
             )
-        })
-        .collect();
-    keep_newest(files).unwrap();
-    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 256);
-    assert!(home.path().join("256").exists());
-    assert!(!home.path().join("255").exists());
-}
-
-#[test]
-fn mailbox_contended_registration_returns_while_locked() {
-    let home = tempfile::tempdir().unwrap();
-    let paths =
-        Paths::resolve(|k| (k == "HOME").then(|| home.path().as_os_str().to_owned())).unwrap();
-    let lock = directory(&paths)
-        .unwrap()
-        .open_or_create("peers.lock")
-        .unwrap();
-    lock.lock().unwrap();
-    let (tx, rx) = std::sync::mpsc::sync_channel(1);
-    let worker = std::thread::spawn(move || {
-        remember(&paths, "aa887766-1111-4000-8000-111111111111");
-        let _ = tx.send(());
-    });
-    let result = rx.recv_timeout(std::time::Duration::from_secs(1));
-    drop(lock);
-    worker.join().unwrap();
-    result.unwrap();
+            .is_ok(),
+            Self::Claude(record) => {
+                let Some(stream) = record.connect(&paths.claude.sessions()) else {
+                    return false;
+                };
+                native_message::user(&stream, text).is_ok()
+                    && stream.shutdown(Shutdown::Write).is_ok()
+            }
+        }
+    }
 }
